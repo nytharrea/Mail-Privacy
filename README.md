@@ -72,7 +72,7 @@ Create and manage private email aliases on Android to keep your real email addre
 
 ## Getting Started
 
-1. **Sign in** by entering your hosted or self-hosted email-alias server URL along with your Email & Password, 2FA, Passkey, or API Access Key.
+1. **Sign in** with your Email & Password, 2FA, Passkey, or API Access Key — or enable **Use self-hosted server** to connect to your own server URL.
 2. **Create or copy aliases** right from the **Aliases** start screen — or tap **Quick Create & Copy** in **Overview** whenever a website asks for your email address.
 3. **Customize** your app icon, theme, note colors, and home-screen widgets under **Settings**.
 

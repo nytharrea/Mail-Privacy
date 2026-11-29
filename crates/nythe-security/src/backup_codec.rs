@@ -29,7 +29,7 @@ pub const TAG_LEN: usize = 16;
 pub const HEADER_LEN: usize = 8 + 1 + 4 + SALT_LEN + NONCE_LEN; // 41 bytes
 pub const MAX_BACKUP_BYTES: usize = 16 * 1024 * 1024;
 pub const MAX_WATCHED_ALIASES: usize = 25;
-pub const DEFAULT_API_BASE_URL: &str = "";
+pub const DEFAULT_API_BASE_URL: &str = "https://api.mailx.net";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum BackupCodecError {
@@ -330,7 +330,7 @@ pub fn plan_settings_backup_restore(
         .ok_or_else(|| BackupCodecError::InvalidFormat("Missing settings".into()))?;
 
     let base_url = opt_str(settings, "baseUrl", "");
-    if !base_url.is_empty() && (!base_url.starts_with("https://") || base_url.len() > 2048) {
+    if !base_url.starts_with("https://") || base_url.len() > 2048 {
         return Err(BackupCodecError::InvalidFormat("Invalid server URL".into()));
     }
 

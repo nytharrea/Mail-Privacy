@@ -20,6 +20,7 @@ import dev.nythe.app.core.uniffi.AppSnapshotRecord
 import dev.nythe.app.core.uniffi.NytheAppEngine
 import dev.nythe.app.core.uniffi.Route
 import dev.nythe.app.core.uniffi.Sheet
+import dev.nythe.app.core.uniffi.uniffiIsDefaultApiBaseUrl
 import dev.nythe.app.ui.model.ActiveSheet
 import dev.nythe.app.ui.model.AliasSortField
 import dev.nythe.app.ui.model.AuthUiState
@@ -96,11 +97,13 @@ class NytheViewModel(val prefs: SecurePrefsManager) : ViewModel() {
                 _activeSheet.value = ActiveSheet.None
             }
         }
+        val snapHasCustomServer = snap.baseUrl.isNotBlank() && !uniffiIsDefaultApiBaseUrl(snap.baseUrl)
         _authState.update {
             it.copy(
                 isLoggedIn = snap.shell.authenticated,
                 isWebSession = snap.isWebSession,
-                baseUrl = snap.baseUrl.ifBlank { it.baseUrl }
+                useCustomServer = if (snapHasCustomServer) true else it.useCustomServer,
+                baseUrl = if (snapHasCustomServer) snap.baseUrl else it.baseUrl
             )
         }
     }
@@ -241,6 +244,13 @@ class NytheViewModel(val prefs: SecurePrefsManager) : ViewModel() {
     }
 
     fun updateBaseUrl(url: String) = _authState.update { it.copy(baseUrl = url, errorMessage = null) }
+    fun updateUseCustomServer(enabled: Boolean) = _authState.update {
+        it.copy(
+            useCustomServer = enabled,
+            baseUrl = if (enabled) it.baseUrl else "",
+            errorMessage = null
+        )
+    }
     fun updateLoginMode(mode: String) = _authState.update { it.copy(loginMode = mode, errorMessage = null, totpRequired = false, otpInput = "") }
     fun updateEmailInput(email: String) = _authState.update { it.copy(emailInput = email, errorMessage = null) }
     fun updatePasswordInput(password: String) = _authState.update { it.copy(passwordInput = password, errorMessage = null) }
@@ -248,12 +258,17 @@ class NytheViewModel(val prefs: SecurePrefsManager) : ViewModel() {
     fun dismissTotpDialog() = _authState.update { it.copy(totpRequired = false, otpInput = "", errorMessage = null) }
     fun updateAccessKeyInput(key: String) = _authState.update { it.copy(accessKeyInput = key, errorMessage = null) }
 
+    /** Passes empty string in default mode so Rust resolves its built-in endpoint; passes explicit URL when self-hosted. */
+    private fun resolvedAuthBaseUrl(a: AuthUiState): String =
+        if (a.useCustomServer) a.baseUrl.trim().ifBlank { "https://" } else ""
+
     fun connectWithCredentials() {
         val a = _authState.value
+        val targetUrl = resolvedAuthBaseUrl(a)
         _authState.update { it.copy(isLoading = true, errorMessage = null) }
         viewModelScope.launch {
             val outcome = withContext(Dispatchers.IO) {
-                engine.loginWithPassword(a.baseUrl, a.emailInput, a.passwordInput, a.otpInput)
+                engine.loginWithPassword(targetUrl, a.emailInput, a.passwordInput, a.otpInput)
             }
             applySnapshot(outcome.snapshot, syncNavigation = outcome.ok)
             if (outcome.ok) {
@@ -273,10 +288,11 @@ class NytheViewModel(val prefs: SecurePrefsManager) : ViewModel() {
 
     fun connectWithAccessKey() {
         val a = _authState.value
+        val targetUrl = resolvedAuthBaseUrl(a)
         _authState.update { it.copy(isLoading = true, errorMessage = null) }
         viewModelScope.launch {
             val outcome = withContext(Dispatchers.IO) {
-                engine.loginWithAccessKey(a.baseUrl, a.accessKeyInput)
+                engine.loginWithAccessKey(targetUrl, a.accessKeyInput)
             }
             applySnapshot(outcome.snapshot, syncNavigation = outcome.ok)
             if (outcome.ok) {
@@ -290,9 +306,10 @@ class NytheViewModel(val prefs: SecurePrefsManager) : ViewModel() {
 
     fun connectWithPasskey(activityContext: Context) {
         val a = _authState.value
+        val targetUrl = resolvedAuthBaseUrl(a)
         _authState.update { it.copy(isLoading = true, errorMessage = null) }
         viewModelScope.launch {
-            val begin = withContext(Dispatchers.IO) { engine.passkeyLoginBegin(a.baseUrl, a.emailInput) }
+            val begin = withContext(Dispatchers.IO) { engine.passkeyLoginBegin(targetUrl, a.emailInput) }
             if (!begin.ok) {
                 _authState.update { it.copy(isLoading = false, errorMessage = begin.error ?: "Passkey login unavailable") }
                 return@launch
@@ -303,7 +320,7 @@ class NytheViewModel(val prefs: SecurePrefsManager) : ViewModel() {
                 return@launch
             }
             val outcome = withContext(Dispatchers.IO) {
-                engine.passkeyLoginFinish(a.baseUrl, begin.ceremonyCookie, credJson, begin.discoverable, a.emailInput)
+                engine.passkeyLoginFinish(targetUrl, begin.ceremonyCookie, credJson, begin.discoverable, a.emailInput)
             }
             applySnapshot(outcome.snapshot, syncNavigation = outcome.ok)
             if (outcome.ok) {
@@ -363,8 +380,8 @@ class NytheViewModel(val prefs: SecurePrefsManager) : ViewModel() {
         StepUpPendingAction.RequestDeleteAccount -> requestAccountDeletion("")
     }
 
-    fun initiatePasswordReset(email: String) = runEngine { engine.initiatePasswordReset(_authState.value.baseUrl, email) }
-    fun confirmPasswordReset(otp: String, newPassword: String) = runEngine { engine.confirmPasswordReset(_authState.value.baseUrl, otp, newPassword) }
+    fun initiatePasswordReset(email: String) = runEngine { engine.initiatePasswordReset(resolvedAuthBaseUrl(_authState.value), email) }
+    fun confirmPasswordReset(otp: String, newPassword: String) = runEngine { engine.confirmPasswordReset(resolvedAuthBaseUrl(_authState.value), otp, newPassword) }
 
     /**
      * Stages network sync as independent short lock steps so the Rust `AppStore` mutex is

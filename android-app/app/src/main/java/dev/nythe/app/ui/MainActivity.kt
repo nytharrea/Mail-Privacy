@@ -477,7 +477,10 @@ fun NytheAppScreen(
 
     if (!authState.isLoggedIn) {
         SetupScreen(
-            authState = authState, onBaseUrlChange = vm::updateBaseUrl, onLoginModeChange = vm::updateLoginMode,
+            authState = authState,
+            onBaseUrlChange = vm::updateBaseUrl,
+            onUseCustomServerChange = vm::updateUseCustomServer,
+            onLoginModeChange = vm::updateLoginMode,
             onEmailChange = vm::updateEmailInput, onPasswordChange = vm::updatePasswordInput, onOtpChange = vm::updateOtpInput,
             onDismissTotp = vm::dismissTotpDialog, onAccessKeyChange = vm::updateAccessKeyInput,
             onConnectWithCredentials = vm::connectWithCredentials, onConnectWithPasskey = vm::connectWithPasskey,

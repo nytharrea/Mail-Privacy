@@ -1196,6 +1196,11 @@ pub fn uniffi_normalize_api_base_url(raw: String) -> String {
 }
 
 #[uniffi::export]
+pub fn uniffi_is_default_api_base_url(raw: String) -> bool {
+    entities::is_default_api_base_url(&raw)
+}
+
+#[uniffi::export]
 pub fn uniffi_alias_format_catalog() -> Vec<LabeledOptionRecord> {
     entities::alias_format_catalog()
         .into_iter()

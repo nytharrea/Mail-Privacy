@@ -213,7 +213,7 @@ const KEY_BASE_URL: &str = "base_url";
 const KEY_ACCESS_KEY: &str = "access_key";
 const KEY_BEARER_TOKEN: &str = "bearer_token";
 const KEY_ACCOUNT_EMAIL: &str = "account_email";
-const DEFAULT_API_BASE_URL: &str = "";
+const DEFAULT_API_BASE_URL: &str = "https://api.mailx.net";
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct SessionSnapshot {

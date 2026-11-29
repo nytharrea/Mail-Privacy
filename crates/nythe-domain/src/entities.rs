@@ -10,7 +10,7 @@ use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{json, Value};
 use std::collections::HashSet;
 
-pub const DEFAULT_API_BASE_URL: &str = "";
+pub const DEFAULT_API_BASE_URL: &str = "https://api.mailx.net";
 pub const DEFAULT_SHARED_DOMAINS: [&str; 6] = [
     "mailx.net",
     "zeropost.net",
@@ -57,15 +57,17 @@ fn opt_i32(obj: &serde_json::Map<String, Value>, key: &str, default: i32) -> i32
 /// Canonical URL normalizer shared by the app, widgets, tile service, and worker.
 pub fn normalize_api_base_url(raw: &str) -> String {
     let trimmed = raw.trim().trim_end_matches('/');
-    if trimmed.is_empty() {
-        return String::new();
-    }
     match trimmed.to_ascii_lowercase().as_str() {
-        "https://mailx.net" | "https://www.mailx.net" | "https://app.mailx.net" => {
-            "https://api.mailx.net".to_string()
+        "" | "https://mailx.net" | "https://www.mailx.net" | "https://app.mailx.net" => {
+            DEFAULT_API_BASE_URL.to_string()
         }
         _ => trimmed.to_string(),
     }
+}
+
+/// Returns `true` when `raw` resolves to the built-in default API endpoint.
+pub fn is_default_api_base_url(raw: &str) -> bool {
+    normalize_api_base_url(raw).eq_ignore_ascii_case(DEFAULT_API_BASE_URL)
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -1298,6 +1300,10 @@ mod tests {
             normalize_api_base_url("https://selfhost.example.org/"),
             "https://selfhost.example.org"
         );
+        assert!(is_default_api_base_url(""));
+        assert!(is_default_api_base_url("https://mailx.net"));
+        assert!(is_default_api_base_url("https://api.mailx.net/"));
+        assert!(!is_default_api_base_url("https://selfhost.example.org"));
     }
 
     #[test]

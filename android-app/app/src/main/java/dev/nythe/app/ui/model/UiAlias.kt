@@ -113,6 +113,7 @@ data class AuthUiState(
     val isLoggedIn: Boolean = false,
     val isWebSession: Boolean = false,
     val baseUrl: String = "",
+    val useCustomServer: Boolean = false,
     val loginMode: String = "credentials",
     val emailInput: String = "",
     val passwordInput: String = "",
