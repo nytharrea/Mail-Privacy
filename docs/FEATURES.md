@@ -27,6 +27,7 @@ Mailx for Android is designed around a **truthful interface**: every visible con
 
 ## Native Android Integrations
 
+- **Switchable Launcher Icons & Animated Splash:** Five Adaptive Icons (*IVPN Blue & Red* default, *Turkish Turquoise*, *Ice Turquoise*, *Iznik Night*, *Classic Carbon*) switchable under *Settings → Appearance & Display → App Icon* via `<activity-alias>`, plus Android 13+ monochrome theming and a 3-phase Material 3 opening splash animation with Reduced Motion support.
 - **Home-Screen Widgets (Carbon Slate v3):**
   - *Quick Alias Widget* — one-tap create & copy (no noisy `"Widget (...)"` synthetic note) + copy last alias.
   - *Privacy Stats Widget* — live forwarded / blocked / active telemetry summary.

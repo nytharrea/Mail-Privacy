@@ -278,6 +278,7 @@ pub fn build_settings_backup_json(
         "accentPalette": opt_str(stored, "accent_palette_v3", "monochrome"),
         "aliasNoteColor": opt_str(stored, "alias_note_color_v1", "sky"),
         "startTab": opt_str(stored, "start_tab_v1", "overview"),
+        "appIcon": opt_str(stored, "app_icon_v1", "ivpn_crimson"),
         "expressiveMotionEnabled": opt_bool(stored, "expressive_motion_v6_enabled", true),
         "reducedMotionEnabled": opt_bool(stored, "reduced_motion_v1_enabled", false),
         "biometricEnabled": opt_bool(stored, "biometric_enabled", false),
@@ -433,6 +434,10 @@ pub fn plan_settings_backup_restore(
         BackupPrefEntry {
             key: "start_tab_v1".into(),
             value: BackupPrefValue::Text(opt_str(settings, "startTab", "overview")),
+        },
+        BackupPrefEntry {
+            key: "app_icon_v1".into(),
+            value: BackupPrefValue::Text(opt_str(settings, "appIcon", "ivpn_crimson")),
         },
         BackupPrefEntry {
             key: "expressive_motion_v6_enabled".into(),
@@ -736,5 +741,33 @@ mod tests {
         assert!(!plan.restored_session);
         assert_eq!(plan.watched_count, 0);
         assert!(!plan.entries.iter().any(|e| e.key == "bearer_token"));
+        assert!(plan.entries.iter().any(|e| {
+            e.key == "app_icon_v1"
+                && matches!(e.value, BackupPrefValue::Text(ref v) if v == "ivpn_crimson")
+        }));
+    }
+
+    #[test]
+    fn app_icon_round_trips_through_encrypted_backup() {
+        let snap = json!({
+            "base_url": "https://api.mailx.net",
+            "default_domain": "mailx.net",
+            "app_icon_v1": "turkish_turquoise",
+            "start_tab_v1": "aliases"
+        })
+        .to_string();
+        let plain = build_settings_backup_json(&snap, false).unwrap();
+        let enc = encrypt_backup_container_with_iterations(
+            &plain,
+            "mailx-backup-passphrase-2026!",
+            MIN_PBKDF2_ITERATIONS,
+        )
+        .unwrap();
+        let dec = decrypt_backup_container(&enc, "mailx-backup-passphrase-2026!").unwrap();
+        let plan = plan_settings_backup_restore(&dec, "{}", false).unwrap();
+        assert!(plan.entries.iter().any(|e| {
+            e.key == "app_icon_v1"
+                && matches!(e.value, BackupPrefValue::Text(ref v) if v == "turkish_turquoise")
+        }));
     }
 }

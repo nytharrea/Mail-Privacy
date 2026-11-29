@@ -7,14 +7,14 @@ use crate::uniffi_api::{
 };
 use crate::uniffi_records::{
     ActionOutcomeRecord, ActivityRingSegmentRecord, AliasCreateDraftRecord,
-    AliasCreatePayloadRecord, AliasNoteColorRecord, AliasWatchPollRecord, AppSnapshotRecord,
-    BackupCodecException, BackupRestorePlanRecord, ComputedAddressRecord, DnsConfigRecord,
-    DnsSetupCardListRecord, FilterUpdateRecord, LabeledOptionRecord, MtaBounceRecord,
-    PasskeyBeginRecord, PgpInspectionRecord, PhoneticPairRecord, PinnedWidgetRowRecord,
-    PrivacyStatsWidgetRecord, QrMatrixRecord, QuickAliasWorkflowRecord, QuickTileStateRecord,
-    QuickWidgetStateRecord, ReverseAliasBootstrapRecord, RuleActionRecord, RuleCatalogRecord,
-    RuleConditionRecord, RuleRecord, RuleSimulationInputRecord, RuleSimulationRecord,
-    TotpLivePreviewRecord, WidgetRefreshRecord,
+    AliasCreatePayloadRecord, AliasNoteColorRecord, AliasWatchPollRecord, AppIconRecord,
+    AppSnapshotRecord, BackupCodecException, BackupRestorePlanRecord, ComputedAddressRecord,
+    DnsConfigRecord, DnsSetupCardListRecord, FilterUpdateRecord, LabeledOptionRecord,
+    MtaBounceRecord, PasskeyBeginRecord, PgpInspectionRecord, PhoneticPairRecord,
+    PinnedWidgetRowRecord, PrivacyStatsWidgetRecord, QrMatrixRecord, QuickAliasWorkflowRecord,
+    QuickTileStateRecord, QuickWidgetStateRecord, ReverseAliasBootstrapRecord, RuleActionRecord,
+    RuleCatalogRecord, RuleConditionRecord, RuleRecord, RuleSimulationInputRecord,
+    RuleSimulationRecord, TotpLivePreviewRecord, WidgetRefreshRecord,
 };
 use mailx_domain::entities;
 use mailx_runtime::presenters;
@@ -210,6 +210,7 @@ impl MailxAppEngine {
         accent_palette_key: Option<String>,
         alias_note_color_key: Option<String>,
         start_tab_key: Option<String>,
+        app_icon_key: Option<String>,
         expressive_motion_enabled: Option<bool>,
         reduced_motion_enabled: Option<bool>,
     ) -> AppSnapshotRecord {
@@ -223,6 +224,7 @@ impl MailxAppEngine {
                 accent_palette_key,
                 alias_note_color_key,
                 start_tab_key,
+                app_icon_key,
                 expressive_motion_enabled,
                 reduced_motion_enabled,
             )
@@ -1302,6 +1304,7 @@ mod tests {
             None,
             Some("amber".into()),
             Some("aliases".into()),
+            Some("ice_turquoise_red".into()),
             None,
             None,
         );
@@ -1309,6 +1312,7 @@ mod tests {
         assert!(updated.theme.amoled_dark_enabled);
         assert_eq!(updated.theme.alias_note_color_key, "amber");
         assert_eq!(updated.theme.start_tab_key, "aliases");
+        assert_eq!(updated.theme.app_icon_key, "ice_turquoise_red");
 
         let widget = uniffi_read_privacy_stats_widget(port.clone());
         assert_eq!(widget.forwards, 7);
@@ -1333,24 +1337,41 @@ mod tests {
         assert_eq!(uniffi_format_grouped_int(42_500), "42,500");
         assert_eq!(uniffi_alias_format_catalog().len(), 5);
         assert_eq!(uniffi_alias_note_color_catalog().len(), 6);
+        assert_eq!(uniffi_app_icon_catalog().len(), 5);
+        assert_eq!(uniffi_app_icon_catalog()[0].key, "ivpn_crimson");
         assert_eq!(uniffi_quick_note_presets().len(), 6);
         assert!(uniffi_validate_wildcard_suffix("abc12345".into()));
         assert_eq!(uniffi_activity_ring_segments(10, 5, 0, 5).len(), 3);
 
         let payload = uniffi_build_settings_backup_json(
-            r#"{"base_url":"https://api.mailx.net","default_domain":"mailx.net"}"#.into(),
+            r#"{"base_url":"https://api.mailx.net","default_domain":"mailx.net","app_icon_v1":"iznik_night"}"#.into(),
             false,
         )
         .unwrap();
         let plan = uniffi_plan_settings_backup_restore(payload, "{}".into(), false).unwrap();
         assert!(!plan.restored_session);
-        assert!(!plan.entries.is_empty());
+        assert!(plan.entries.iter().any(|e| {
+            e.key == "app_icon_v1"
+                && matches!(
+                    e.value,
+                    crate::uniffi_records::BackupPrefValueRecord::Text { ref value }
+                        if value == "iznik_night"
+                )
+        }));
     }
 }
 
 #[uniffi::export]
 pub fn uniffi_alias_note_color_catalog() -> Vec<AliasNoteColorRecord> {
     entities::alias_note_color_catalog()
+        .into_iter()
+        .map(Into::into)
+        .collect()
+}
+
+#[uniffi::export]
+pub fn uniffi_app_icon_catalog() -> Vec<AppIconRecord> {
+    entities::app_icon_catalog()
         .into_iter()
         .map(Into::into)
         .collect()

@@ -27,6 +27,33 @@ enum class MailxAliasNoteColor(val key: String, val label: String, val dark: Col
     }
 }
 
+enum class MailxAppIcon(
+    val key: String, val label: String, val shortLabel: String, val aliasClassName: String,
+    val darkBg: Color, val darkEnvelope: Color, val darkLeftAccent: Color, val darkSlash: Color,
+    val lightBg: Color, val lightEnvelope: Color, val lightLeftAccent: Color, val lightSlash: Color
+) {
+    IVPN_CRIMSON("ivpn_crimson", "IVPN Blue & Red", "IVPN", "ui.LauncherIvpnCrimson",
+        Color(0xFF0B1018), Color(0xFFEBF2FF), Color(0xFF398FE6), Color(0xFFEB2534),
+        Color(0xFFFFFFFF), Color(0xFF152236), Color(0xFF1E6FD9), Color(0xFFCC1624)),
+    TURKISH_TURQUOISE("turkish_turquoise", "Turkish Turquoise", "Turquoise", "ui.LauncherTurkishTurquoise",
+        Color(0xFF0B0F13), Color(0xFF1CD4D4), Color(0xFFE31826), Color(0xFFE31826),
+        Color(0xFFFFFFFF), Color(0xFF007A82), Color(0xFFC8101E), Color(0xFFC8101E)),
+    ICE_TURQUOISE_RED("ice_turquoise_red", "Ice Turquoise", "Ice", "ui.LauncherIceTurquoise",
+        Color(0xFF0C1014), Color(0xFF8CEEEB), Color(0xFFE61926), Color(0xFFE61926),
+        Color(0xFFFFFFFF), Color(0xFF0E5D66), Color(0xFFC8101E), Color(0xFFC8101E)),
+    IZNIK_NIGHT("iznik_night", "Iznik Night", "Iznik", "ui.LauncherIznikNight",
+        Color(0xFF06292E), Color(0xFFE9FBF9), Color(0xFF26D9D9), Color(0xFFF02835),
+        Color(0xFF06292E), Color(0xFFE9FBF9), Color(0xFF26D9D9), Color(0xFFF02835)),
+    CLASSIC_CARBON("classic_carbon", "Classic Carbon", "Carbon", "ui.LauncherClassicCarbon",
+        Color(0xFF0F0F0F), Color(0xFFF5F9FC), Color(0xFFFB412C), Color(0xFFFB412C),
+        Color(0xFFFFFFFF), Color(0xFF16181F), Color(0xFFDF3120), Color(0xFFDF3120));
+
+    companion object {
+        fun fromKey(raw: String?): MailxAppIcon =
+            entries.firstOrNull { it.key.equals(raw?.trim(), ignoreCase = true) } ?: IVPN_CRIMSON
+    }
+}
+
 object MailxPalette {
     val StatusActiveDark = Color(0xFF2ED573)
     val StatusActiveLight = Color(0xFF15803D)

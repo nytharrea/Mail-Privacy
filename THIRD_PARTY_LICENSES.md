@@ -27,7 +27,7 @@ Because `android-app/app/build.gradle.kts` excludes duplicate `/META-INF/{AL2.0,
 
 ## Original Brand & Icon Assets
 
-- Adaptive launcher icon (`ic_mailx_web_mark.xml`, `ic_mailx_web_monochrome.xml`, `ic_launcher_background.xml`), splash mark (`ic_mailx_splash_mark.xml`), Compose vector emblem (`MailxBrandEmblem.kt`), notification glyph (`ic_stat_mailx.xml`), brand master (`assets/branding/mailx-mark.svg`), and all `Mailx Line` UI icons (`ic_mx_*.xml` and `MailxIcons.kt`) are original works distributed under **GPL-3.0-only**.
+- Adaptive launcher icons (`ic_launcher_fg_*.xml`, `ic_launcher_bg_*.xml`, `ic_launcher_monochrome.xml`), splash mark (`ic_mailx_splash_mark.xml`), Compose vector emblem (`MailxBrandEmblem.kt`), notification glyph (`ic_stat_mailx.xml`), widget glyph (`ic_widget_shield.xml`), brand master (`assets/branding/mailx-mark.svg`, `assets/branding/mailx-mark.png`), and all `Mailx Line` UI icons (`ic_mx_*.xml` and `MailxIcons.kt`) are original works distributed under **GPL-3.0-only**.
 
 ## Ecosystem Credits & Inspiration
 

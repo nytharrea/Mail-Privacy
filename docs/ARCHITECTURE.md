@@ -43,7 +43,7 @@ flowchart TD
 
 | Crate | Responsibility | Key Modules |
 |---|---|---|
-| `mailx-domain` | Canonical domain entities & pure transformations | `entities` (`Alias`, `Recipient`, `Rule`, `BlocklistItem`, `DnsConfig`, `DiagnosticLog`, `UserAccount`, `AccountDefaults`, `ThemePreferences`, `AliasNoteColorSpec`, `AliasCreateDraft`), `alias_engine`, `alias_watch`, `csv_engine`, `telemetry`, `tracker_db`, `catalog` |
+| `mailx-domain` | Canonical domain entities & pure transformations | `entities` (`Alias`, `Recipient`, `Rule`, `BlocklistItem`, `DnsConfig`, `DiagnosticLog`, `UserAccount`, `AccountDefaults`, `ThemePreferences`, `AppIconSpec`, `AliasNoteColorSpec`, `AliasCreateDraft`), `alias_engine`, `alias_watch`, `csv_engine`, `telemetry`, `tracker_db`, `catalog` |
 | `mailx-utils` | Shared low-level helpers & secret primitives | OS-CSPRNG generators ([ADR 0001](adr/0001-os-csprng-for-all-randomness.md)), RFC/path encoding, QR matrix generation (`qrcode-rs`), zeroizing `SecretString` |
 | `mailx-security` | Local security analysis & backup crypto | `backup_codec` (`MAILXBKP` v1 PBKDF2-HMAC-SHA256 310k + AES-256-GCM + 41-byte AAD via `ring` & atomic restore planner), OpenPGP RFC-4880 inspector, DNS validator, MTA RFC-3463 bounce analyzer, RFC-6238 TOTP, rule simulator, secure-store key validation |
 | `mailx-network` | Hardened Mailx HTTP client | Transport abstraction, HTTPS & host/credential policy ([ADR 0002](adr/0002-network-host-and-credential-policy.md)), Access Key Lite pre-flight route guard, step-up auth (`80001`), single-flight 401 refresh, strict 10 MiB body limit |

@@ -79,6 +79,9 @@ val ThemePreferencesRecord.accentPalette: MailxAccentPalette
 val ThemePreferencesRecord.aliasNoteColor: net.mailx.android.ui.theme.MailxAliasNoteColor
     get() = net.mailx.android.ui.theme.MailxAliasNoteColor.fromKey(aliasNoteColorKey)
 
+val ThemePreferencesRecord.appIcon: net.mailx.android.ui.theme.MailxAppIcon
+    get() = net.mailx.android.ui.theme.MailxAppIcon.fromKey(appIconKey)
+
 typealias ThemeUiState = ThemePreferencesRecord
 
 enum class MainNavTab(val label: String, val icon: ImageVector, val selectedIcon: ImageVector) {

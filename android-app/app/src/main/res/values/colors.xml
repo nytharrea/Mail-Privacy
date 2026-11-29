@@ -1,13 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="mailx_launcher_background">#0D0E11</color>
+    <color name="mailx_launcher_background">#0B1018</color>
 
-    <!-- Carbon Slate v3 Light Splash Tokens -->
-    <color name="splash_background">#F6F7F9</color>
-    <color name="splash_mark_primary">#181B22</color>
-    <color name="splash_mark_surface">#EFF1F5</color>
-    <color name="splash_mark_inner_border">#C6CCD8</color>
-    <color name="splash_mark_accent">#126E4B</color>
+    <!-- Material 3 Light Splash Tokens (Phase 1 pure envelope) -->
+    <color name="splash_background">#F4F7FC</color>
+    <color name="splash_mark_envelope">#152236</color>
 
     <!-- Carbon Slate v3 Light Widget Tokens -->
     <color name="widget_card_bg">#EFF1F5</color>
@@ -17,7 +14,9 @@
     <color name="widget_primary_btn_fg">#FFFFFF</color>
     <color name="widget_text_primary">#13161C</color>
     <color name="widget_text_secondary">#4A515E</color>
-    <color name="widget_icon_accent">#181B22</color>
+    <color name="widget_icon_accent">#152236</color>
+    <color name="widget_mark_left">#1E6FD9</color>
+    <color name="widget_mark_slash">#CC1624</color>
     <color name="widget_icon_muted">#4A515E</color>
 
     <color name="widget_stat_forwarded">#126E4B</color>

@@ -699,6 +699,7 @@ pub struct ThemePreferences {
     pub accent_palette_key: String,
     pub alias_note_color_key: String,
     pub start_tab_key: String,
+    pub app_icon_key: String,
     pub expressive_motion_enabled: bool,
     pub reduced_motion_enabled: bool,
 }
@@ -712,6 +713,7 @@ impl Default for ThemePreferences {
             accent_palette_key: "monochrome".to_string(),
             alias_note_color_key: "sky".to_string(),
             start_tab_key: "overview".to_string(),
+            app_icon_key: "ivpn_crimson".to_string(),
             expressive_motion_enabled: false,
             reduced_motion_enabled: false,
         }
@@ -723,6 +725,86 @@ pub fn normalize_start_tab(raw: &str) -> String {
         "aliases" => "aliases".to_string(),
         _ => "overview".to_string(),
     }
+}
+
+/// Normalizes a launcher/brand app icon key to one of the 5 supported palettes
+/// (defaulting to `"ivpn_crimson"` — IVPN Blue + Turkish Red).
+pub fn normalize_app_icon(raw: &str) -> String {
+    let clean = raw.trim().to_ascii_lowercase();
+    if matches!(
+        clean.as_str(),
+        "ivpn_crimson"
+            | "turkish_turquoise"
+            | "ice_turquoise_red"
+            | "iznik_night"
+            | "classic_carbon"
+    ) {
+        clean
+    } else {
+        "ivpn_crimson".to_string()
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AppIconSpec {
+    pub key: String,
+    pub label: String,
+    pub subtitle: String,
+    pub bg_argb: u32,
+    pub envelope_argb: u32,
+    pub left_accent_argb: u32,
+    pub slash_argb: u32,
+}
+
+/// Canonical catalog of the 5 selectable Mailx Material 3 launcher & splash icon palettes.
+pub fn app_icon_catalog() -> Vec<AppIconSpec> {
+    vec![
+        AppIconSpec {
+            key: "ivpn_crimson".into(),
+            label: "IVPN Blue & Red".into(),
+            subtitle: "Default · IVPN Blue + Turkish Red".into(),
+            bg_argb: 0xFF0B1018,
+            envelope_argb: 0xFFEBF2FF,
+            left_accent_argb: 0xFF398FE6,
+            slash_argb: 0xFFEB2534,
+        },
+        AppIconSpec {
+            key: "turkish_turquoise".into(),
+            label: "Turkish Turquoise".into(),
+            subtitle: "Vivid Turquoise + Turkish Red".into(),
+            bg_argb: 0xFF0B0F13,
+            envelope_argb: 0xFF1CD4D4,
+            left_accent_argb: 0xFFE31826,
+            slash_argb: 0xFFE31826,
+        },
+        AppIconSpec {
+            key: "ice_turquoise_red".into(),
+            label: "Ice Turquoise".into(),
+            subtitle: "Ice Turquoise + Turkish Red".into(),
+            bg_argb: 0xFF0C1014,
+            envelope_argb: 0xFF8CEEEB,
+            left_accent_argb: 0xFFE61926,
+            slash_argb: 0xFFE61926,
+        },
+        AppIconSpec {
+            key: "iznik_night".into(),
+            label: "Iznik Night".into(),
+            subtitle: "Night Turquoise + 3-Tone Cut".into(),
+            bg_argb: 0xFF06292E,
+            envelope_argb: 0xFFE9FBF9,
+            left_accent_argb: 0xFF26D9D9,
+            slash_argb: 0xFFF02835,
+        },
+        AppIconSpec {
+            key: "classic_carbon".into(),
+            label: "Classic Carbon".into(),
+            subtitle: "Carbon Black + Vermilion".into(),
+            bg_argb: 0xFF0F0F0F,
+            envelope_argb: 0xFFF5F9FC,
+            left_accent_argb: 0xFFFB412C,
+            slash_argb: 0xFFFB412C,
+        },
+    ]
 }
 
 /// Curated one-tap service note presets for Add Alias and Quick Note flows.
@@ -1473,5 +1555,46 @@ mod tests {
             extract_active_standard_alias_names(&aliases),
             vec!["ok@mailx.net".to_string()]
         );
+    }
+
+    #[test]
+    fn app_icon_catalog_and_normalizer_match_spec() {
+        let cat = app_icon_catalog();
+        assert_eq!(cat.len(), 5);
+        assert_eq!(cat[0].key, "ivpn_crimson");
+        assert_eq!(ThemePreferences::default().app_icon_key, "ivpn_crimson");
+        for spec in &cat {
+            assert_eq!(normalize_app_icon(&spec.key), spec.key);
+            assert_eq!(normalize_app_icon(&spec.key.to_uppercase()), spec.key);
+        }
+        assert_eq!(normalize_app_icon("unknown_legacy"), "ivpn_crimson");
+        assert_eq!(normalize_app_icon("  "), "ivpn_crimson");
+    }
+
+    #[test]
+    fn app_icon_catalog_meets_wcag_graphical_contrast() {
+        fn channel_lin(byte: u8) -> f64 {
+            let c = f64::from(byte) / 255.0;
+            if c <= 0.03928 {
+                c / 12.92
+            } else {
+                ((c + 0.055) / 1.055).powf(2.4)
+            }
+        }
+        fn rel_lum(argb: u32) -> f64 {
+            let r = ((argb >> 16) & 0xFF) as u8;
+            let g = ((argb >> 8) & 0xFF) as u8;
+            let b = (argb & 0xFF) as u8;
+            0.2126 * channel_lin(r) + 0.7152 * channel_lin(g) + 0.0722 * channel_lin(b)
+        }
+        fn contrast(fg: u32, bg: u32) -> f64 {
+            let (l1, l2) = (rel_lum(fg), rel_lum(bg));
+            (l1.max(l2) + 0.05) / (l1.min(l2) + 0.05)
+        }
+        for spec in app_icon_catalog() {
+            assert!(contrast(spec.envelope_argb, spec.bg_argb) >= 3.0);
+            assert!(contrast(spec.left_accent_argb, spec.bg_argb) >= 3.0);
+            assert!(contrast(spec.slash_argb, spec.bg_argb) >= 3.0);
+        }
     }
 }

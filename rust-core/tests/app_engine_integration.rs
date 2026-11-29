@@ -171,6 +171,7 @@ fn app_engine_full_web_session_hydration_navigation_filtering_theme_and_logout()
         Some("cobalt".into()),
         Some("violet".into()),
         Some("aliases".into()),
+        Some("iznik_night".into()),
         Some(true),
         Some(false),
     );
@@ -179,6 +180,7 @@ fn app_engine_full_web_session_hydration_navigation_filtering_theme_and_logout()
     assert_eq!(themed.theme.accent_palette_key, "cobalt");
     assert_eq!(themed.theme.alias_note_color_key, "violet");
     assert_eq!(themed.theme.start_tab_key, "aliases");
+    assert_eq!(themed.theme.app_icon_key, "iznik_night");
     assert_eq!(
         port.read_utf8("accent_palette_v3").as_deref(),
         Some("cobalt")
@@ -188,6 +190,10 @@ fn app_engine_full_web_session_hydration_navigation_filtering_theme_and_logout()
         Some("violet")
     );
     assert_eq!(port.read_utf8("start_tab_v1").as_deref(), Some("aliases"));
+    assert_eq!(
+        port.read_utf8("app_icon_v1").as_deref(),
+        Some("iznik_night")
+    );
 
     // CSV export works offline from Rust cache
     let csv = engine.export_aliases_csv();

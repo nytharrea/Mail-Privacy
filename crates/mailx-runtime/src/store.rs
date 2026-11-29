@@ -16,19 +16,19 @@ use crate::workflows::write_cached_aliases;
 use crate::workflows::{
     read_bool_or, read_cached_aliases, read_i32_or, read_raw_str, read_str_or, KeyValueStore,
     KEY_ACCENT_PALETTE, KEY_ACCESS_KEY, KEY_ACCOUNT_EMAIL, KEY_ALIAS_NOTE_COLOR,
-    KEY_ALIAS_WATCH_ENABLED, KEY_AMOLED_DARK, KEY_BASE_URL, KEY_BEARER_TOKEN, KEY_CACHED_ALIASES,
-    KEY_DARK_MODE, KEY_DEFAULT_DOMAIN, KEY_DEFAULT_FORMAT, KEY_DEFAULT_FROM_NAME,
-    KEY_DEFAULT_RECIPIENT, KEY_DYNAMIC_COLOR, KEY_PREVIOUS_WATCHED_ALIASES, KEY_START_TAB,
-    KEY_WATCHED_ALIAS_IDS,
+    KEY_ALIAS_WATCH_ENABLED, KEY_AMOLED_DARK, KEY_APP_ICON, KEY_BASE_URL, KEY_BEARER_TOKEN,
+    KEY_CACHED_ALIASES, KEY_DARK_MODE, KEY_DEFAULT_DOMAIN, KEY_DEFAULT_FORMAT,
+    KEY_DEFAULT_FROM_NAME, KEY_DEFAULT_RECIPIENT, KEY_DYNAMIC_COLOR, KEY_PREVIOUS_WATCHED_ALIASES,
+    KEY_START_TAB, KEY_WATCHED_ALIAS_IDS,
 };
 use mailx_domain::alias_engine::{build_alias_page, AliasPage, AliasQuerySpec};
 use mailx_domain::entities::{
     apply_optimistic_alias_metadata, apply_optimistic_alias_pin, apply_optimistic_alias_toggle,
     apply_optimistic_bulk_enabled, apply_optimistic_bulk_pinned, build_alias_update_request,
     build_rule_payload_json, normalize_alias_note_color, normalize_api_base_url,
-    normalize_start_tab, reorder_rule_ids, AccessKey, AccountDefaults, Announcement, BlocklistItem,
-    DiagnosticLog, DnsCheckResult, DnsConfig, PasskeyCredential, Recipient, Rule, RuleAction,
-    RuleCondition, ThemePreferences, UserAccount, WildcardDomainInfo,
+    normalize_app_icon, normalize_start_tab, reorder_rule_ids, AccessKey, AccountDefaults,
+    Announcement, BlocklistItem, DiagnosticLog, DnsCheckResult, DnsConfig, PasskeyCredential,
+    Recipient, Rule, RuleAction, RuleCondition, ThemePreferences, UserAccount, WildcardDomainInfo,
 };
 #[cfg(feature = "network")]
 use mailx_domain::entities::{
@@ -413,6 +413,7 @@ impl AppStore {
                 "sky",
             )),
             start_tab_key: normalize_start_tab(&read_str_or(store, KEY_START_TAB, "overview")),
+            app_icon_key: normalize_app_icon(&read_str_or(store, KEY_APP_ICON, "ivpn_crimson")),
             expressive_motion_enabled: read_bool_or(store, KEY_EXPRESSIVE_MOTION, false),
             reduced_motion_enabled: read_bool_or(store, KEY_REDUCED_MOTION, false),
         };
@@ -494,6 +495,7 @@ impl AppStore {
         accent_palette_key: Option<String>,
         alias_note_color_key: Option<String>,
         start_tab_key: Option<String>,
+        app_icon_key: Option<String>,
         expressive_motion_enabled: Option<bool>,
         reduced_motion_enabled: Option<bool>,
     ) -> AppSnapshot {
@@ -533,6 +535,13 @@ impl AppStore {
             self.theme.start_tab_key = norm.clone();
             if let Some(s) = store {
                 let _ = s.put_string(KEY_START_TAB, &norm);
+            }
+        }
+        if let Some(v) = app_icon_key {
+            let norm = normalize_app_icon(&v);
+            self.theme.app_icon_key = norm.clone();
+            if let Some(s) = store {
+                let _ = s.put_string(KEY_APP_ICON, &norm);
             }
         }
         if let Some(v) = expressive_motion_enabled {
@@ -3009,6 +3018,7 @@ mod tests {
             Some("emerald".into()),
             Some("amber".into()),
             Some("aliases".into()),
+            Some("turkish_turquoise".into()),
             Some(false),
             Some(true),
         );
@@ -3017,6 +3027,7 @@ mod tests {
         assert_eq!(snap.theme.accent_palette_key, "emerald");
         assert_eq!(snap.theme.alias_note_color_key, "amber");
         assert_eq!(snap.theme.start_tab_key, "aliases");
+        assert_eq!(snap.theme.app_icon_key, "turkish_turquoise");
         assert!(snap.theme.reduced_motion_enabled);
         assert_eq!(
             kv.get_string(KEY_ACCENT_PALETTE).unwrap().as_deref(),
@@ -3030,12 +3041,43 @@ mod tests {
             kv.get_string(KEY_START_TAB).unwrap().as_deref(),
             Some("aliases")
         );
+        assert_eq!(
+            kv.get_string(KEY_APP_ICON).unwrap().as_deref(),
+            Some("turkish_turquoise")
+        );
 
         // Fresh hydrated store with start_tab_v1 = "aliases" boots straight to Route::Aliases
+        // and preserves app_icon_v1.
         kv.put_string(KEY_BEARER_TOKEN, "cookie:boot").unwrap();
         let mut fresh = AppStore::new();
         let booted = fresh.hydrate_from_store(&kv);
         assert_eq!(booted.shell.route, Route::Aliases);
+        assert_eq!(booted.theme.app_icon_key, "turkish_turquoise");
+
+        // Unknown/legacy stored app_icon_v1 values safely normalize to the default ivpn_crimson icon
+        kv.put_string(KEY_APP_ICON, "legacy_vault_shield").unwrap();
+        let mut fallback = AppStore::new();
+        let hydrated_fallback = fallback.hydrate_from_store(&kv);
+        assert_eq!(hydrated_fallback.theme.app_icon_key, "ivpn_crimson");
+
+        // Updating with an invalid icon key persists the normalized default rather than garbage
+        let normalized = fallback.update_theme_pref(
+            Some(&kv),
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            Some("  INVALID_ICON  ".into()),
+            None,
+            None,
+        );
+        assert_eq!(normalized.theme.app_icon_key, "ivpn_crimson");
+        assert_eq!(
+            kv.get_string(KEY_APP_ICON).unwrap().as_deref(),
+            Some("ivpn_crimson")
+        );
     }
 
     #[test]

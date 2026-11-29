@@ -20,6 +20,7 @@ import androidx.compose.ui.platform.LocalContext
 
 val LocalReducedMotion = compositionLocalOf { false }
 val LocalAliasNoteColor = compositionLocalOf { MailxAliasNoteColor.SKY.dark }
+val LocalMailxAppIcon = compositionLocalOf { MailxAppIcon.IVPN_CRIMSON }
 val LocalMailxDarkTheme = compositionLocalOf { true }
 
 @Immutable
@@ -252,6 +253,7 @@ fun MailxTheme(
     amoledDark: Boolean = false,
     accentPalette: MailxAccentPalette = MailxAccentPalette.MONOCHROME,
     aliasNoteColor: MailxAliasNoteColor = MailxAliasNoteColor.SKY,
+    appIcon: MailxAppIcon = MailxAppIcon.IVPN_CRIMSON,
     expressiveMotion: Boolean = false,
     reducedMotion: Boolean = false,
     content: @Composable () -> Unit
@@ -296,6 +298,7 @@ fun MailxTheme(
         LocalReducedMotion provides reducedMotion,
         LocalMailxSemanticColors provides semanticColors,
         LocalAliasNoteColor provides resolvedNoteColor,
+        LocalMailxAppIcon provides appIcon,
         LocalMailxDarkTheme provides darkTheme
     ) {
         MaterialExpressiveTheme(

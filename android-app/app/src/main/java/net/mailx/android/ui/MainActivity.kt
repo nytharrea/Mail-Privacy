@@ -41,7 +41,9 @@ import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.viewmodel.compose.viewModel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import net.mailx.android.core.MailxLauncherIconManager
 import net.mailx.android.core.SecurePrefsManager
 import net.mailx.android.core.uniffi.SessionCapability
 import net.mailx.android.service.AliasSearchIndex
@@ -66,6 +68,8 @@ class MainActivity : FragmentActivity() {
     private var biometricEnabled by mutableStateOf(false)
     private var sessionConfigured by mutableStateOf(false)
     private var initialPrefsLoaded by mutableStateOf(false)
+    private var splashDone by mutableStateOf(false)
+    private var splashReplayToken by mutableIntStateOf(0)
     private var promptShowing = false
     private var externalDocumentFlow = false
     private var pendingAliasId by mutableStateOf<String?>(null)
@@ -161,18 +165,62 @@ class MainActivity : FragmentActivity() {
             val vm: MailxViewModel = viewModel(factory = MailxViewModelFactory(prefs))
             val snap by vm.snapshot.collectAsStateWithLifecycle()
             val theme = snap.theme
+            val activeIcon = theme.appIcon
             val useDark = when (theme.darkModeMode) { 1 -> true; 0 -> false; else -> isSystemInDarkTheme() }
-            MailxTheme(useDark, theme.dynamicColorEnabled, theme.amoledDarkEnabled, theme.accentPalette, theme.aliasNoteColor, theme.expressiveMotionEnabled, theme.reducedMotionEnabled) {
+
+            LaunchedEffect(initialPrefsLoaded, activeIcon) {
+                if (initialPrefsLoaded) {
+                    MailxLauncherIconManager.applyAppIcon(this@MainActivity, activeIcon)
+                }
+            }
+
+            MailxTheme(
+                darkTheme = useDark,
+                dynamicColor = theme.dynamicColorEnabled,
+                amoledDark = theme.amoledDarkEnabled,
+                accentPalette = theme.accentPalette,
+                aliasNoteColor = theme.aliasNoteColor,
+                appIcon = activeIcon,
+                expressiveMotion = theme.expressiveMotionEnabled,
+                reducedMotion = theme.reducedMotionEnabled
+            ) {
                 Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-                    when {
-                        !initialPrefsLoaded -> MailxLaunchScreen()
-                        appLocked && sessionConfigured -> VaultLockScreen(onUnlock = ::authenticate)
-                        else -> MailxAppScreen(
-                            vm = vm, biometricEnabled = biometricEnabled, onToggleBiometric = ::changeBiometric,
-                            requestedAliasId = pendingAliasId, onAliasOpened = { pendingAliasId = null },
-                            requestedTrackersUrl = pendingTrackersUrl, onTrackersUrlConsumed = { pendingTrackersUrl = null },
-                            requestedQuickCreate = pendingQuickCreate, onQuickCreateConsumed = { pendingQuickCreate = false }
-                        )
+                    Box(Modifier.fillMaxSize()) {
+                        if (initialPrefsLoaded) {
+                            if (appLocked && sessionConfigured) {
+                                VaultLockScreen(onUnlock = ::authenticate)
+                            } else {
+                                MailxAppScreen(
+                                    vm = vm,
+                                    biometricEnabled = biometricEnabled,
+                                    onToggleBiometric = ::changeBiometric,
+                                    onReplaySplash = {
+                                        splashReplayToken += 1
+                                        splashDone = false
+                                    },
+                                    requestedAliasId = pendingAliasId,
+                                    onAliasOpened = { pendingAliasId = null },
+                                    requestedTrackersUrl = pendingTrackersUrl,
+                                    onTrackersUrlConsumed = { pendingTrackersUrl = null },
+                                    requestedQuickCreate = pendingQuickCreate,
+                                    onQuickCreateConsumed = { pendingQuickCreate = false }
+                                )
+                            }
+                        }
+
+                        AnimatedVisibility(
+                            visible = !initialPrefsLoaded || !splashDone,
+                            enter = fadeIn(tween(140)),
+                            exit = fadeOut(tween(if (theme.reducedMotionEnabled) 0 else 260))
+                        ) {
+                            MailxLaunchScreen(
+                                appIcon = activeIcon,
+                                reducedMotion = theme.reducedMotionEnabled,
+                                replayToken = splashReplayToken,
+                                readyToExit = initialPrefsLoaded,
+                                onFinished = { splashDone = true }
+                            )
+                        }
                     }
                 }
             }
@@ -181,13 +229,128 @@ class MainActivity : FragmentActivity() {
 }
 
 @Composable
-private fun MailxLaunchScreen() {
+private fun MailxLaunchScreen(
+    appIcon: MailxAppIcon,
+    reducedMotion: Boolean,
+    replayToken: Int,
+    readyToExit: Boolean,
+    onFinished: () -> Unit
+) {
     val scheme = MaterialTheme.colorScheme
-    Box(Modifier.fillMaxSize().background(scheme.background).windowInsetsPadding(WindowInsets.safeDrawing).padding(24.dp), contentAlignment = Alignment.Center) {
-        MailxBrandEmblem(size = 132.dp)
-        Column(Modifier.align(Alignment.BottomCenter).padding(bottom = 24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text("Mailx", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, letterSpacing = 0.6.sp, color = scheme.onSurface)
-            Text("RUST CORE · PRIVACY RELAY", fontSize = 12.sp, fontFamily = FontFamily.Monospace, letterSpacing = 1.2.sp, color = scheme.onSurfaceVariant)
+    val emphasizedDecel = remember { CubicBezierEasing(0.05f, 0.7f, 0.1f, 1.0f) }
+
+    val entryAnim = remember(replayToken) { Animatable(if (reducedMotion) 1f else 0f) }
+    val slashAnim = remember(replayToken) { Animatable(if (reducedMotion) 1f else 0f) }
+    val accentAnim = remember(replayToken) { Animatable(if (reducedMotion) 1f else 0f) }
+    val pulseAnim = remember(replayToken) { Animatable(1f) }
+    val wordmarkAnim = remember(replayToken) { Animatable(if (reducedMotion) 1f else 0f) }
+
+    LaunchedEffect(replayToken, reducedMotion) {
+        if (reducedMotion) {
+            entryAnim.snapTo(1f)
+            slashAnim.snapTo(1f)
+            accentAnim.snapTo(1f)
+            pulseAnim.snapTo(1f)
+            wordmarkAnim.snapTo(1f)
+            delay(180)
+        } else {
+            // Phase 1 (0..380ms): Pure intact envelope appears cleanly WITHOUT the red slash
+            entryAnim.animateTo(1f, tween(380, easing = emphasizedDecel))
+            delay(45)
+            // Phase 2 (425..840ms): Diagonal red slash sweeps top-right -> bottom-left,
+            // igniting the upper-left corner & inward '>' chevron + micro Material spring settle
+            launch {
+                delay(75)
+                accentAnim.animateTo(1f, tween(270, easing = emphasizedDecel))
+            }
+            launch {
+                delay(250)
+                pulseAnim.animateTo(1.038f, tween(130, easing = FastOutSlowInEasing))
+                pulseAnim.animateTo(1f, tween(170, easing = emphasizedDecel))
+            }
+            slashAnim.animateTo(1f, tween(390, easing = emphasizedDecel))
+            // Phase 3 (815..1140ms): Mailx wordmark & privacy subtitle glide cleanly into place
+            wordmarkAnim.animateTo(1f, tween(310, easing = emphasizedDecel))
+            delay(160)
+        }
+        while (!readyToExit) delay(30)
+        onFinished()
+    }
+
+    val iconScale = (0.84f + 0.16f * entryAnim.value) * pulseAnim.value
+    val isReplay = replayToken > 0
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(scheme.background)
+            .then(
+                if (isReplay) {
+                    Modifier.clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = onFinished
+                    )
+                } else {
+                    Modifier
+                }
+            )
+            .windowInsetsPadding(WindowInsets.safeDrawing)
+            .padding(24.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        // Subtle Material 3 tonal ambient aura that glows as the slash locks into place
+        Canvas(
+            modifier = Modifier
+                .size(224.dp)
+                .graphicsLayer { alpha = accentAnim.value * 0.22f }
+        ) {
+            drawCircle(
+                brush = androidx.compose.ui.graphics.Brush.radialGradient(
+                    colors = listOf(appIcon.darkSlash, androidx.compose.ui.graphics.Color.Transparent)
+                ),
+                radius = size.minDimension / 2f
+            )
+        }
+
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(20.dp)
+        ) {
+            MailxBrandEmblem(
+                size = 116.dp,
+                appIcon = appIcon,
+                useDarkTile = true,
+                slashProgress = slashAnim.value,
+                accentProgress = accentAnim.value,
+                modifier = Modifier.graphicsLayer {
+                    alpha = entryAnim.value
+                    scaleX = iconScale
+                    scaleY = iconScale
+                }
+            )
+
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+                modifier = Modifier.graphicsLayer {
+                    alpha = wordmarkAnim.value
+                    translationY = (1f - wordmarkAnim.value) * 12.dp.toPx()
+                }
+            ) {
+                Text(
+                    "Mailx",
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    letterSpacing = 0.4.sp,
+                    color = scheme.onSurface
+                )
+                Text(
+                    "Your inbox. Your privacy.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = scheme.onSurfaceVariant
+                )
+            }
         }
     }
 }
@@ -204,7 +367,7 @@ private fun VaultLockScreen(onUnlock: () -> Unit) {
                     drawCircle(scheme.outlineVariant.copy(alpha = 0.55f), size.minDimension / 2f, style = Stroke(1.dp.toPx()))
                     drawCircle(scheme.outlineVariant.copy(alpha = 0.30f), size.minDimension / 2.45f, style = Stroke(0.75.dp.toPx()))
                 }
-                MailxBrandEmblem(size = 96.dp)
+                MailxBrandEmblem(size = 86.dp)
             }
             Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text("Mailx Vault Locked", style = MaterialTheme.typography.titleLarge, color = scheme.onSurface)
@@ -221,6 +384,7 @@ fun MailxAppScreen(
     vm: MailxViewModel,
     biometricEnabled: Boolean = false,
     onToggleBiometric: (Boolean) -> Unit = {},
+    onReplaySplash: () -> Unit = {},
     requestedAliasId: String? = null,
     onAliasOpened: () -> Unit = {},
     requestedTrackersUrl: String? = null,
@@ -379,6 +543,17 @@ fun MailxAppScreen(
                         onUpdateBlockTrackers = vm::updateBlockTrackers, onUpdateUnsubscribeBehaviour = vm::updateUnsubscribeBehaviour,
                         onUpdateLogIssues = vm::updateLogIssues, onUpdateDarkModeMode = vm::updateDarkModeMode, onToggleDynamicColor = vm::toggleDynamicColor,
                         onToggleAmoledDark = vm::toggleAmoledDark, onUpdateAccentPalette = vm::updateAccentPalette, onUpdateAliasNoteColor = vm::updateAliasNoteColor,
+                        onUpdateAppIcon = { icon ->
+                            vm.updateAppIcon(icon)
+                            val changed = MailxLauncherIconManager.applyAppIcon(context, icon)
+                            if (changed) {
+                                localScope.launch {
+                                    snackbarHostState.currentSnackbarData?.dismiss()
+                                    snackbarHostState.showSnackbar("App icon switched to ${icon.label}")
+                                }
+                            }
+                        },
+                        onReplaySplash = onReplaySplash,
                         onUpdateStartTab = vm::updateStartTab, onToggleExpressiveMotion = vm::toggleExpressiveMotion,
                         onToggleReducedMotion = vm::toggleReducedMotion, onSyncDefaults = { vm.syncServerDefaults(silent = false) },
                         onOpenDiagnosticsSheet = { vm.openSheet(ActiveSheet.DiagnosticsSheet) },

@@ -608,6 +608,7 @@ pub struct ThemePreferencesRecord {
     pub accent_palette_key: String,
     pub alias_note_color_key: String,
     pub start_tab_key: String,
+    pub app_icon_key: String,
     pub expressive_motion_enabled: bool,
     pub reduced_motion_enabled: bool,
 }
@@ -621,8 +622,34 @@ impl From<entities::ThemePreferences> for ThemePreferencesRecord {
             accent_palette_key: t.accent_palette_key,
             alias_note_color_key: t.alias_note_color_key,
             start_tab_key: t.start_tab_key,
+            app_icon_key: t.app_icon_key,
             expressive_motion_enabled: t.expressive_motion_enabled,
             reduced_motion_enabled: t.reduced_motion_enabled,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct AppIconRecord {
+    pub key: String,
+    pub label: String,
+    pub subtitle: String,
+    pub bg_argb: u32,
+    pub envelope_argb: u32,
+    pub left_accent_argb: u32,
+    pub slash_argb: u32,
+}
+
+impl From<entities::AppIconSpec> for AppIconRecord {
+    fn from(s: entities::AppIconSpec) -> Self {
+        Self {
+            key: s.key,
+            label: s.label,
+            subtitle: s.subtitle,
+            bg_argb: s.bg_argb,
+            envelope_argb: s.envelope_argb,
+            left_accent_argb: s.left_accent_argb,
+            slash_argb: s.slash_argb,
         }
     }
 }

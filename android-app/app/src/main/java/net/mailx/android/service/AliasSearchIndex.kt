@@ -82,7 +82,7 @@ object AliasSearchIndex {
                     ShortcutInfoCompat.Builder(context, "mailx_alias_${alias.id}")
                         .setShortLabel(alias.name.take(40))
                         .setLongLabel(alias.name.take(80))
-                        .setIcon(IconCompat.createWithResource(context, R.drawable.ic_mailx_web_mark))
+                        .setIcon(IconCompat.createWithResource(context, R.mipmap.ic_launcher))
                         .setIntent(intent)
                         .build()
                 }

@@ -32,6 +32,7 @@ pub const KEY_AMOLED_DARK: &str = "amoled_dark_v3_enabled";
 pub const KEY_ACCENT_PALETTE: &str = "accent_palette_v3";
 pub const KEY_ALIAS_NOTE_COLOR: &str = "alias_note_color_v1";
 pub const KEY_START_TAB: &str = "start_tab_v1";
+pub const KEY_APP_ICON: &str = "app_icon_v1";
 pub const MAX_WATCHED_ALIASES: usize = 25;
 
 /// Pure-Rust key/value storage abstraction bridged to Android's Keystore/Tink store.

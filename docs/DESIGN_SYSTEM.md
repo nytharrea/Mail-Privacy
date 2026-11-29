@@ -4,13 +4,27 @@ Mailx for Android uses the **Carbon Slate v3** visual language: high-contrast ma
 
 ---
 
-## Brand Identity & Launcher Icon
+## Brand Identity, Launcher Icons & Opening Splash
 
 - **Product Name:** Mailx *(independent, unofficial client for IVPN Mailx)*
 - **Slogan:** **Your inbox. Your privacy.**
-- **Emblem:** Sculpted Carbon Vault Shield enclosing an architectural inner hairline bevel, a desaturated **Emerald Privacy Seal** diamond (`#63CFA2`), and a solid Carbon Ivory (`#ECEEF2`) relay envelope with negative-space flap chevron.
-- **Launch & Lock Consistency:** The Android adaptive icon (`ic_mailx_web_mark.xml`, `ic_launcher_background.xml`), monochrome themed icon (`ic_mailx_web_monochrome.xml`), Android 12+ splash screen (`ic_mailx_splash_mark.xml`, `values-v31/themes.xml`), and Compose [`MailxBrandEmblem`](../android-app/app/src/main/java/net/mailx/android/ui/components/MailxBrandEmblem.kt) share the exact same `108×108` coordinate geometry so startup, biometric Vault Lock, and Setup screens stay pixel-aligned.
-- **Master Artwork:** `assets/branding/mailx-mark.svg` and `assets/branding/mailx-mark.png`.
+- **Emblem:** Geometric 45° envelope mark sliced by a `1:2` diagonal protection slash with an inward left chevron (`>`), constructed from pre-cut transparent negative-space vector geometry (`108×108` viewport) so launcher parallax, Android 13+ monochrome tinting, status bar notifications (`ic_stat_mailx.xml`), and home-screen widgets (`ic_widget_shield.xml`) stay razor-sharp at every DPI.
+- **User-Selectable Launcher Icons (`Settings → Appearance & Display → App Icon`):** Five native Android Adaptive Icon sets switched dynamically via `<activity-alias>` (`MailxLauncherIconManager`) and persisted in Rust `ThemePreferences` (`app_icon_v1`, included in `MAILXBKP` v1 encrypted backups), all sharing the single pre-cut Android 13+ monochrome layer (`ic_launcher_monochrome.xml`) and verified for WCAG graphical contrast (`>= 3.0:1`) by `ThemeContrastUnitTest`:
+
+| App Icon | Key | Background | Envelope | Left Accent (`>`) | Diagonal Slash |
+|---|---|---|---|---|---|
+| **IVPN Blue & Red** *(default)* | `ivpn_crimson` | `#0B1018` | `#EBF2FF` | `#398FE6` | `#EB2534` |
+| **Turkish Turquoise** | `turkish_turquoise` | `#0B0F13` | `#1CD4D4` | `#E31826` | `#E31826` |
+| **Ice Turquoise** | `ice_turquoise_red` | `#0C1014` | `#8CEEEB` | `#E61926` | `#E61926` |
+| **Iznik Night** | `iznik_night` | `#06292E` | `#E9FBF9` | `#26D9D9` | `#F02835` |
+| **Classic Carbon** | `classic_carbon` | `#0F0F0F` | `#F5F9FC` | `#FB412C` | `#FB412C` |
+
+- **Material 3 Opening Splash Choreography:**
+  1. **System Cold Start (`ic_mailx_splash_mark.xml`, `values-v31/themes.xml`):** Displays the pure intact geometric envelope **without** the diagonal slash.
+  2. **Phase 1 (`0–380 ms`):** Jetpack Compose [`MailxBrandEmblem`](../android-app/app/src/main/java/net/mailx/android/ui/components/MailxBrandEmblem.kt) takes over with `EmphasizedDecelerate` spring scale (`0.84 → 1.0`) showing the clean envelope.
+  3. **Phase 2 (`425–840 ms`):** The matte knockout and diagonal slash sweep top-right → bottom-left while the upper-left corner and left chevron (`>`) ignite into the active icon's accent palette with a `1.038×` settle pulse.
+  4. **Phase 3 (`815–1140 ms`):** The **Mailx** wordmark and *Your inbox. Your privacy.* subtitle glide into view before crossfading into Vault Lock or the app. Respects **Reduced Motion** and can be replayed anytime via **Settings → App Icon → Preview**.
+- **Master Artwork:** `assets/branding/mailx-mark.svg` and `assets/branding/mailx-mark.png` (default **IVPN Blue & Red**).
 
 ---
 

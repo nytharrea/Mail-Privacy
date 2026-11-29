@@ -113,4 +113,26 @@ class ThemeContrastUnitTest {
             assertTrue("Font size ${style.fontSize} below 12sp", style.fontSize.value >= 12f)
         }
     }
+
+    @Test
+    fun allAppIconPalettesMeetGraphicalContrastTarget() {
+        assertTrue("Expected 5 selectable app icons", MailxAppIcon.entries.size == 5)
+        assertTrue("Default app icon must be IVPN Blue & Red", MailxAppIcon.fromKey(null) == MailxAppIcon.IVPN_CRIMSON)
+        for (icon in MailxAppIcon.entries) {
+            for ((label, fg, bg) in listOf(
+                Triple("dark envelope", icon.darkEnvelope, icon.darkBg),
+                Triple("dark leftAccent", icon.darkLeftAccent, icon.darkBg),
+                Triple("dark slash", icon.darkSlash, icon.darkBg),
+                Triple("light envelope", icon.lightEnvelope, icon.lightBg),
+                Triple("light leftAccent", icon.lightLeftAccent, icon.lightBg),
+                Triple("light slash", icon.lightSlash, icon.lightBg)
+            )) {
+                val ratio = contrastRatio(fg, bg)
+                assertTrue(
+                    "AppIcon/${icon.key} $label contrast %.2f is below 3.0".format(ratio),
+                    ratio >= 3.0
+                )
+            }
+        }
+    }
 }

@@ -15,6 +15,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import net.mailx.android.ui.components.*
@@ -23,6 +24,7 @@ import net.mailx.android.ui.theme.LocalMailxDarkTheme
 import net.mailx.android.ui.theme.LocalMailxSemanticColors
 import net.mailx.android.ui.theme.MailxAccentPalette
 import net.mailx.android.ui.theme.MailxAliasNoteColor
+import net.mailx.android.ui.theme.MailxAppIcon
 import net.mailx.android.ui.theme.MailxIcons
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -45,6 +47,8 @@ fun SettingsTab(
     onToggleAmoledDark: (Boolean) -> Unit,
     onUpdateAccentPalette: (MailxAccentPalette) -> Unit = {},
     onUpdateAliasNoteColor: (MailxAliasNoteColor) -> Unit = {},
+    onUpdateAppIcon: (MailxAppIcon) -> Unit = {},
+    onReplaySplash: () -> Unit = {},
     onUpdateStartTab: (String) -> Unit = {},
     onToggleExpressiveMotion: (Boolean) -> Unit = {},
     onToggleReducedMotion: (Boolean) -> Unit = {},
@@ -78,8 +82,10 @@ fun SettingsTab(
         item(key = "group_appearance") {
             val colorModes = listOf(1 to "Dark", -1 to "System", 0 to "Light")
             val palettes = MailxAccentPalette.entries
+            val appIcons = MailxAppIcon.entries
             val noteColors = MailxAliasNoteColor.entries
             val startTabs = listOf("overview" to "Overview", "aliases" to "Aliases")
+            val currentAppIcon = themeState.appIcon
             val currentNoteColor = themeState.aliasNoteColor
             val currentNoteTint = if (isDarkTheme) currentNoteColor.dark else currentNoteColor.light
             MailxSettingsGroupCard {
@@ -100,6 +106,81 @@ fun SettingsTab(
                         if (themeState.dynamicColorEnabled) onToggleDynamicColor(false)
                         onUpdateAccentPalette(palettes[it])
                     }, compact = true)
+                }
+                MailxGroupDivider(startIndent = false)
+                Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("App Icon", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = scheme.onSurface)
+                            Text(currentAppIcon.label, style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant)
+                        }
+                        Surface(
+                            onClick = onReplaySplash,
+                            shape = RoundedCornerShape(999.dp),
+                            color = scheme.surfaceContainerHigh
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Icon(MailxIcons.Play, "Preview splash animation", tint = scheme.primary, modifier = Modifier.size(13.dp))
+                                Text("Preview", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = scheme.onSurface)
+                            }
+                        }
+                    }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        appIcons.forEach { iconOption ->
+                            val selected = iconOption == currentAppIcon
+                            Column(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .clickable { onUpdateAppIcon(iconOption) }
+                                    .padding(vertical = 4.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(5.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(52.dp)
+                                        .clip(RoundedCornerShape(15.dp))
+                                        .then(
+                                            if (selected) {
+                                                Modifier.border(2.25.dp, scheme.primary, RoundedCornerShape(15.dp))
+                                            } else {
+                                                Modifier.border(0.75.dp, scheme.outlineVariant, RoundedCornerShape(15.dp))
+                                            }
+                                        )
+                                        .padding(3.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    MailxBrandEmblem(size = 46.dp, appIcon = iconOption, useDarkTile = true)
+                                    if (selected) {
+                                        Box(
+                                            modifier = Modifier
+                                                .align(Alignment.BottomEnd)
+                                                .size(16.dp)
+                                                .clip(CircleShape)
+                                                .background(scheme.primary),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Icon(MailxIcons.Check, iconOption.label, tint = scheme.onPrimary, modifier = Modifier.size(11.dp))
+                                        }
+                                    }
+                                }
+                                Text(
+                                    text = iconOption.shortLabel,
+                                    fontSize = 12.sp,
+                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                                    color = if (selected) scheme.onSurface else scheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    textAlign = TextAlign.Center
+                                )
+                            }
+                        }
+                    }
                 }
                 MailxGroupDivider(startIndent = false)
                 Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {

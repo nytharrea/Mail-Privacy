@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="assets/branding/mailx-mark.png" alt="Mailx for Android — Carbon Slate Vault Shield" width="120" height="120" />
+<img src="assets/branding/mailx-mark.png" alt="Mailx for Android — IVPN Blue and Turkish Red Emblem" width="120" height="120" />
 
 # Mailx for Android
 
@@ -25,7 +25,7 @@ An independent, Rust-core open-source Android client for the [IVPN Mailx](https:
 ## Highlights
 
 - **Rust-Dominant Core (`60%+` Rust):** Domain logic, reactive application state store (`AppStore`), HTTP networking, `MAILXBKP` v1 backup encryption, headless widget/tile workflows, and local security analyzers live in seven audited Cargo crates exposed over a single typed **UniFFI `0.32.2`** boundary (`libmailx_core.so`).
-- **Carbon Slate v3 UI:** Calm, high-contrast Jetpack Compose interface built on Material 3 with **Monochrome Ivory**, **Swiss Cobalt**, **Warm Copper**, **AMOLED Pure Black**, **Light**, and Android 12+ **Dynamic Wallpaper** themes — plus **6 user-selectable alias note colors** and clean **green/red status dots** (and muted trash icons for deleted aliases) with zero visual clutter.
+- **Carbon Slate v3 & Expressive Material 3 UI:** Calm, high-contrast Jetpack Compose interface with **Monochrome Ivory**, **Swiss Cobalt**, **Warm Copper**, **AMOLED Pure Black**, **Light**, and Android 12+ **Dynamic Wallpaper** themes — featuring an animated **Material 3 opening splash** (envelope reveal → diagonal crimson slash sweep), **5 switchable launcher icons** (*IVPN Blue & Red* default, *Turkish Turquoise*, *Ice Turquoise*, *Iznik Night*, *Classic Carbon*) plus Android 13+ monochrome theming, **6 selectable alias note colors**, and clean **green/red status dots** (and muted trash icons for deleted aliases).
 - **100% FOSS & Privacy-First:** Zero Google Play Services (`com.google.android.gms`), zero analytics or crash-reporting SDKs, zero bundled third-party fonts, `allowBackup="false"`, and hardware-backed **Android Keystore (StrongBox/TEE) + Tink AES-256-GCM** encrypted DataStore.
 
 ---
@@ -47,6 +47,7 @@ An independent, Rust-core open-source Android client for the [IVPN Mailx](https:
   - **RFC-6238 TOTP & QR Matrix Generator** and **NATO Phonetic Spelling** helper
 
 ### Native Android Integration
+- **Switchable Launcher Icons & Animated Splash:** Pick between 5 native Adaptive Icons under *Settings → Appearance & Display → App Icon* (backed by `<activity-alias>` components and synced via encrypted backups) with a 3-phase Material 3 opening splash animation and on-demand replay preview.
 - **Home-Screen Widgets & Quick Settings Tile:** Quick Alias widget (clean alias creation with no noisy auto-notes), Privacy Stats widget, Pinned Aliases widget, and a Quick Settings tile.
 - **Share & Send Intents:** Handle `mailto:` links and selected email text (`PROCESS_TEXT`) to compose directly via reverse alias.
 - **Alias Watch & Opt-In Search:** WorkManager periodic watch notifications for forwarded-email increases, plus strictly opt-in Android AppSearch & launcher shortcuts.
@@ -157,7 +158,7 @@ cd android-app
 | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | Seven-crate Rust-dominant design, acyclic dependency rules, Kotlin/Rust ownership boundaries |
 | [`docs/UNIFFI.md`](docs/UNIFFI.md) | Typed UniFFI `0.32.2` API surface, `SecureStorePort` security contract, binding generation |
 | [`docs/SECURITY.md`](docs/SECURITY.md) | Threat model, network/host policy, Keystore+Tink encrypted DataStore, `MAILXBKP` v1 crypto, release manifest & FOSS audit |
-| [`docs/DESIGN_SYSTEM.md`](docs/DESIGN_SYSTEM.md) | Carbon Slate v3 visual language, Vault Shield emblem, color/contrast tokens, alias note colors, status indicators |
+| [`docs/DESIGN_SYSTEM.md`](docs/DESIGN_SYSTEM.md) | Carbon Slate v3 visual language, Envelope-Slash emblem, 5 launcher icon palettes, animated Material 3 splash, color/contrast tokens |
 | [`docs/FEATURES.md`](docs/FEATURES.md) | Capability matrix (Web Session vs. Access Key Lite vs. Offline) and truthful product scope |
 | [`docs/BUILD.md`](docs/BUILD.md) | Pinned Rust/Android toolchain, CI/Release workflows, 16 KB ELF alignment, signing & live smoke test setup |
 | [`docs/UPSTREAM.md`](docs/UPSTREAM.md) | Tracking `ivpn/mailx` API compatibility without wholesale repository merges |

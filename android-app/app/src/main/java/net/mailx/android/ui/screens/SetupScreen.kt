@@ -71,9 +71,7 @@ fun SetupScreen(
                         modifier = Modifier.fillMaxWidth().background(Brush.horizontalGradient(listOf(scheme.primary.copy(alpha = 0.08f), Color.Transparent))).padding(18.dp),
                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
-                        Surface(shape = RoundedCornerShape(14.dp), color = scheme.surfaceContainer, border = BorderStroke(0.75.dp, scheme.outlineVariant), modifier = Modifier.size(54.dp)) {
-                            Box(contentAlignment = Alignment.Center) { MailxBrandEmblem(size = 52.dp) }
-                        }
+                        MailxBrandEmblem(size = 54.dp)
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Text("Mailx", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = scheme.onSurface)

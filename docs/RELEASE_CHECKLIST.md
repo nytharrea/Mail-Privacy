@@ -1,6 +1,6 @@
 # Release Verification Checklist
 
-Automated CI verifies formatting, Clippy (`-D warnings` across both feature sets), **242** Rust tests (`--all-features`) / **209** Rust tests (`--no-default-features`), **18** Android JVM unit tests running live against `libmailx_core.so`, Debug/AndroidTest APKs, Signed 4-ABI + Universal Release APKs, and 16 KB ELF + `zipalign` checks.
+Automated CI verifies formatting, Clippy (`-D warnings` across both feature sets), Rust workspace tests (`--all-features` and `--no-default-features`), Android JVM unit tests running live against `libmailx_core.so`, Debug/AndroidTest APKs, Signed 4-ABI + Universal Release APKs, and 16 KB ELF + `zipalign` checks.
 
 Complete these physical-device checks before publishing public release binaries:
 
@@ -8,7 +8,8 @@ Complete these physical-device checks before publishing public release binaries:
 
 ## 1. Installation, Cold Start & Visual Identity
 - [ ] Download the signed `app-arm64-v8a-release.apk` (or `app-universal-release.apk`) and verify its digest against `SHA256SUMS.txt`.
-- [ ] Cold-start the app: verify the Carbon Slate v3 Vault Shield splash screen transitions cleanly and `libmailx_core.so` loads via UniFFI/JNA with zero crashes.
+- [ ] Cold-start the app: verify the Material 3 opening splash shows the clean envelope first and then sweeps the diagonal slash into the active brand icon before transitioning cleanly, and verify `libmailx_core.so` loads via UniFFI/JNA with zero crashes.
+- [ ] Under **Settings → Appearance & Display → App Icon**, confirm **IVPN Blue & Red** is selected by default, switch across all 5 launcher icons (`IVPN Blue & Red`, `Turkish Turquoise`, `Ice Turquoise`, `Iznik Night`, `Classic Carbon`), verify the home-screen launcher icon and **Preview** splash replay update cleanly, and confirm Android 13+ monochrome themed icon rendering.
 - [ ] Verify Dark, AMOLED Pure Black, Light, and Accent Palette switching (`Monochrome`, `Swiss Cobalt`, `Warm Copper`) persists across restart.
 - [ ] Under **Settings → Appearance & Display → Alias Note Color**, verify all 6 note colors update alias descriptions live and survive app restart.
 - [ ] Verify alias rows show green/red status dots (no `"Active"`/`"Disabled"` text), colored badges for aliases with notes, and muted trash icon + strikethrough styling for deleted aliases in **Trash**.
@@ -21,7 +22,7 @@ Complete these physical-device checks before publishing public release binaries:
 
 ## 3. Secure Storage, Backups & Process Death
 - [ ] Force-stop and reopen the app: verify the active session restores from hardware-backed Keystore (StrongBox/TEE) + Tink encrypted DataStore.
-- [ ] Export and re-import an encrypted `MAILXBKP` v1 settings backup (confirming theme & alias note color restore while biometric lock and AppSearch opt-in remain device-local).
+- [ ] Export and re-import an encrypted `MAILXBKP` v1 settings backup (confirming theme, selected app icon, and alias note color restore while biometric lock and AppSearch opt-in remain device-local).
 - [ ] Sign out, force-stop, and reopen: verify credentials remain wiped.
 - [ ] Optional connected-device instrumentation test: `./gradlew connectedDebugAndroidTest` (verifies `SecureStorageDeviceSecurityTest` hardware key level and `EncryptedBackupCodecTest`).
 
