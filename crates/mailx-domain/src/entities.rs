@@ -698,6 +698,7 @@ pub struct ThemePreferences {
     pub amoled_dark_enabled: bool,
     pub accent_palette_key: String,
     pub alias_note_color_key: String,
+    pub start_tab_key: String,
     pub expressive_motion_enabled: bool,
     pub reduced_motion_enabled: bool,
 }
@@ -710,10 +711,33 @@ impl Default for ThemePreferences {
             amoled_dark_enabled: false,
             accent_palette_key: "monochrome".to_string(),
             alias_note_color_key: "sky".to_string(),
+            start_tab_key: "overview".to_string(),
             expressive_motion_enabled: false,
             reduced_motion_enabled: false,
         }
     }
+}
+
+pub fn normalize_start_tab(raw: &str) -> String {
+    match raw.trim().to_ascii_lowercase().as_str() {
+        "aliases" => "aliases".to_string(),
+        _ => "overview".to_string(),
+    }
+}
+
+/// Curated one-tap service note presets for Add Alias and Quick Note flows.
+pub fn quick_note_presets() -> Vec<String> {
+    [
+        "Shopping",
+        "Finance",
+        "Social",
+        "Work",
+        "Newsletter",
+        "Travel",
+    ]
+    .into_iter()
+    .map(String::from)
+    .collect()
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

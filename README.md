@@ -32,8 +32,8 @@ An independent, Rust-core open-source Android client for the [IVPN Mailx](https:
 ## Features
 
 ### Alias Lifecycle & Daily Flow
-- **One-Tap Quick Create & Copy:** Generate random, word-based, UUID, or contextual aliases locally seeded by the OS CSPRNG.
-- **Scannable Alias Rows:** Green/red active/disabled status dots, muted trash icons + strikethrough styling for deleted aliases, optional pin indicator, customizable color-coded alias descriptions (6 WCAG-AA/AAA presets under *Settings → Appearance & Display → Alias Note Color*), forward/block counters, and swipe gestures to pin or toggle.
+- **Aliases-First Overview & Configurable Start Screen:** Compact clickable KPI pills (`Active`, `Pinned`, `Fwd`, `Blk`), one-tap **Quick Create & Copy** with an instant **`Add Note`** snackbar action, pinned/active aliases above the fold, and interactive 7D/90D **Relay Analytics** below — or boot straight into **Aliases** via *Settings → Appearance & Display → Start Screen*.
+- **Scannable Alias Rows:** Green/red active/disabled status dots, muted trash icons + strikethrough styling for deleted aliases, optional pin indicator, customizable color-coded alias descriptions (6 WCAG-AA/AAA presets under *Settings → Appearance & Display → Alias Note Color* + 1-tap note presets), forward/block counters, and swipe gestures to pin or toggle.
 - **Full Management:** Search, filter (Active, Disabled, Pinned, High Spam, Catch-all, Wildcard, Paused, Trash), snooze/pause timers, restore/forget, bulk actions, wildcard generator, reverse-alias sender, and CSV import/export.
 
 ### Relay Controls & Offline Privacy Tools

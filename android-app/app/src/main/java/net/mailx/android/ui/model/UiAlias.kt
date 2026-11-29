@@ -168,8 +168,8 @@ fun formatIsoDateShort(raw: String): String = uniffiFormatIsoDateShort(raw)
 
 fun formatAliasTypeLabel(formatKey: String): String = uniffiFormatAliasTypeLabel(formatKey)
 
-fun copyToClipboard(context: Context, label: String, text: String, toastMessage: String? = null) {
+fun copyToClipboard(context: Context, label: String, text: String, toastMessage: String? = null, showToast: Boolean = true) {
     val cb = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
     cb.setPrimaryClip(ClipData.newPlainText(label, text))
-    Toast.makeText(context, toastMessage ?: "Copied to clipboard", Toast.LENGTH_SHORT).show()
+    if (showToast) Toast.makeText(context, toastMessage ?: "Copied to clipboard", Toast.LENGTH_SHORT).show()
 }

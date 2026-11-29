@@ -607,6 +607,7 @@ pub struct ThemePreferencesRecord {
     pub amoled_dark_enabled: bool,
     pub accent_palette_key: String,
     pub alias_note_color_key: String,
+    pub start_tab_key: String,
     pub expressive_motion_enabled: bool,
     pub reduced_motion_enabled: bool,
 }
@@ -619,6 +620,7 @@ impl From<entities::ThemePreferences> for ThemePreferencesRecord {
             amoled_dark_enabled: t.amoled_dark_enabled,
             accent_palette_key: t.accent_palette_key,
             alias_note_color_key: t.alias_note_color_key,
+            start_tab_key: t.start_tab_key,
             expressive_motion_enabled: t.expressive_motion_enabled,
             reduced_motion_enabled: t.reduced_motion_enabled,
         }

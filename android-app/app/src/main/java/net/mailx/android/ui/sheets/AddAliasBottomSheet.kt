@@ -146,6 +146,7 @@ fun AddAliasBottomSheet(
             }
 
             MailxInputField(description, { description = it }, label = "Description / Service Note (Optional)")
+            MailxQuickNotePresetsRow(selectedNote = description, onSelect = { description = it })
             MailxInputField(fromName, { fromName = it }, label = "Sender Display Name (Optional)")
 
             if (defaultsState.availableRecipients.isNotEmpty()) {

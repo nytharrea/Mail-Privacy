@@ -81,93 +81,35 @@ fun HomeDashboardTab(
     PullToRefreshBox(isRefreshing = isLoading, onRefresh = onRefresh, modifier = Modifier.fillMaxSize()) {
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 92.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 28.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             if (snapshot.subscriptionBanner !is SubscriptionBanner.None) {
                 item(key = "sub_banner") { SubscriptionStatusBanner(snapshot.subscriptionBanner, onOpenAccountSheet) }
             }
 
-            item(key = "editorial_hero") {
-                Column(Modifier.fillMaxWidth().padding(horizontal = 2.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                        Text(if (snapshot.isWebSession) "90-Day Relay Volume" else "Alias Relay Summary", style = MaterialTheme.typography.labelLarge, color = scheme.onSurfaceVariant)
-                        if (!snapshot.isWebSession) MailxPillBadge("Access Key Lite", scheme.surfaceContainerHigh, scheme.onSurfaceVariant)
+            item(key = "compact_kpis") {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OverviewStatPill("Active", fmtCount(snapshot.activeAliases.toLong()), semantic.forwarded, Modifier.weight(1f)) { onNavigateToFilter("active") }
+                        OverviewStatPill("Pinned", fmtCount(snapshot.pinnedAliases.toLong()), semantic.paused, Modifier.weight(1f)) { onNavigateToFilter("pinned_only") }
+                        OverviewStatPill("Fwd", fmtCount(snapshot.forwards90d.toLong()), semantic.relay, Modifier.weight(1f)) { onNavigateToFilter("active_inactive") }
+                        OverviewStatPill("Blk", fmtCount(snapshot.blocks90d.toLong()), scheme.error, Modifier.weight(1f)) { onNavigateToFilter(if (snapshot.highSpamAliases > 0u) "high_spam" else "active_inactive") }
                     }
-                    Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(fmtCount(snapshot.totalEvents90d.toLong()), style = MaterialTheme.typography.displayMedium, color = scheme.onSurface)
-                        Text("events relayed", style = MaterialTheme.typography.bodyMedium, color = scheme.onSurfaceVariant, modifier = Modifier.padding(bottom = 7.dp))
-                    }
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text("${snapshot.activeAliases} active · ${snapshot.pinnedAliases} pinned", style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant)
-                        if (snapshot.highSpamAliases > 0u) {
-                            Surface(onClick = { onNavigateToFilter("high_spam") }, shape = RoundedCornerShape(8.dp), color = scheme.errorContainer) {
-                                Text("${snapshot.highSpamAliases} high spam", style = MaterialTheme.typography.labelMedium, color = scheme.onErrorContainer, modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp))
-                            }
-                        }
-                        if (snapshot.brokenDomainAliases > 0u) {
-                            Surface(onClick = { onNavigateToFilter("broken_domain") }, shape = RoundedCornerShape(8.dp), color = semantic.pausedContainer) {
-                                Text("${snapshot.brokenDomainAliases} DNS issue", style = MaterialTheme.typography.labelMedium, color = semantic.onPausedContainer, modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp))
-                            }
-                        }
-                    }
-                }
-            }
-
-            item(key = "relay_analytics") {
-                MailxCard(radius = 16.dp, containerColor = scheme.surfaceContainerLow, spacing = 12.dp) {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text("Relay Analytics", style = MaterialTheme.typography.titleSmall, color = scheme.onSurface)
-                            val activePt = selectedDayIdx?.let { snapshot.dailyPoints.getOrNull(it) }
-                            val caption = when {
-                                !snapshot.isWebSession -> "Totals from cached aliases · 7D timeline needs Web Session"
-                                activePt != null -> "${activePt.dateIso} · ${activePt.forwards} fwd · ${activePt.blocks} blk · ${activePt.replies + activePt.sends} out"
-                                show90DayWindow -> "Last 90 days · ${fmtCount(snapshot.totalEvents90d.toLong())} events"
-                                else -> "Last 7 days · ${fmtCount(snapshot.weekTotalEvents.toLong())} events · tap chart to inspect"
-                            }
-                            Text(caption, style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
-                        if (snapshot.isWebSession) {
-                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Surface(onClick = { show90DayWindow = !show90DayWindow; selectedDayIdx = null }, shape = RoundedCornerShape(10.dp), color = scheme.surfaceContainerHigh, modifier = Modifier.heightIn(min = 36.dp)) {
-                                    Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)) {
-                                        Text(if (show90DayWindow) "90D" else "7D", fontSize = 12.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.SemiBold, color = scheme.onSurface)
-                                    }
+                    if (!snapshot.isWebSession || snapshot.highSpamAliases > 0u || snapshot.brokenDomainAliases > 0u) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            if (!snapshot.isWebSession) MailxPillBadge("Access Key Lite", scheme.surfaceContainerHigh, scheme.onSurfaceVariant)
+                            if (snapshot.highSpamAliases > 0u) {
+                                Surface(onClick = { onNavigateToFilter("high_spam") }, shape = RoundedCornerShape(8.dp), color = scheme.errorContainer) {
+                                    Text("${snapshot.highSpamAliases} high spam", style = MaterialTheme.typography.labelMedium, color = scheme.onErrorContainer, modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp))
                                 }
-                                if (!show90DayWindow) {
-                                    Surface(shape = RoundedCornerShape(10.dp), color = scheme.surfaceContainerHigh) {
-                                        Row(Modifier.padding(2.dp)) {
-                                            ChartModeToggleIcon(chartMode == RelayChartMode.CURVE, MailxIcons.ChartCurve, "Curve chart") { chartMode = RelayChartMode.CURVE }
-                                            ChartModeToggleIcon(chartMode == RelayChartMode.BARS, MailxIcons.ChartBars, "Paired bar chart") { chartMode = RelayChartMode.BARS }
-                                        }
-                                    }
+                            }
+                            if (snapshot.brokenDomainAliases > 0u) {
+                                Surface(onClick = { onNavigateToFilter("broken_domain") }, shape = RoundedCornerShape(8.dp), color = semantic.pausedContainer) {
+                                    Text("${snapshot.brokenDomainAliases} DNS issue", style = MaterialTheme.typography.labelMedium, color = semantic.onPausedContainer, modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp))
                                 }
                             }
                         }
-                    }
-
-                    if (!snapshot.isWebSession) {
-                        MailxTelemetryBar(snapshot.forwards90d.toInt(), snapshot.replies90d.toInt(), snapshot.sends90d.toInt(), snapshot.blocks90d.toInt())
-                        TextButton(onClick = onRequestSwitchToWebSession, contentPadding = PaddingValues(0.dp)) {
-                            Text("Sign in with Email or Passkey for 7-day charts", style = MaterialTheme.typography.labelMedium, color = scheme.primary)
-                        }
-                    } else if (!show90DayWindow) {
-                        RelayAnalyticsChart(snapshot.dailyPoints, chartMode, selectedDayIdx, { selectedDayIdx = it })
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                            LegendDot(semantic.forwarded, "Fwd", fmtCount(snapshot.weekForwards.toLong()))
-                            LegendDot(scheme.error, "Blk", fmtCount(snapshot.weekBlocks.toLong()))
-                            LegendDot(semantic.relay, "Out", fmtCount((snapshot.weekReplies + snapshot.weekSends).toLong()))
-                        }
-                    } else {
-                        MailxTelemetryBar(snapshot.forwards90d.toInt(), snapshot.replies90d.toInt(), snapshot.sends90d.toInt(), snapshot.blocks90d.toInt())
-                    }
-
-                    HorizontalDivider(thickness = 0.75.dp, color = scheme.outlineVariant.copy(alpha = 0.6f))
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        MetricColumn("Forwarded", fmtCount(snapshot.forwards90d.toLong()), "${snapshot.deliveredRatePct}%", semantic.forwarded, Modifier.weight(1f))
-                        MetricColumn("Blocked", fmtCount(snapshot.blocks90d.toLong()), "${snapshot.blockedRatePct}%", scheme.error, Modifier.weight(1f))
-                        MetricColumn("Reply & Send", fmtCount((snapshot.replies90d + snapshot.sends90d).toLong()), "${snapshot.outboundRatePct}%", semantic.relay, Modifier.weight(1f))
                     }
                 }
             }
@@ -223,6 +165,64 @@ fun HomeDashboardTab(
                     spotlightAliases.forEachIndexed { idx, alias ->
                         AliasCard(alias, aliasRow = aliasRowsById[alias.id], onClick = { onSelectAlias(alias) }, onCopyOrWildcard = { onCopyOrWildcard(alias) }, onToggleEnabled = { onToggleEnabled(alias, it) }, onTogglePinned = { onTogglePinned(alias, it) })
                         if (idx < spotlightAliases.lastIndex) MailxGroupDivider(startIndent = false)
+                    }
+                }
+            }
+
+            item(key = "relay_analytics") {
+                MailxCard(radius = 16.dp, containerColor = scheme.surfaceContainerLow, spacing = 12.dp) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Relay Analytics", style = MaterialTheme.typography.titleSmall, color = scheme.onSurface)
+                            val activePt = selectedDayIdx?.let { snapshot.dailyPoints.getOrNull(it) }
+                            val caption = when {
+                                !snapshot.isWebSession -> "Cached totals · 7D needs Web Session"
+                                activePt != null -> "${activePt.dateIso} · ${activePt.forwards} fwd · ${activePt.blocks} blk"
+                                show90DayWindow -> "90D · ${fmtCount(snapshot.totalEvents90d.toLong())} events"
+                                else -> "7D · ${fmtCount(snapshot.weekTotalEvents.toLong())} events · tap chart"
+                            }
+                            Text(caption, style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                        if (snapshot.isWebSession) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Surface(onClick = { show90DayWindow = !show90DayWindow; selectedDayIdx = null }, shape = RoundedCornerShape(10.dp), color = scheme.surfaceContainerHigh, modifier = Modifier.heightIn(min = 36.dp)) {
+                                    Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)) {
+                                        Text(if (show90DayWindow) "90D" else "7D", fontSize = 12.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.SemiBold, color = scheme.onSurface)
+                                    }
+                                }
+                                if (!show90DayWindow) {
+                                    Surface(shape = RoundedCornerShape(10.dp), color = scheme.surfaceContainerHigh) {
+                                        Row(Modifier.padding(2.dp)) {
+                                            ChartModeToggleIcon(chartMode == RelayChartMode.CURVE, MailxIcons.ChartCurve, "Curve chart") { chartMode = RelayChartMode.CURVE }
+                                            ChartModeToggleIcon(chartMode == RelayChartMode.BARS, MailxIcons.ChartBars, "Paired bar chart") { chartMode = RelayChartMode.BARS }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    if (!snapshot.isWebSession) {
+                        MailxTelemetryBar(snapshot.forwards90d.toInt(), snapshot.replies90d.toInt(), snapshot.sends90d.toInt(), snapshot.blocks90d.toInt())
+                        TextButton(onClick = onRequestSwitchToWebSession, contentPadding = PaddingValues(0.dp)) {
+                            Text("Sign in with Email or Passkey for 7-day charts", style = MaterialTheme.typography.labelMedium, color = scheme.primary)
+                        }
+                    } else if (!show90DayWindow) {
+                        RelayAnalyticsChart(snapshot.dailyPoints, chartMode, selectedDayIdx, { selectedDayIdx = it })
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                            LegendDot(semantic.forwarded, "Fwd", fmtCount(snapshot.weekForwards.toLong()))
+                            LegendDot(scheme.error, "Blk", fmtCount(snapshot.weekBlocks.toLong()))
+                            LegendDot(semantic.relay, "Out", fmtCount((snapshot.weekReplies + snapshot.weekSends).toLong()))
+                        }
+                    } else {
+                        MailxTelemetryBar(snapshot.forwards90d.toInt(), snapshot.replies90d.toInt(), snapshot.sends90d.toInt(), snapshot.blocks90d.toInt())
+                    }
+
+                    HorizontalDivider(thickness = 0.75.dp, color = scheme.outlineVariant.copy(alpha = 0.6f))
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        MetricColumn("Forwarded", fmtCount(snapshot.forwards90d.toLong()), "${snapshot.deliveredRatePct}%", semantic.forwarded, Modifier.weight(1f))
+                        MetricColumn("Blocked", fmtCount(snapshot.blocks90d.toLong()), "${snapshot.blockedRatePct}%", scheme.error, Modifier.weight(1f))
+                        MetricColumn("Reply & Send", fmtCount((snapshot.replies90d + snapshot.sends90d).toLong()), "${snapshot.outboundRatePct}%", semantic.relay, Modifier.weight(1f))
                     }
                 }
             }
@@ -285,5 +285,30 @@ private fun ProtectionFlagRow(label: String, active: Boolean) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
         Text(label, style = MaterialTheme.typography.bodySmall, color = scheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
         Box(Modifier.size(8.dp).clip(CircleShape).background(if (active) semantic.forwarded else scheme.outlineVariant))
+    }
+}
+
+@Composable
+private fun OverviewStatPill(
+    label: String,
+    value: String,
+    dotColor: Color,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    val scheme = MaterialTheme.colorScheme
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(12.dp),
+        color = scheme.surfaceContainerLow,
+        modifier = modifier
+    ) {
+        Column(Modifier.padding(horizontal = 10.dp, vertical = 9.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                Box(Modifier.size(6.dp).clip(CircleShape).background(dotColor))
+                Text(label, fontSize = 11.sp, color = scheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            Text(value, fontSize = 15.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, color = scheme.onSurface, maxLines = 1)
+        }
     }
 }

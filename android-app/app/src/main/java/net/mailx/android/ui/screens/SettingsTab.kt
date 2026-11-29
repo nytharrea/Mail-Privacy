@@ -45,6 +45,7 @@ fun SettingsTab(
     onToggleAmoledDark: (Boolean) -> Unit,
     onUpdateAccentPalette: (MailxAccentPalette) -> Unit = {},
     onUpdateAliasNoteColor: (MailxAliasNoteColor) -> Unit = {},
+    onUpdateStartTab: (String) -> Unit = {},
     onToggleExpressiveMotion: (Boolean) -> Unit = {},
     onToggleReducedMotion: (Boolean) -> Unit = {},
     onSyncDefaults: () -> Unit,
@@ -78,6 +79,7 @@ fun SettingsTab(
             val colorModes = listOf(1 to "Dark", -1 to "System", 0 to "Light")
             val palettes = MailxAccentPalette.entries
             val noteColors = MailxAliasNoteColor.entries
+            val startTabs = listOf("overview" to "Overview", "aliases" to "Aliases")
             val currentNoteColor = themeState.aliasNoteColor
             val currentNoteTint = if (isDarkTheme) currentNoteColor.dark else currentNoteColor.light
             MailxSettingsGroupCard {
@@ -128,6 +130,14 @@ fun SettingsTab(
                             }
                         }
                     }
+                }
+                MailxGroupDivider(startIndent = false)
+                Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Text("Start Screen", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = scheme.onSurface)
+                        Text(if (themeState.startTabKey == "aliases") "Aliases" else "Overview", style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant)
+                    }
+                    MailxSegmentedControl(startTabs.map { it.second }, startTabs.indexOfFirst { it.first == themeState.startTabKey }.coerceAtLeast(0), { onUpdateStartTab(startTabs[it].first) }, compact = true)
                 }
                 MailxGroupDivider(startIndent = false)
                 MailxSectionRow("Pure Black Surface (AMOLED)", "True #000000 OLED background with matte carbon cards", MailxIcons.Contrast, showSwitch = true, switchChecked = themeState.amoledDarkEnabled, onSwitchChange = onToggleAmoledDark, grouped = true)

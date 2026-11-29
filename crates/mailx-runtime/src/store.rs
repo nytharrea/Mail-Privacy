@@ -18,16 +18,17 @@ use crate::workflows::{
     KEY_ACCENT_PALETTE, KEY_ACCESS_KEY, KEY_ACCOUNT_EMAIL, KEY_ALIAS_NOTE_COLOR,
     KEY_ALIAS_WATCH_ENABLED, KEY_AMOLED_DARK, KEY_BASE_URL, KEY_BEARER_TOKEN, KEY_CACHED_ALIASES,
     KEY_DARK_MODE, KEY_DEFAULT_DOMAIN, KEY_DEFAULT_FORMAT, KEY_DEFAULT_FROM_NAME,
-    KEY_DEFAULT_RECIPIENT, KEY_DYNAMIC_COLOR, KEY_PREVIOUS_WATCHED_ALIASES, KEY_WATCHED_ALIAS_IDS,
+    KEY_DEFAULT_RECIPIENT, KEY_DYNAMIC_COLOR, KEY_PREVIOUS_WATCHED_ALIASES, KEY_START_TAB,
+    KEY_WATCHED_ALIAS_IDS,
 };
 use mailx_domain::alias_engine::{build_alias_page, AliasPage, AliasQuerySpec};
 use mailx_domain::entities::{
     apply_optimistic_alias_metadata, apply_optimistic_alias_pin, apply_optimistic_alias_toggle,
     apply_optimistic_bulk_enabled, apply_optimistic_bulk_pinned, build_alias_update_request,
-    build_rule_payload_json, normalize_alias_note_color, normalize_api_base_url, reorder_rule_ids,
-    AccessKey, AccountDefaults, Announcement, BlocklistItem, DiagnosticLog, DnsCheckResult,
-    DnsConfig, PasskeyCredential, Recipient, Rule, RuleAction, RuleCondition, ThemePreferences,
-    UserAccount, WildcardDomainInfo,
+    build_rule_payload_json, normalize_alias_note_color, normalize_api_base_url,
+    normalize_start_tab, reorder_rule_ids, AccessKey, AccountDefaults, Announcement, BlocklistItem,
+    DiagnosticLog, DnsCheckResult, DnsConfig, PasskeyCredential, Recipient, Rule, RuleAction,
+    RuleCondition, ThemePreferences, UserAccount, WildcardDomainInfo,
 };
 #[cfg(feature = "network")]
 use mailx_domain::entities::{
@@ -411,6 +412,7 @@ impl AppStore {
                 KEY_ALIAS_NOTE_COLOR,
                 "sky",
             )),
+            start_tab_key: normalize_start_tab(&read_str_or(store, KEY_START_TAB, "overview")),
             expressive_motion_enabled: read_bool_or(store, KEY_EXPRESSIVE_MOTION, false),
             reduced_motion_enabled: read_bool_or(store, KEY_REDUCED_MOTION, false),
         };
@@ -422,6 +424,9 @@ impl AppStore {
                 SessionCapability::AccessKeyLite
             };
             let _ = self.dispatch_shell(AppEvent::Authenticate(cap));
+            if self.theme.start_tab_key == "aliases" && self.shell.route == Route::Home {
+                let _ = self.dispatch_shell(AppEvent::Navigate(Route::Aliases));
+            }
             let cached = read_cached_aliases(store);
             if !cached.is_empty() {
                 self.aliases = cached;
@@ -488,6 +493,7 @@ impl AppStore {
         amoled_dark_enabled: Option<bool>,
         accent_palette_key: Option<String>,
         alias_note_color_key: Option<String>,
+        start_tab_key: Option<String>,
         expressive_motion_enabled: Option<bool>,
         reduced_motion_enabled: Option<bool>,
     ) -> AppSnapshot {
@@ -520,6 +526,13 @@ impl AppStore {
             self.theme.alias_note_color_key = norm.clone();
             if let Some(s) = store {
                 let _ = s.put_string(KEY_ALIAS_NOTE_COLOR, &norm);
+            }
+        }
+        if let Some(v) = start_tab_key {
+            let norm = normalize_start_tab(&v);
+            self.theme.start_tab_key = norm.clone();
+            if let Some(s) = store {
+                let _ = s.put_string(KEY_START_TAB, &norm);
             }
         }
         if let Some(v) = expressive_motion_enabled {
@@ -2995,6 +3008,7 @@ mod tests {
             Some(true),
             Some("emerald".into()),
             Some("amber".into()),
+            Some("aliases".into()),
             Some(false),
             Some(true),
         );
@@ -3002,6 +3016,7 @@ mod tests {
         assert!(snap.theme.dynamic_color_enabled);
         assert_eq!(snap.theme.accent_palette_key, "emerald");
         assert_eq!(snap.theme.alias_note_color_key, "amber");
+        assert_eq!(snap.theme.start_tab_key, "aliases");
         assert!(snap.theme.reduced_motion_enabled);
         assert_eq!(
             kv.get_string(KEY_ACCENT_PALETTE).unwrap().as_deref(),
@@ -3011,6 +3026,16 @@ mod tests {
             kv.get_string(KEY_ALIAS_NOTE_COLOR).unwrap().as_deref(),
             Some("amber")
         );
+        assert_eq!(
+            kv.get_string(KEY_START_TAB).unwrap().as_deref(),
+            Some("aliases")
+        );
+
+        // Fresh hydrated store with start_tab_v1 = "aliases" boots straight to Route::Aliases
+        kv.put_string(KEY_BEARER_TOKEN, "cookie:boot").unwrap();
+        let mut fresh = AppStore::new();
+        let booted = fresh.hydrate_from_store(&kv);
+        assert_eq!(booted.shell.route, Route::Aliases);
     }
 
     #[test]

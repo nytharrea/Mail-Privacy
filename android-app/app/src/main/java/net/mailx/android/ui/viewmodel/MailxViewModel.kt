@@ -366,6 +366,7 @@ class MailxViewModel(val prefs: SecurePrefsManager) : ViewModel() {
     fun toggleAmoledDark(enabled: Boolean) = updateTheme(amoledDark = enabled)
     fun updateAccentPalette(palette: MailxAccentPalette) = updateTheme(accentPalette = palette.key)
     fun updateAliasNoteColor(color: net.mailx.android.ui.theme.MailxAliasNoteColor) = updateTheme(aliasNoteColor = color.key)
+    fun updateStartTab(startTabKey: String) = updateTheme(startTab = startTabKey)
     fun toggleExpressiveMotion(enabled: Boolean) = updateTheme(expressiveMotion = enabled)
     fun toggleReducedMotion(enabled: Boolean) = updateTheme(reducedMotion = enabled)
 
@@ -375,12 +376,13 @@ class MailxViewModel(val prefs: SecurePrefsManager) : ViewModel() {
         amoledDark: Boolean? = null,
         accentPalette: String? = null,
         aliasNoteColor: String? = null,
+        startTab: String? = null,
         expressiveMotion: Boolean? = null,
         reducedMotion: Boolean? = null
     ) {
         viewModelScope.launch {
             val snap = withContext(Dispatchers.IO) {
-                engine.updateThemePref(darkMode, dynamicColor, amoledDark, accentPalette, aliasNoteColor, expressiveMotion, reducedMotion)
+                engine.updateThemePref(darkMode, dynamicColor, amoledDark, accentPalette, aliasNoteColor, startTab, expressiveMotion, reducedMotion)
             }
             applySnapshot(snap)
         }
@@ -394,8 +396,12 @@ class MailxViewModel(val prefs: SecurePrefsManager) : ViewModel() {
         viewModelScope.launch {
             val outcome = withContext(Dispatchers.IO) { engine.createQuickAlias(description) }
             _isQuickCreating.value = false
-            applyOutcome(outcome)
-            if (outcome.ok && outcome.createdText.isNotBlank()) onCreated(outcome.createdText)
+            if (outcome.ok && outcome.createdText.isNotBlank()) {
+                applySnapshot(outcome.snapshot)
+                onCreated(outcome.createdText)
+            } else {
+                applyOutcome(outcome)
+            }
         }
     }
 

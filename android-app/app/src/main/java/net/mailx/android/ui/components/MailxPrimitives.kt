@@ -2,6 +2,7 @@ package net.mailx.android.ui.components
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -9,6 +10,7 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -21,6 +23,8 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import net.mailx.android.core.uniffi.uniffiQuickNotePresets
+import net.mailx.android.ui.theme.LocalAliasNoteColor
 import net.mailx.android.ui.theme.MailxIcons
 
 /** Shared Carbon Slate v3 surface card, badge, input field, selector, and mono scroll box primitives. */
@@ -170,6 +174,39 @@ fun MailxIconBox(
     Surface(shape = RoundedCornerShape(10.dp), color = containerColor, modifier = Modifier.size(size)) {
         Box(contentAlignment = Alignment.Center) {
             Icon(imageVector = icon, contentDescription = null, tint = tint, modifier = Modifier.size(18.dp))
+        }
+    }
+}
+
+@Composable
+fun MailxQuickNotePresetsRow(
+    selectedNote: String,
+    onSelect: (String) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val scheme = MaterialTheme.colorScheme
+    val noteColor = LocalAliasNoteColor.current
+    val presets = remember { uniffiQuickNotePresets() }
+    Row(
+        modifier = modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(7.dp)
+    ) {
+        presets.forEach { preset ->
+            val selected = selectedNote.trim().equals(preset, ignoreCase = true)
+            Surface(
+                onClick = { onSelect(if (selected) "" else preset) },
+                shape = RoundedCornerShape(9.dp),
+                color = if (selected) noteColor.copy(alpha = 0.18f) else scheme.surfaceContainerLow,
+                border = BorderStroke(0.75.dp, if (selected) noteColor else scheme.outlineVariant)
+            ) {
+                Text(
+                    text = preset,
+                    fontSize = 12.sp,
+                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                    color = if (selected) noteColor else scheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                )
+            }
         }
     }
 }

@@ -209,6 +209,7 @@ impl MailxAppEngine {
         amoled_dark_enabled: Option<bool>,
         accent_palette_key: Option<String>,
         alias_note_color_key: Option<String>,
+        start_tab_key: Option<String>,
         expressive_motion_enabled: Option<bool>,
         reduced_motion_enabled: Option<bool>,
     ) -> AppSnapshotRecord {
@@ -221,6 +222,7 @@ impl MailxAppEngine {
                 amoled_dark_enabled,
                 accent_palette_key,
                 alias_note_color_key,
+                start_tab_key,
                 expressive_motion_enabled,
                 reduced_motion_enabled,
             )
@@ -1299,12 +1301,14 @@ mod tests {
             Some(true),
             None,
             Some("amber".into()),
+            Some("aliases".into()),
             None,
             None,
         );
         assert_eq!(updated.theme.dark_mode_mode, 0);
         assert!(updated.theme.amoled_dark_enabled);
         assert_eq!(updated.theme.alias_note_color_key, "amber");
+        assert_eq!(updated.theme.start_tab_key, "aliases");
 
         let widget = uniffi_read_privacy_stats_widget(port.clone());
         assert_eq!(widget.forwards, 7);
@@ -1329,6 +1333,7 @@ mod tests {
         assert_eq!(uniffi_format_grouped_int(42_500), "42,500");
         assert_eq!(uniffi_alias_format_catalog().len(), 5);
         assert_eq!(uniffi_alias_note_color_catalog().len(), 6);
+        assert_eq!(uniffi_quick_note_presets().len(), 6);
         assert!(uniffi_validate_wildcard_suffix("abc12345".into()));
         assert_eq!(uniffi_activity_ring_segments(10, 5, 0, 5).len(), 3);
 
@@ -1349,4 +1354,9 @@ pub fn uniffi_alias_note_color_catalog() -> Vec<AliasNoteColorRecord> {
         .into_iter()
         .map(Into::into)
         .collect()
+}
+
+#[uniffi::export]
+pub fn uniffi_quick_note_presets() -> Vec<String> {
+    entities::quick_note_presets()
 }

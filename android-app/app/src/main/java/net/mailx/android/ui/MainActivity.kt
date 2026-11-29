@@ -231,6 +231,7 @@ fun MailxAppScreen(
     val context = LocalContext.current
     val reducedMotion = LocalReducedMotion.current
     var showBackupDialog by remember { mutableStateOf(false) }
+    var quickNoteAliasName by remember { mutableStateOf<String?>(null) }
     val durablePrefs by vm.prefs.dataFlow.collectAsStateWithLifecycle(initialValue = null)
     val aliasSearchEnabled = durablePrefs?.optBoolean("alias_search_enabled", false) ?: false
     val localScope = rememberCoroutineScope()
@@ -249,6 +250,21 @@ fun MailxAppScreen(
     val dnsChecks = remember(snap.dnsChecks) { snap.dnsChecks.associate { it.domainId to it.checks } }
     val snackbarHostState = remember { SnackbarHostState() }
 
+    val handleQuickCreated: (String) -> Unit = { created ->
+        copyToClipboard(context, "Mailx Alias", created, showToast = false)
+        localScope.launch {
+            snackbarHostState.currentSnackbarData?.dismiss()
+            val result = snackbarHostState.showSnackbar(
+                message = "Copied: $created",
+                actionLabel = "Add Note",
+                duration = SnackbarDuration.Long
+            )
+            if (result == SnackbarResult.ActionPerformed) {
+                quickNoteAliasName = created
+            }
+        }
+    }
+
     LaunchedEffect(requestedAliasId, authState.isLoggedIn, aliases) {
         if (!requestedAliasId.isNullOrBlank() && authState.isLoggedIn && aliases.any { it.id == requestedAliasId }) {
             vm.selectTab(MainNavTab.ALIASES); vm.openSheet(ActiveSheet.ManageAlias(requestedAliasId)); onAliasOpened()
@@ -260,7 +276,7 @@ fun MailxAppScreen(
     LaunchedEffect(requestedQuickCreate, authState.isLoggedIn) {
         if (requestedQuickCreate && authState.isLoggedIn) {
             onQuickCreateConsumed()
-            vm.createQuickAlias { copyToClipboard(context, "Mailx Alias", it, "Created & copied: $it") }
+            vm.createQuickAlias(onCreated = handleQuickCreated)
         }
     }
     BackHandler(enabled = snap.shell.canGoBack) { vm.navigateBack() }
@@ -298,12 +314,18 @@ fun MailxAppScreen(
         },
         snackbarHost = {
             SnackbarHost(snackbarHostState) { data ->
-                Snackbar(data, shape = RoundedCornerShape(12.dp), containerColor = MaterialTheme.colorScheme.inverseSurface, contentColor = MaterialTheme.colorScheme.inverseOnSurface)
+                Snackbar(
+                    snackbarData = data,
+                    shape = RoundedCornerShape(12.dp),
+                    containerColor = MaterialTheme.colorScheme.inverseSurface,
+                    contentColor = MaterialTheme.colorScheme.inverseOnSurface,
+                    actionColor = MaterialTheme.colorScheme.inversePrimary
+                )
             }
         },
         bottomBar = { MailxFlushHairlineBottomBar(currentTab, isWebSession, vm::selectTab) },
         floatingActionButton = {
-            if ((currentTab == MainNavTab.HOME || currentTab == MainNavTab.ALIASES) && snap.overview.canCreateAlias) {
+            if (currentTab == MainNavTab.ALIASES && snap.overview.canCreateAlias) {
                 Surface(onClick = { vm.openSheet(ActiveSheet.CreateAlias) }, shape = RoundedCornerShape(15.dp), color = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary, shadowElevation = 4.dp, modifier = Modifier.size(48.dp)) {
                     Box(contentAlignment = Alignment.Center) { Icon(MailxIcons.Add, "Create Alias", modifier = Modifier.size(22.dp)) }
                 }
@@ -321,7 +343,7 @@ fun MailxAppScreen(
                         snapshot = snap.overview, aliases = aliases, aliasRowsById = aliasRowsById, isLoading = isLoading, isQuickCreating = isQuickCreating,
                         defaultDomain = defaults.defaultDomain, defaultFormat = defaults.defaultFormat,
                         onRefresh = { vm.refreshAllData(showIndicator = true) },
-                        onQuickCreateAlias = { cb -> vm.createQuickAlias { copyToClipboard(context, "Mailx Alias", it, "Created & copied: $it"); cb(it) } },
+                        onQuickCreateAlias = { cb -> vm.createQuickAlias { handleQuickCreated(it); cb(it) } },
                         onNavigateToFilter = vm::navigateToFilteredAliases, onOpenTrackersReport = { vm.openSheet(ActiveSheet.TrackersReportSheet()) },
                         onOpenAccountSheet = { vm.openSheet(ActiveSheet.AccountSheet) }, onSelectAlias = { vm.openSheet(ActiveSheet.ManageAlias(it.id)) },
                         onCopyOrWildcard = openCopyOrWildcard, onToggleEnabled = vm::toggleAliasEnabled, onTogglePinned = vm::toggleAliasPinned,
@@ -356,7 +378,8 @@ fun MailxAppScreen(
                         onUpdateDefaultFromName = vm::updateDefaultFromName, onUpdateIncludeMailxHeader = vm::updateIncludeMailxHeader,
                         onUpdateBlockTrackers = vm::updateBlockTrackers, onUpdateUnsubscribeBehaviour = vm::updateUnsubscribeBehaviour,
                         onUpdateLogIssues = vm::updateLogIssues, onUpdateDarkModeMode = vm::updateDarkModeMode, onToggleDynamicColor = vm::toggleDynamicColor,
-                        onToggleAmoledDark = vm::toggleAmoledDark, onUpdateAccentPalette = vm::updateAccentPalette, onUpdateAliasNoteColor = vm::updateAliasNoteColor, onToggleExpressiveMotion = vm::toggleExpressiveMotion,
+                        onToggleAmoledDark = vm::toggleAmoledDark, onUpdateAccentPalette = vm::updateAccentPalette, onUpdateAliasNoteColor = vm::updateAliasNoteColor,
+                        onUpdateStartTab = vm::updateStartTab, onToggleExpressiveMotion = vm::toggleExpressiveMotion,
                         onToggleReducedMotion = vm::toggleReducedMotion, onSyncDefaults = { vm.syncServerDefaults(silent = false) },
                         onOpenDiagnosticsSheet = { vm.openSheet(ActiveSheet.DiagnosticsSheet) },
                         onOpenAccountSheet = { vm.openSheet(ActiveSheet.AccountSheet) }, onOpenAnnouncementsSheet = { vm.openSheet(ActiveSheet.AnnouncementsSheet) },
@@ -370,6 +393,28 @@ fun MailxAppScreen(
     }
 
     if (showBackupDialog) SecurityBackupDialog(onDismiss = { showBackupDialog = false })
+    quickNoteAliasName?.let { aliasName ->
+        val target = aliases.firstOrNull { it.name == aliasName }
+        var noteText by remember(aliasName) { mutableStateOf(target?.description.orEmpty()) }
+        MailxModernDialog(
+            title = "Add Alias Note",
+            subtitle = aliasName,
+            icon = MailxIcons.Notes,
+            iconTint = LocalAliasNoteColor.current,
+            confirmText = "Save",
+            onConfirm = {
+                val cleaned = noteText.trim()
+                if (target != null && cleaned.isNotEmpty()) {
+                    vm.updateAliasMetadata(target, cleaned, target.fromName, target.recipients)
+                }
+                quickNoteAliasName = null
+            },
+            onDismiss = { quickNoteAliasName = null }
+        ) {
+            MailxInputField(noteText, { noteText = it }, label = "Service or note")
+            MailxQuickNotePresetsRow(selectedNote = noteText, onSelect = { noteText = it })
+        }
+    }
     LaunchedEffect(aliases, aliasSearchEnabled, authState.isLoggedIn) {
         if (aliasSearchEnabled && authState.isLoggedIn && aliases.isNotEmpty()) AliasSearchIndex.replace(context, aliases)
     }
