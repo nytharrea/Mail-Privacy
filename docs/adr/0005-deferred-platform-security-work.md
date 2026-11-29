@@ -1,6 +1,6 @@
 # ADR 0005: Deferred platform security work
 
-Status: accepted, 2026-11-20
+Status: accepted, 2026-11-20; partially resolved (items 2 & 3 completed via Keystore+Tink DataStore and [ADR 0008](0008-rust-dominant-application-store.md))
 
 Some hardening items were reviewed and deliberately not changed in this delivery because they cannot be verified without a device or a real build, and a mistake would lock users out or lose stored credentials.
 

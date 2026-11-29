@@ -15,7 +15,7 @@ CI installed whatever "stable" Rust was current, ran `cargo fmt --all` immediate
 - 16 KB ELF alignment is checked for the Rust libraries after cross-compilation and for every library inside the built APKs, which includes JNA's native dispatcher.
 - Releases publish `SHA256SUMS.txt` next to the APKs and record the commit in the nightly notes.
 - Dependabot watches Cargo, GitHub Actions and Gradle weekly; `cargo audit` runs weekly and is advisory only.
-- The JDK stays at 27 as documented in `BUILD_ENVIRONMENT.md`; actions are pinned by major tag, not by commit SHA.
+- The JDK stays at 27 as documented in [BUILD.md](../BUILD.md); actions are pinned by major tag, not by commit SHA.
 
 ## Consequences
 

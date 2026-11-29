@@ -24,10 +24,12 @@ Builds:
     ndk: 30.0.16248370
     prebuild:
       - pushd ../..
-      - rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android i686-linux-android
-      - cargo install --locked cargo-ndk uniffi-bindgen-cli
-      - cargo ndk -t arm64-v8a -t armeabi-v7a -t x86_64 -t x86 -o android-app/app/src/main/jniLibs build --manifest-path rust-core/Cargo.toml --release --locked
-      - cargo run --manifest-path rust-core/Cargo.toml --bin uniffi-bindgen -- generate --library target/aarch64-linux-android/release/libmailx_core.so --language kotlin --out-dir android-app/app/src/main/java
+      - rustup toolchain install 1.100.0 --profile minimal
+      - rustup target add --toolchain 1.100.0 aarch64-linux-android armv7-linux-androideabi x86_64-linux-android i686-linux-android
+      - cargo install --locked cargo-ndk
+      - cargo install --locked uniffi_bindgen_cli --version 0.32.2 || cargo install --locked uniffi --version 0.32.2 --features cli --bin uniffi-bindgen
+      - cargo ndk -t arm64-v8a -t armeabi-v7a -t x86_64 -t x86 -o android-app/app/src/main/jniLibs build --release --locked -p mailx-core --features "network,uniffi"
+      - uniffi-bindgen generate --library android-app/app/src/main/jniLibs/arm64-v8a/libmailx_core.so --language kotlin --no-format --out-dir android-app/app/src/main/java
       - popd
 
 AutoUpdateMode: Version

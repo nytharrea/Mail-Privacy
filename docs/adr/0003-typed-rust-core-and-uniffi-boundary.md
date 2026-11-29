@@ -1,6 +1,6 @@
 # ADR 0003: Typed Rust app shell behind a UniFFI boundary
 
-Status: accepted, 2026-11-20
+Status: accepted, 2026-11-20; extended by [ADR 0008](0008-rust-dominant-application-store.md) (`MailxAppEngine` replaced `AppShell.kt`)
 
 ## Context
 
