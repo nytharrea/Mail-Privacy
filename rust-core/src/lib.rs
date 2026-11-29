@@ -1,12 +1,13 @@
 // Stable Android-facing facade. Domain and feature modules live in focused crates.
 pub use mailx_application::controller;
 pub use mailx_domain::{
-    alias_engine, alias_watch, catalog, csv_engine, models, telemetry, tracker_db,
+    alias_engine, alias_watch, catalog, csv_engine, entities, models, telemetry, tracker_db,
 };
 pub use mailx_network::{client, MailxClient, MailxError};
-pub use mailx_runtime::skeleton;
+pub use mailx_runtime::{presenters, skeleton, store, workflows};
 pub use mailx_security::{
-    dns_security, mta_diagnostics, pgp_inspector, rules_engine, secure_store, totp_engine,
+    backup_codec, dns_security, mta_diagnostics, pgp_inspector, rules_engine, secure_store,
+    totp_engine,
 };
 pub use mailx_utils::{secret, utils, SecretString};
 
@@ -29,6 +30,10 @@ pub use mailx_runtime::MailxCore;
 
 #[cfg(feature = "uniffi")]
 pub mod uniffi_api;
+#[cfg(feature = "uniffi")]
+pub mod uniffi_records;
+#[cfg(feature = "uniffi")]
+pub mod uniffi_store;
 
 #[cfg(feature = "uniffi")]
 uniffi::setup_scaffolding!();

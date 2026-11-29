@@ -15,7 +15,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import net.mailx.android.core.MailxRustBridge
+import net.mailx.android.core.uniffi.uniffiReverseAlias
 import net.mailx.android.ui.components.MailxPrimaryButton
 import net.mailx.android.ui.components.MailxSheetScaffold
 import net.mailx.android.ui.components.MailxTonalButton
@@ -23,7 +23,6 @@ import net.mailx.android.ui.components.mailxTextFieldColors
 import net.mailx.android.ui.model.copyToClipboard
 import net.mailx.android.ui.theme.LocalMailxSemanticColors
 import net.mailx.android.ui.theme.MailxIcons
-import org.json.JSONObject
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -48,14 +47,9 @@ fun ReverseAliasSendBottomSheet(
             errorMsg = null
             return
         }
-        val r = JSONObject(MailxRustBridge.nativeGenerateReverseAlias(aliasStr, toStr))
-        if (r.optBoolean("ok", false)) {
-            generated = r.optString("data")
-            errorMsg = null
-        } else {
-            generated = ""
-            errorMsg = r.optString("error")
-        }
+        val r = uniffiReverseAlias(aliasStr, toStr)
+        generated = if (r.ok) r.address else ""
+        errorMsg = r.error
     }
 
     MailxSheetScaffold(

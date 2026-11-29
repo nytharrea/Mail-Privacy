@@ -1,5 +1,4 @@
 package net.mailx.android.ui.screens
-import net.mailx.android.ui.theme.MailxIcons
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.horizontalScroll
@@ -7,9 +6,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -18,20 +15,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import net.mailx.android.core.MailxRustBridge
-import net.mailx.android.ui.components.EmptyStateBox
-import net.mailx.android.ui.components.MailxAccessKeyLockedCard
-import net.mailx.android.ui.components.MailxModernDialog
-import net.mailx.android.ui.components.MailxOptionPickerDialog
-import net.mailx.android.ui.components.MailxSectionHeader
-import net.mailx.android.ui.components.MailxSegmentedControl
-import net.mailx.android.ui.components.MailxSheetScaffold
-import net.mailx.android.ui.components.mailxSwitchColors
-import net.mailx.android.ui.components.mailxTextFieldColors
+import net.mailx.android.core.uniffi.RuleSimulationInputRecord
+import net.mailx.android.core.uniffi.uniffiSimulateRuleTyped
+import net.mailx.android.ui.components.*
 import net.mailx.android.ui.model.*
 import net.mailx.android.ui.theme.LocalMailxSemanticColors
-import org.json.JSONArray
-import org.json.JSONObject
+import net.mailx.android.ui.theme.MailxIcons
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -64,12 +53,7 @@ fun RulesAndBlocklistTab(
     val semantics = LocalMailxSemanticColors.current
 
     if (!isWebSession) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = 16.dp, vertical = 20.dp),
-            contentAlignment = Alignment.TopCenter
-        ) {
+        Box(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 20.dp), contentAlignment = Alignment.TopCenter) {
             MailxAccessKeyLockedCard(
                 featureTitle = "Rules & Blocklist",
                 detail = "Upstream Mailx Access Keys do not grant access to email processing rules or blocklists. Sign in with Email & Password or Passkey for full control.",
@@ -82,9 +66,9 @@ fun RulesAndBlocklistTab(
     var selectedSection by remember { mutableIntStateOf(0) }
     var editingRule by remember { mutableStateOf<UiRule?>(null) }
     var simulatingRule by remember { mutableStateOf<UiRule?>(null) }
-    var isDuplicatingRule by remember { mutableStateOf(false) }
-    var showCreateRuleSheet by remember { mutableStateOf(false) }
-    var showAddBlockDialog by remember { mutableStateOf(false) }
+    var isDuplicating by remember { mutableStateOf(false) }
+    var showCreateRule by remember { mutableStateOf(false) }
+    var showAddBlock by remember { mutableStateOf(false) }
 
     val recipientIdToEmail = remember(recipients, availableRecipients) {
         buildMap {
@@ -92,7 +76,7 @@ fun RulesAndBlocklistTab(
                 if (r.id.isNotBlank()) put(r.id, r.email)
                 if (r.email.isNotBlank()) put(r.email, r.email)
             }
-            availableRecipients.forEach { em -> put(em, em) }
+            availableRecipients.forEach { put(it, it) }
         }
     }
 
@@ -112,291 +96,82 @@ fun RulesAndBlocklistTab(
 
         if (selectedSection == 0) {
             item(key = "rules_header") {
-                MailxSectionHeader(
-                    title = "Email Processing Rules",
-                    countBadge = rules.size,
-                    actionText = "New Rule",
-                    onActionClick = {
-                        editingRule = null
-                        isDuplicatingRule = false
-                        showCreateRuleSheet = true
-                    }
-                )
+                MailxSectionHeader("Email Processing Rules", countBadge = rules.size, actionText = "New Rule", onActionClick = {
+                    editingRule = null; isDuplicating = false; showCreateRule = true
+                })
             }
-
             if (rules.isEmpty()) {
                 item(key = "rules_empty") {
-                    EmptyStateBox(
-                        icon = MailxIcons.Filter,
-                        title = "No rules configured yet",
-                        subtitle = "Create rules to automatically block, forward, replace subjects, or strip attachments based on sender, subject, or alias conditions.",
-                        actionLabel = "Create Rule",
-                        onActionClick = {
-                            editingRule = null
-                            isDuplicatingRule = false
-                            showCreateRuleSheet = true
-                        }
-                    )
+                    EmptyStateBox(MailxIcons.Filter, "No rules configured yet", "Create rules to automatically block, forward, replace subjects, or strip attachments.", "Create Rule") {
+                        editingRule = null; isDuplicating = false; showCreateRule = true
+                    }
                 }
             } else {
                 itemsIndexed(rules, key = { _, r -> r.id.ifEmpty { r.name } }, contentType = { _, _ -> "rule_card" }) { index, rule ->
-                    var showRuleMenu by remember { mutableStateOf(false) }
-
-                    Surface(
-                        shape = RoundedCornerShape(16.dp),
-                        color = scheme.surfaceContainerLow,
-                        border = BorderStroke(0.75.dp, scheme.outlineVariant),
-                        tonalElevation = 0.dp,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(15.dp),
-                            verticalArrangement = Arrangement.spacedBy(9.dp)
-                        ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    modifier = Modifier.weight(1f)
-                                ) {
-                                    Surface(
-                                        shape = RoundedCornerShape(8.dp),
-                                        color = scheme.primaryContainer
-                                    ) {
-                                        Text(
-                                            text = "#${index + 1}",
-                                            fontSize = 12.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = scheme.onPrimaryContainer,
-                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                                        )
-                                    }
-                                    Spacer(modifier = Modifier.width(10.dp))
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = rule.name,
-                                            fontSize = 15.sp,
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = scheme.onSurface,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                        val relayLabels = buildList {
-                                            if (rule.forwards) add("Forwards")
-                                            if (rule.replies) add("Replies")
-                                            if (rule.sends) add("Sends")
-                                        }.joinToString(", ")
-                                        Text(
-                                            text = "Applied ${rule.applied}× · $relayLabels",
-                                            fontSize = 12.sp,
-                                            color = scheme.onSurfaceVariant
-                                        )
-                                    }
+                    var showMenu by remember { mutableStateOf(false) }
+                    MailxCard(radius = 16.dp, containerColor = scheme.surfaceContainerLow, spacing = 9.dp) {
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                                MailxPillBadge("#${index + 1}", scheme.primaryContainer, scheme.onPrimaryContainer)
+                                Spacer(Modifier.width(10.dp))
+                                Column(Modifier.weight(1f)) {
+                                    Text(rule.name, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = scheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    val relays = listOfNotNull("Forwards".takeIf { rule.forwards }, "Replies".takeIf { rule.replies }, "Sends".takeIf { rule.sends }).joinToString(", ")
+                                    Text("Applied ${rule.applied}× · $relays", fontSize = 12.sp, color = scheme.onSurfaceVariant)
                                 }
-
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Switch(
-                                        checked = rule.active,
-                                        onCheckedChange = { onToggleRuleActive(rule, it) },
-                                        colors = mailxSwitchColors()
-                                    )
-                                    Box {
-                                        IconButton(
-                                            onClick = { showRuleMenu = true },
-                                            modifier = Modifier.size(32.dp)
-                                        ) {
-                                            Icon(
-                                                imageVector = MailxIcons.More,
-                                                contentDescription = "Rule Actions",
-                                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                modifier = Modifier.size(18.dp)
-                                            )
-                                        }
-                                        DropdownMenu(
-                                            expanded = showRuleMenu,
-                                            onDismissRequest = { showRuleMenu = false },
-                                            shape = RoundedCornerShape(14.dp),
-                                            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
-                                        ) {
-                                            DropdownMenuItem(
-                                                text = { Text("Simulate Rule in Rust", fontSize = 13.5.sp) },
-                                                leadingIcon = {
-                                                    Icon(
-                                                        MailxIcons.Play,
-                                                        contentDescription = null,
-                                                        tint = MaterialTheme.colorScheme.secondary,
-                                                        modifier = Modifier.size(18.dp)
-                                                    )
-                                                },
-                                                onClick = {
-                                                    showRuleMenu = false
-                                                    simulatingRule = rule
-                                                }
-                                            )
-                                            DropdownMenuItem(
-                                                text = { Text("Edit Rule", fontSize = 13.5.sp) },
-                                                leadingIcon = {
-                                                    Icon(MailxIcons.Edit, contentDescription = null, modifier = Modifier.size(18.dp))
-                                                },
-                                                onClick = {
-                                                    showRuleMenu = false
-                                                    editingRule = rule
-                                                    isDuplicatingRule = false
-                                                }
-                                            )
-                                            DropdownMenuItem(
-                                                text = { Text("Duplicate Rule", fontSize = 13.5.sp) },
-                                                leadingIcon = {
-                                                    Icon(MailxIcons.Copy, contentDescription = null, modifier = Modifier.size(18.dp))
-                                                },
-                                                onClick = {
-                                                    showRuleMenu = false
-                                                    editingRule = rule
-                                                    isDuplicatingRule = true
-                                                }
-                                            )
-                                            if (index > 0) {
-                                                DropdownMenuItem(
-                                                    text = { Text("Move Up Priority", fontSize = 13.5.sp) },
-                                                    leadingIcon = {
-                                                        Icon(MailxIcons.ArrowUp, contentDescription = null, modifier = Modifier.size(18.dp))
-                                                    },
-                                                    onClick = {
-                                                        showRuleMenu = false
-                                                        onMoveRuleOrder(rule.id, true)
-                                                    }
-                                                )
-                                            }
-                                            if (index < rules.lastIndex) {
-                                                DropdownMenuItem(
-                                                    text = { Text("Move Down Priority", fontSize = 13.5.sp) },
-                                                    leadingIcon = {
-                                                        Icon(MailxIcons.ArrowDown, contentDescription = null, modifier = Modifier.size(18.dp))
-                                                    },
-                                                    onClick = {
-                                                        showRuleMenu = false
-                                                        onMoveRuleOrder(rule.id, false)
-                                                    }
-                                                )
-                                            }
-                                            HorizontalDivider(
-                                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.30f)
-                                            )
-                                            DropdownMenuItem(
-                                                text = {
-                                                    Text(
-                                                        "Delete Rule",
-                                                        fontSize = 13.5.sp,
-                                                        color = scheme.error
-                                                    )
-                                                },
-                                                leadingIcon = {
-                                                    Icon(
-                                                        MailxIcons.Trash,
-                                                        contentDescription = null,
-                                                        tint = scheme.error,
-                                                        modifier = Modifier.size(18.dp)
-                                                    )
-                                                },
-                                                onClick = {
-                                                    showRuleMenu = false
-                                                    onDeleteRule(rule.id)
-                                                }
-                                            )
-                                        }
+                            }
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Switch(checked = rule.active, onCheckedChange = { onToggleRuleActive(rule, it) }, colors = mailxSwitchColors())
+                                Box {
+                                    IconButton(onClick = { showMenu = true }, modifier = Modifier.size(36.dp)) {
+                                        Icon(MailxIcons.More, "Rule Actions", tint = scheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
+                                    }
+                                    DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }, shape = RoundedCornerShape(14.dp), containerColor = scheme.surfaceContainerHigh) {
+                                        DropdownMenuItem(text = { Text("Simulate Rule in Rust", fontSize = 13.5.sp) }, leadingIcon = { Icon(MailxIcons.Play, null, tint = scheme.secondary, modifier = Modifier.size(18.dp)) }, onClick = { showMenu = false; simulatingRule = rule })
+                                        DropdownMenuItem(text = { Text("Edit Rule", fontSize = 13.5.sp) }, leadingIcon = { Icon(MailxIcons.Edit, null, modifier = Modifier.size(18.dp)) }, onClick = { showMenu = false; editingRule = rule; isDuplicating = false })
+                                        DropdownMenuItem(text = { Text("Duplicate Rule", fontSize = 13.5.sp) }, leadingIcon = { Icon(MailxIcons.Copy, null, modifier = Modifier.size(18.dp)) }, onClick = { showMenu = false; editingRule = rule; isDuplicating = true })
+                                        if (index > 0) DropdownMenuItem(text = { Text("Move Up Priority", fontSize = 13.5.sp) }, leadingIcon = { Icon(MailxIcons.ArrowUp, null, modifier = Modifier.size(18.dp)) }, onClick = { showMenu = false; onMoveRuleOrder(rule.id, true) })
+                                        if (index < rules.lastIndex) DropdownMenuItem(text = { Text("Move Down Priority", fontSize = 13.5.sp) }, leadingIcon = { Icon(MailxIcons.ArrowDown, null, modifier = Modifier.size(18.dp)) }, onClick = { showMenu = false; onMoveRuleOrder(rule.id, false) })
+                                        HorizontalDivider(color = scheme.outlineVariant.copy(alpha = 0.35f))
+                                        DropdownMenuItem(text = { Text("Delete Rule", fontSize = 13.5.sp, color = scheme.error) }, leadingIcon = { Icon(MailxIcons.Trash, null, tint = scheme.error, modifier = Modifier.size(18.dp)) }, onClick = { showMenu = false; onDeleteRule(rule.id) })
                                     }
                                 }
                             }
+                        }
 
-                            rule.conditions.forEachIndexed { cIdx, cond ->
-                                val isBool = MailxRuleCatalog.booleanConditionTypes.contains(cond.type)
-                                Surface(
-                                    shape = RoundedCornerShape(9.dp),
-                                    color = scheme.surfaceContainerHigh.copy(alpha = 0.7f),
-                                    modifier = Modifier.fillMaxWidth()
-                                ) {
-                                    Text(
-                                        text = buildString {
-                                            append(if (cIdx == 0) "IF " else "${rule.operator} ")
-                                            append(MailxRuleCatalog.conditionLabel(cond.type))
-                                            if (!isBool) {
-                                                append(" · ")
-                                                append(MailxRuleCatalog.matchLabel(cond.match))
-                                                if (cond.values.isNotEmpty()) {
-                                                    append(" → \"${cond.values.joinToString(", ")}\"")
-                                                }
-                                            }
-                                        },
-                                        fontSize = 12.sp,
-                                        color = scheme.onSurface,
-                                        modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp)
-                                    )
+                        rule.conditions.forEachIndexed { cIdx, cond ->
+                            val isBool = MailxRuleCatalog.booleanConditionTypes.contains(cond.type)
+                            val line = buildString {
+                                append(if (cIdx == 0) "IF " else "${rule.operator} ")
+                                append(MailxRuleCatalog.conditionLabel(cond.type))
+                                if (!isBool) {
+                                    append(" · ").append(MailxRuleCatalog.matchLabel(cond.match))
+                                    if (cond.values.isNotEmpty()) append(" → \"${cond.values.joinToString(", ")}\"")
                                 }
                             }
-
-                            rule.actions.forEach { act ->
-                                val displayVal = if (act.type == "forward_to") {
-                                    act.value.split(",")
-                                        .map { it.trim() }
-                                        .filter { it.isNotEmpty() }
-                                        .joinToString(", ") { id -> recipientIdToEmail[id] ?: id }
-                                } else {
-                                    act.value
-                                }
-                                Surface(
-                                    shape = RoundedCornerShape(9.dp),
-                                    color = scheme.primaryContainer,
-                                    modifier = Modifier.fillMaxWidth()
-                                ) {
-                                    Text(
-                                        text = buildString {
-                                            append("THEN ")
-                                            append(MailxRuleCatalog.actionLabel(act.type))
-                                            if (displayVal.isNotBlank() && displayVal != "true") {
-                                                append(" → \"$displayVal\"")
-                                            }
-                                        },
-                                        fontSize = 12.sp,
-                                        fontWeight = FontWeight.Medium,
-                                        color = scheme.onPrimaryContainer,
-                                        modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp)
-                                    )
-                                }
+                            Surface(shape = RoundedCornerShape(9.dp), color = scheme.surfaceContainerHigh.copy(alpha = 0.7f), modifier = Modifier.fillMaxWidth()) {
+                                Text(line, fontSize = 12.sp, color = scheme.onSurface, modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp))
                             }
+                        }
 
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.End
-                            ) {
-                                Surface(
-                                    onClick = { simulatingRule = rule },
-                                    shape = RoundedCornerShape(8.dp),
-                                    color = scheme.surfaceContainerHigh,
-                                    border = BorderStroke(0.75.dp, scheme.outlineVariant)
-                                ) {
-                                    Row(
-                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(5.dp)
-                                    ) {
-                                        Icon(
-                                            imageVector = MailxIcons.Science,
-                                            contentDescription = null,
-                                            tint = semantics.lab,
-                                            modifier = Modifier.size(14.dp)
-                                        )
-                                        Text(
-                                            text = "Test Rule in Rust",
-                                            fontSize = 12.sp,
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = scheme.onSurface
-                                        )
-                                    }
+                        rule.actions.forEach { act ->
+                            val displayVal = if (act.type == "forward_to") {
+                                act.value.split(",").map { it.trim() }.filter { it.isNotEmpty() }.joinToString(", ") { recipientIdToEmail[it] ?: it }
+                            } else act.value
+                            val line = buildString {
+                                append("THEN ").append(MailxRuleCatalog.actionLabel(act.type))
+                                if (displayVal.isNotBlank() && displayVal != "true") append(" → \"$displayVal\"")
+                            }
+                            Surface(shape = RoundedCornerShape(9.dp), color = scheme.primaryContainer, modifier = Modifier.fillMaxWidth()) {
+                                Text(line, fontSize = 12.sp, fontWeight = FontWeight.Medium, color = scheme.onPrimaryContainer, modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp))
+                            }
+                        }
+
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                            Surface(onClick = { simulatingRule = rule }, shape = RoundedCornerShape(8.dp), color = scheme.surfaceContainerHigh, border = BorderStroke(0.75.dp, scheme.outlineVariant)) {
+                                Row(Modifier.padding(horizontal = 10.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                                    Icon(MailxIcons.Science, null, tint = semantics.lab, modifier = Modifier.size(14.dp))
+                                    Text("Test Rule in Rust", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = scheme.onSurface)
                                 }
                             }
                         }
@@ -405,90 +180,31 @@ fun RulesAndBlocklistTab(
             }
         } else {
             item(key = "blocklist_header") {
-                MailxSectionHeader(
-                    title = "Blocked Senders & Domains",
-                    countBadge = blocklist.size,
-                    actionText = "Add Block",
-                    onActionClick = { showAddBlockDialog = true }
-                )
+                MailxSectionHeader("Blocked Senders & Domains", countBadge = blocklist.size, actionText = "Add Block", onActionClick = { showAddBlock = true })
             }
-
             if (blocklist.isEmpty()) {
                 item(key = "blocklist_empty") {
-                    EmptyStateBox(
-                        icon = MailxIcons.Ban,
-                        title = "Your blocklist is empty",
-                        subtitle = "Block unwanted sender email addresses (e.g. spam@example.com) or entire domains (e.g. spammer.com).",
-                        actionLabel = "Block Email or Domain",
-                        onActionClick = { showAddBlockDialog = true }
-                    )
+                    EmptyStateBox(MailxIcons.Ban, "Your blocklist is empty", "Block unwanted sender emails or entire domains.", "Block Email or Domain") { showAddBlock = true }
                 }
             } else {
                 itemsIndexed(blocklist, key = { _, b -> b.id.ifEmpty { b.value } }, contentType = { _, _ -> "blocklist_card" }) { _, item ->
-                    Surface(
-                        shape = RoundedCornerShape(15.dp),
-                        color = scheme.surfaceContainerLow,
-                        border = BorderStroke(0.75.dp, scheme.outlineVariant),
-                        tonalElevation = 0.dp,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 15.dp, vertical = 13.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                Surface(
-                                    shape = RoundedCornerShape(10.dp),
-                                    color = scheme.errorContainer.copy(alpha = 0.45f),
-                                    modifier = Modifier.size(36.dp)
-                                ) {
-                                    Box(contentAlignment = Alignment.Center) {
-                                        Icon(
-                                            imageVector = if (item.type == "domain") MailxIcons.Globe else MailxIcons.AtSign,
-                                            contentDescription = null,
-                                            tint = scheme.error,
-                                            modifier = Modifier.size(18.dp)
-                                        )
-                                    }
-                                }
-                                Spacer(modifier = Modifier.width(12.dp))
+                    MailxCard(containerColor = scheme.surfaceContainerLow, contentPadding = PaddingValues(horizontal = 15.dp, vertical = 12.dp)) {
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                                MailxIconBox(if (item.type == "domain") MailxIcons.Globe else MailxIcons.AtSign, scheme.error, scheme.errorContainer.copy(alpha = 0.45f))
+                                Spacer(Modifier.width(12.dp))
                                 Column {
-                                    Text(
-                                        text = item.value,
-                                        fontSize = 14.5.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = scheme.onSurface
-                                    )
-                                    Text(
-                                        text = buildString {
-                                            append(if (item.type == "domain") "Domain" else "Email Address")
-                                            append(" · Blocked: ${item.blocked}")
-                                            if (item.createdAt.isNotBlank()) {
-                                                append(" · ${formatIsoDateShort(item.createdAt)}")
-                                            }
-                                        },
-                                        fontSize = 12.sp,
-                                        color = scheme.onSurfaceVariant
-                                    )
+                                    Text(item.value, fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold, color = scheme.onSurface)
+                                    val meta = buildString {
+                                        append(if (item.type == "domain") "Domain" else "Email Address")
+                                        append(" · Blocked: ${item.blocked}")
+                                        if (item.createdAt.isNotBlank()) append(" · ${formatIsoDateShort(item.createdAt)}")
+                                    }
+                                    Text(meta, fontSize = 12.sp, color = scheme.onSurfaceVariant)
                                 }
                             }
-
-                            IconButton(
-                                onClick = { onDeleteBlocklistItem(item.id) },
-                                modifier = Modifier.size(48.dp)
-                            ) {
-                                Icon(
-                                    imageVector = MailxIcons.Trash,
-                                    contentDescription = "Remove",
-                                    tint = scheme.error,
-                                    modifier = Modifier.size(18.dp)
-                                )
+                            IconButton(onClick = { onDeleteBlocklistItem(item.id) }, modifier = Modifier.size(48.dp)) {
+                                Icon(MailxIcons.Trash, "Remove", tint = scheme.error, modifier = Modifier.size(18.dp))
                             }
                         }
                     }
@@ -497,201 +213,65 @@ fun RulesAndBlocklistTab(
         }
     }
 
-    if (showAddBlockDialog) {
+    if (showAddBlock) {
         var blockType by remember { mutableStateOf("email") }
         var blockValue by remember { mutableStateOf("") }
-
-        MailxModernDialog(
-            title = "Block Email or Domain",
-            subtitle = "Incoming emails matching this sender or domain will be rejected automatically.",
-            icon = MailxIcons.Ban,
-            iconTint = scheme.error,
-            confirmText = "Block",
-            confirmEnabled = blockValue.trim().isNotEmpty(),
-            isDestructive = true,
-            onConfirm = {
-                val t = blockType
-                val v = blockValue.trim()
-                showAddBlockDialog = false
-                onAddBlocklistItem(t, v)
-            },
-            onDismiss = { showAddBlockDialog = false }
-        ) {
-            MailxSegmentedControl(
-                options = listOf("Email Address", "Domain"),
-                selectedIndex = if (blockType == "email") 0 else 1,
-                onSelect = { idx -> blockType = if (idx == 0) "email" else "domain" },
-                compact = true
-            )
-
-            OutlinedTextField(
-                value = blockValue,
-                onValueChange = { blockValue = it },
-                label = {
-                    Text(if (blockType == "domain") "Domain (e.g. spam.com)" else "Email (e.g. info@spam.com)")
-                },
-                singleLine = true,
-                shape = RoundedCornerShape(12.dp),
-                colors = mailxTextFieldColors(),
-                modifier = Modifier.fillMaxWidth()
-            )
+        MailxModernDialog("Block Email or Domain", "Incoming emails matching this sender or domain will be rejected automatically.", icon = MailxIcons.Ban, iconTint = scheme.error, confirmText = "Block", confirmEnabled = blockValue.trim().isNotEmpty(), isDestructive = true, onConfirm = { val t = blockType; val v = blockValue.trim(); showAddBlock = false; onAddBlocklistItem(t, v) }, onDismiss = { showAddBlock = false }) {
+            MailxSegmentedControl(listOf("Email Address", "Domain"), if (blockType == "email") 0 else 1, { blockType = if (it == 0) "email" else "domain" }, compact = true)
+            MailxInputField(blockValue, { blockValue = it }, label = if (blockType == "domain") "Domain (e.g. spam.com)" else "Email (e.g. info@spam.com)")
         }
     }
 
     simulatingRule?.let { rule ->
         var simSender by remember(rule) { mutableStateOf("newsletter@promo.example.com") }
-        var simSubject by remember(rule) {
-            val firstSubVal = rule.conditions.firstOrNull { it.type == "subject" }?.values?.firstOrNull()
-            mutableStateOf(firstSubVal ?: "Weekly Promotional Offer")
-        }
+        var simSubject by remember(rule) { mutableStateOf(rule.conditions.firstOrNull { it.type == "subject" }?.values?.firstOrNull() ?: "Weekly Promotional Offer") }
         var simAlias by remember(rule) { mutableStateOf("vault.alias@mailx.net") }
-        var simIsMailingList by remember(rule) { mutableStateOf(true) }
-        var simHasAttachments by remember(rule) { mutableStateOf(false) }
+        var simMailingList by remember(rule) { mutableStateOf(true) }
+        var simAttachments by remember(rule) { mutableStateOf(false) }
 
-        val simVerdict = remember(rule, simSender, simSubject, simAlias, simIsMailingList, simHasAttachments) {
-            runCatching {
-                val ruleJsonObj = JSONObject().apply {
-                    put("id", rule.id)
-                    put("name", rule.name)
-                    put("operator", rule.operator)
-                    put("forwards", rule.forwards)
-                    put("replies", rule.replies)
-                    put("sends", rule.sends)
-                    put("active", true)
-                    put("conditions", JSONArray().apply {
-                        rule.conditions.forEach { put(it.toJson()) }
-                    })
-                    put("actions", JSONArray().apply {
-                        rule.actions.forEach { put(it.toJson()) }
-                    })
-                }
-                val ctxJsonObj = JSONObject().apply {
-                    put("sender", simSender)
-                    put("sender_name", "Simulated Sender")
-                    put("subject", simSubject)
-                    put("alias", simAlias)
-                    put("alias_description", "")
-                    put("destination", availableRecipients.firstOrNull().orEmpty())
-                    put("is_mailing_list", simIsMailingList)
-                    put("has_attachments", simHasAttachments)
-                    put("alias_is_wildcard", simAlias.startsWith("*"))
-                    put("relay_type", "forwards")
-                }
-                val res = JSONObject(
-                    MailxRustBridge.nativeSimulateRule(
-                        ruleJsonObj.toString(),
-                        ctxJsonObj.toString()
-                    )
+        val verdict = remember(rule, simSender, simSubject, simAlias, simMailingList, simAttachments) {
+            uniffiSimulateRuleTyped(
+                rule = rule,
+                input = RuleSimulationInputRecord(
+                    senderEmail = simSender,
+                    senderName = "Simulated Sender",
+                    subject = simSubject,
+                    aliasEmail = simAlias,
+                    aliasDescription = "",
+                    isMailingList = simMailingList,
+                    hasAttachments = simAttachments,
+                    aliasIsWildcard = simAlias.startsWith("*")
                 )
-                res.optJSONObject("data")
-            }.getOrNull()
+            )
         }
 
-        MailxModernDialog(
-            title = "Rust Rule Simulator: ${rule.name}",
-            subtitle = "Test how this rule evaluates a sample incoming email offline in Rust:",
-            icon = MailxIcons.Science,
-            iconTint = semantics.lab,
-            dismissText = "Close",
-            onDismiss = { simulatingRule = null }
-        ) {
-            OutlinedTextField(
-                value = simSender,
-                onValueChange = { simSender = it },
-                label = { Text("Sample Sender Email") },
-                singleLine = true,
-                shape = RoundedCornerShape(11.dp),
-                colors = mailxTextFieldColors(),
-                modifier = Modifier.fillMaxWidth()
-            )
-            OutlinedTextField(
-                value = simSubject,
-                onValueChange = { simSubject = it },
-                label = { Text("Sample Subject Line") },
-                singleLine = true,
-                shape = RoundedCornerShape(11.dp),
-                colors = mailxTextFieldColors(),
-                modifier = Modifier.fillMaxWidth()
-            )
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                FilterChip(
-                    selected = simIsMailingList,
-                    onClick = { simIsMailingList = !simIsMailingList },
-                    shape = RoundedCornerShape(9.dp),
-                    label = { Text("Mailing List", fontSize = 12.sp) }
-                )
-                FilterChip(
-                    selected = simHasAttachments,
-                    onClick = { simHasAttachments = !simHasAttachments },
-                    shape = RoundedCornerShape(9.dp),
-                    label = { Text("Has Attachments", fontSize = 12.sp) }
-                )
+        MailxModernDialog("Rust Rule Simulator: ${rule.name}", "Evaluate a sample incoming email offline in Rust:", icon = MailxIcons.Science, iconTint = semantics.lab, dismissText = "Close", onDismiss = { simulatingRule = null }) {
+            MailxInputField(simSender, { simSender = it }, label = "Sample Sender Email")
+            MailxInputField(simSubject, { simSubject = it }, label = "Sample Subject Line")
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(selected = simMailingList, onClick = { simMailingList = !simMailingList }, shape = RoundedCornerShape(9.dp), label = { Text("Mailing List", fontSize = 12.sp) })
+                FilterChip(selected = simAttachments, onClick = { simAttachments = !simAttachments }, shape = RoundedCornerShape(9.dp), label = { Text("Has Attachments", fontSize = 12.sp) })
             }
-
-            simVerdict?.let { v ->
-                val matched = v.optBoolean("matched", false)
-                val shouldBlock = v.optBoolean("should_block", false)
-                val removeAtt = v.optBoolean("remove_attachments", false)
-                val verdictContainer = if (matched) semantics.forwardedContainer else semantics.pausedContainer
-                val verdictContent = if (matched) semantics.onForwardedContainer else semantics.onPausedContainer
-
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = verdictContainer,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(
-                        modifier = Modifier.padding(12.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        Text(
-                            text = if (matched) "Rule Matched in Rust" else "No Match",
-                            fontSize = 12.5.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = verdictContent
-                        )
-                        if (matched) {
-                            Text(
-                                text = buildString {
-                                    append("Executed Actions: ")
-                                    val list = mutableListOf<String>()
-                                    if (shouldBlock) list.add("Block Email")
-                                    if (removeAtt) list.add("Strip Attachments")
-                                    val repSub = v.optString("replacement_subject", "")
-                                    if (repSub.isNotBlank() && repSub != "null") {
-                                        list.add("Subject → \"$repSub\"")
-                                    }
-                                    if (list.isEmpty()) list.add("${rule.actions.size} rule action(s)")
-                                    append(list.joinToString(" · "))
-                                },
-                                fontSize = 12.sp,
-                                color = verdictContent
-                            )
-                        }
-                    }
+            val (bg, fg) = if (verdict.matched) semantics.forwardedContainer to semantics.onForwardedContainer else semantics.pausedContainer to semantics.onPausedContainer
+            MailxCard(radius = 12.dp, containerColor = bg, contentPadding = PaddingValues(12.dp), spacing = 4.dp) {
+                Text(if (verdict.matched) "Rule Matched (${verdict.matchedConditions}/${verdict.totalConditions})" else "No Match (${verdict.matchedConditions}/${verdict.totalConditions})", fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = fg)
+                if (verdict.matched) {
+                    val summary = verdict.effectSummaries.ifEmpty { listOf("${rule.actions.size} rule action(s)") }.joinToString(" · ")
+                    Text("Executed: $summary", fontSize = 12.sp, color = fg)
                 }
             }
         }
     }
 
-    if (showCreateRuleSheet || editingRule != null) {
+    if (showCreateRule || editingRule != null) {
         RuleEditorBottomSheet(
             initialRule = editingRule,
-            duplicateMode = isDuplicatingRule,
+            duplicateMode = isDuplicating,
             recipients = recipients,
             availableRecipients = availableRecipients,
-            onDismiss = {
-                showCreateRuleSheet = false
-                editingRule = null
-                isDuplicatingRule = false
-            },
+            onDismiss = { showCreateRule = false; editingRule = null; isDuplicating = false },
             onSave = { id, name, op, fw, rp, sn, conds, acts, act ->
-                showCreateRuleSheet = false
-                editingRule = null
-                isDuplicatingRule = false
+                showCreateRule = false; editingRule = null; isDuplicating = false
                 onSaveRule(id, name, op, fw, rp, sn, conds, acts, act)
             }
         )
@@ -706,521 +286,149 @@ private fun RuleEditorBottomSheet(
     recipients: List<UiRecipient>,
     availableRecipients: List<String>,
     onDismiss: () -> Unit,
-    onSave: (
-        ruleId: String?,
-        name: String,
-        operator: String,
-        forwards: Boolean,
-        replies: Boolean,
-        sends: Boolean,
-        conditions: List<UiRuleCondition>,
-        actions: List<UiRuleAction>,
-        active: Boolean
-    ) -> Unit
+    onSave: (String?, String, String, Boolean, Boolean, Boolean, List<UiRuleCondition>, List<UiRuleAction>, Boolean) -> Unit
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val scheme = MaterialTheme.colorScheme
     var name by remember(initialRule, duplicateMode) {
         val base = initialRule?.name ?: ""
-        mutableStateOf(
-            if (duplicateMode && base.isNotEmpty()) {
-                "${base.take(43).trimEnd()} (copy)"
-            } else {
-                base
-            }
-        )
+        mutableStateOf(if (duplicateMode && base.isNotEmpty()) "${base.take(43).trimEnd()} (copy)" else base)
     }
     var operator by remember(initialRule) { mutableStateOf(initialRule?.operator ?: "AND") }
     var forwards by remember(initialRule) { mutableStateOf(initialRule?.forwards ?: true) }
     var replies by remember(initialRule) { mutableStateOf(initialRule?.replies ?: false) }
     var sends by remember(initialRule) { mutableStateOf(initialRule?.sends ?: false) }
-
     var conditions by remember(initialRule) {
-        mutableStateOf(
-            if (!initialRule?.conditions.isNullOrEmpty()) {
-                initialRule!!.conditions
-            } else {
-                listOf(UiRuleCondition(type = "subject", match = "contains", values = emptyList()))
-            }
-        )
+        mutableStateOf(initialRule?.conditions?.ifEmpty { null } ?: listOf(UiRuleCondition("subject", "contains", emptyList())))
     }
-
     var actions by remember(initialRule) {
-        mutableStateOf(
-            if (!initialRule?.actions.isNullOrEmpty()) {
-                initialRule!!.actions.filter { it.type != "stop" }.ifEmpty {
-                    listOf(UiRuleAction(type = "block", value = ""))
-                }
-            } else {
-                listOf(UiRuleAction(type = "block", value = ""))
-            }
-        )
+        mutableStateOf(initialRule?.actions?.filter { it.type != "stop" }?.ifEmpty { null } ?: listOf(UiRuleAction("block", "")))
     }
+    var stopProcessing by remember(initialRule) { mutableStateOf(initialRule?.actions?.any { it.type == "stop" } ?: false) }
+    var pickCondIdx by remember { mutableStateOf<Int?>(null) }
+    var pickMatchIdx by remember { mutableStateOf<Int?>(null) }
+    var pickActionIdx by remember { mutableStateOf<Int?>(null) }
 
-    var stopProcessingMore by remember(initialRule) {
-        mutableStateOf(initialRule?.actions?.any { it.type == "stop" } ?: false)
+    val verifiedRecipients = remember(recipients, availableRecipients) {
+        val real = recipients.filter { it.isActive && !it.id.startsWith("fallback_") && !it.id.startsWith("default_") }
+        if (real.isNotEmpty()) real.map { it.id to it.email } else availableRecipients.map { it to it }
     }
-
-    var pickingCondTypeIndex by remember { mutableStateOf<Int?>(null) }
-    var pickingMatchTypeIndex by remember { mutableStateOf<Int?>(null) }
-    var pickingActionTypeIndex by remember { mutableStateOf<Int?>(null) }
-
-    val verifiedRecipientPairs = remember(recipients, availableRecipients) {
-        val realVerified = recipients.filter { it.isActive && !it.id.startsWith("fallback_") && !it.id.startsWith("default_") }
-        if (realVerified.isNotEmpty()) {
-            realVerified.map { it.id to it.email }
-        } else {
-            availableRecipients.map { it to it }
-        }
-    }
-
     val isValid = remember(name, forwards, replies, sends, conditions, actions) {
-        name.trim().isNotEmpty() &&
-            (forwards || replies || sends) &&
-            conditions.all { c ->
-                MailxRuleCatalog.booleanConditionTypes.contains(c.type) ||
-                    c.values.any { it.isNotBlank() }
-            } &&
-            actions.all { a ->
-                when (a.type) {
-                    "replace_subject", "set_display_name", "forward_to" -> a.value.isNotBlank()
-                    else -> true
-                }
-            }
+        name.trim().isNotEmpty() && (forwards || replies || sends) &&
+            conditions.all { c -> MailxRuleCatalog.booleanConditionTypes.contains(c.type) || c.values.any { it.isNotBlank() } } &&
+            actions.all { a -> a.type !in setOf("replace_subject", "set_display_name", "forward_to") || a.value.isNotBlank() }
     }
 
-    MailxSheetScaffold(
-        title = if (initialRule == null || duplicateMode) "New Rule" else "Edit Rule",
-        onDismiss = onDismiss
-    ) {
-        Column(
-            modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            OutlinedTextField(
-                value = name,
-                onValueChange = { name = it.take(50) },
-                label = { Text("Rule Name") },
-                placeholder = { Text("e.g. Block Marketing Newsletters") },
-                singleLine = true,
-                shape = RoundedCornerShape(12.dp),
-                colors = mailxTextFieldColors(),
-                modifier = Modifier.fillMaxWidth()
-            )
-
-            Text(
-                text = "Apply to Email Types",
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                FilterChip(
-                    selected = forwards,
-                    onClick = { forwards = !forwards },
-                    shape = RoundedCornerShape(10.dp),
-                    label = { Text("Forwards", fontSize = 12.5.sp) }
-                )
-                FilterChip(
-                    selected = replies,
-                    onClick = { replies = !replies },
-                    shape = RoundedCornerShape(10.dp),
-                    label = { Text("Replies", fontSize = 12.5.sp) }
-                )
-                FilterChip(
-                    selected = sends,
-                    onClick = { sends = !sends },
-                    shape = RoundedCornerShape(10.dp),
-                    label = { Text("Sends", fontSize = 12.5.sp) }
-                )
+    MailxSheetScaffold(title = if (initialRule == null || duplicateMode) "New Rule" else "Edit Rule", onDismiss = onDismiss) {
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            MailxInputField(name, { name = it.take(50) }, label = "Rule Name", placeholder = "e.g. Block Marketing Newsletters")
+            Text("Apply to Email Types", style = MaterialTheme.typography.labelLarge, color = scheme.onSurfaceVariant)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(forwards, { forwards = !forwards }, label = { Text("Forwards", fontSize = 12.5.sp) }, shape = RoundedCornerShape(10.dp))
+                FilterChip(replies, { replies = !replies }, label = { Text("Replies", fontSize = 12.5.sp) }, shape = RoundedCornerShape(10.dp))
+                FilterChip(sends, { sends = !sends }, label = { Text("Sends", fontSize = 12.5.sp) }, shape = RoundedCornerShape(10.dp))
             }
+            MailxSegmentedControl(listOf("AND (All Conditions)", "OR (Any Condition)"), if (operator == "AND") 0 else 1, { operator = if (it == 0) "AND" else "OR" })
 
-            MailxSegmentedControl(
-                options = listOf("AND (All Conditions)", "OR (Any Condition)"),
-                selectedIndex = if (operator == "AND") 0 else 1,
-                onSelect = { idx -> operator = if (idx == 0) "AND" else "OR" }
-            )
-
-            MailxSectionHeader(
-                title = "Conditions (${conditions.size}/5)",
-                actionText = if (conditions.size < 5) "+ Add Condition" else null,
-                onActionClick = {
-                    if (conditions.size < 5) {
-                        conditions = conditions + UiRuleCondition(type = "subject", match = "contains", values = emptyList())
-                    }
-                }
-            )
-
+            MailxSectionHeader("Conditions (${conditions.size}/5)", actionText = if (conditions.size < 5) "+ Add Condition" else null, onActionClick = {
+                if (conditions.size < 5) conditions = conditions + UiRuleCondition("subject", "contains", emptyList())
+            })
             conditions.forEachIndexed { idx, cond ->
                 val isBool = MailxRuleCatalog.booleanConditionTypes.contains(cond.type)
-                Surface(
-                    shape = RoundedCornerShape(16.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.28f)),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(
-                        modifier = Modifier.padding(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = if (idx == 0) "IF" else operator,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 12.sp,
-                                letterSpacing = 0.5.sp,
-                                color = MaterialTheme.colorScheme.primary
-                            )
-                            if (conditions.size > 1) {
-                                IconButton(
-                                    onClick = { conditions = conditions.filterIndexed { i, _ -> i != idx } },
-                                    modifier = Modifier.size(26.dp)
-                                ) {
-                                    Icon(MailxIcons.Close, contentDescription = "Remove Condition", modifier = Modifier.size(16.dp))
-                                }
-                            }
-                        }
-
-                        Surface(
-                            onClick = { pickingCondTypeIndex = idx },
-                            shape = RoundedCornerShape(11.dp),
-                            color = MaterialTheme.colorScheme.surfaceContainer,
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 13.dp, vertical = 10.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    text = "If: ${MailxRuleCatalog.conditionLabel(cond.type)}",
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.Medium,
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
-                                Icon(
-                                    imageVector = MailxIcons.ChevronDown,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        }
-
-                        if (!isBool) {
-                            Surface(
-                                onClick = { pickingMatchTypeIndex = idx },
-                                shape = RoundedCornerShape(11.dp),
-                                color = MaterialTheme.colorScheme.surfaceContainer,
-                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)),
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 13.dp, vertical = 10.dp),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Text(
-                                        text = "Match: ${MailxRuleCatalog.matchLabel(cond.match.ifEmpty { "contains" })}",
-                                        fontSize = 13.sp,
-                                        fontWeight = FontWeight.Medium,
-                                        color = MaterialTheme.colorScheme.onSurface
-                                    )
-                                    Icon(
-                                        imageVector = MailxIcons.ChevronDown,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                            }
-
-                            OutlinedTextField(
-                                value = cond.values.joinToString(", "),
-                                onValueChange = { raw ->
-                                    val split = raw.split(",").map { it.trim() }.filter { it.isNotEmpty() }
-                                    conditions = conditions.toMutableList().also { list ->
-                                        list[idx] = cond.copy(values = split)
-                                    }
-                                },
-                                label = { Text("Values (comma-separated)") },
-                                placeholder = { Text("newsletter, promo@example.com") },
-                                singleLine = true,
-                                shape = RoundedCornerShape(12.dp),
-                                colors = mailxTextFieldColors(),
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                        }
+                MailxCard(radius = 16.dp, containerColor = scheme.surfaceContainerLow) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Text(if (idx == 0) "IF" else operator, fontWeight = FontWeight.Bold, fontSize = 12.sp, color = scheme.primary)
+                        if (conditions.size > 1) IconButton(onClick = { conditions = conditions.filterIndexed { i, _ -> i != idx } }, modifier = Modifier.size(28.dp)) { Icon(MailxIcons.Close, "Remove Condition", Modifier.size(16.dp)) }
+                    }
+                    MailxPickerRow("If: ${MailxRuleCatalog.conditionLabel(cond.type)}") { pickCondIdx = idx }
+                    if (!isBool) {
+                        MailxPickerRow("Match: ${MailxRuleCatalog.matchLabel(cond.match.ifEmpty { "contains" })}") { pickMatchIdx = idx }
+                        MailxInputField(cond.values.joinToString(", "), { raw ->
+                            val split = raw.split(",").map { it.trim() }.filter { it.isNotEmpty() }
+                            conditions = conditions.toMutableList().also { it[idx] = cond.copy(values = split) }
+                        }, label = "Values (comma-separated)", placeholder = "newsletter, promo@example.com")
                     }
                 }
             }
 
-            MailxSectionHeader(
-                title = "Actions (${actions.size}/5)",
-                actionText = if (actions.size < 5) "+ Add Action" else null,
-                onActionClick = {
-                    if (actions.size < 5) {
-                        actions = actions + UiRuleAction(type = "replace_subject", value = "")
-                    }
-                }
-            )
-
+            MailxSectionHeader("Actions (${actions.size}/5)", actionText = if (actions.size < 5) "+ Add Action" else null, onActionClick = {
+                if (actions.size < 5) actions = actions + UiRuleAction("replace_subject", "")
+            })
             actions.forEachIndexed { idx, act ->
                 val needsText = MailxRuleCatalog.textValueActions.contains(act.type)
-                val isForwardTo = act.type == "forward_to"
-
-                Surface(
-                    shape = RoundedCornerShape(16.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.28f)),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(
-                        modifier = Modifier.padding(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = if (idx == 0) "THEN" else "AND",
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 12.sp,
-                                letterSpacing = 0.5.sp,
-                                color = MaterialTheme.colorScheme.primary
-                            )
-                            if (actions.size > 1) {
-                                IconButton(
-                                    onClick = { actions = actions.filterIndexed { i, _ -> i != idx } },
-                                    modifier = Modifier.size(26.dp)
-                                ) {
-                                    Icon(MailxIcons.Close, contentDescription = "Remove Action", modifier = Modifier.size(16.dp))
+                MailxCard(radius = 16.dp, containerColor = scheme.surfaceContainerLow) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Text(if (idx == 0) "THEN" else "AND", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = scheme.primary)
+                        if (actions.size > 1) IconButton(onClick = { actions = actions.filterIndexed { i, _ -> i != idx } }, modifier = Modifier.size(28.dp)) { Icon(MailxIcons.Close, "Remove Action", Modifier.size(16.dp)) }
+                    }
+                    MailxPickerRow("Action: ${MailxRuleCatalog.actionLabel(act.type)}") { pickActionIdx = idx }
+                    if (act.type == "forward_to") {
+                        if (verifiedRecipients.isNotEmpty()) {
+                            val currentIds = act.value.split(",").map { it.trim() }.filter { it.isNotEmpty() }.toSet()
+                            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                verifiedRecipients.forEach { (recId, recEmail) ->
+                                    val checked = recId in currentIds || recEmail in currentIds
+                                    FilterChip(checked, onClick = {
+                                        val next = currentIds.toMutableSet()
+                                        if (checked) { next.remove(recId); next.remove(recEmail) } else next.add(recId)
+                                        actions = actions.toMutableList().also { it[idx] = act.copy(value = next.joinToString(",")) }
+                                    }, shape = RoundedCornerShape(10.dp), label = { Text(recEmail, fontSize = 12.sp) })
                                 }
                             }
+                        } else Text("No verified recipients found.", fontSize = 12.sp, color = scheme.error)
+                    } else if (needsText) {
+                        val lbl = when (act.type) {
+                            "replace_subject" -> "Replacement Subject (use {subject} for original)"
+                            "set_display_name" -> "Sender Display Name"
+                            else -> "Alias Description"
                         }
-
-                        Surface(
-                            onClick = { pickingActionTypeIndex = idx },
-                            shape = RoundedCornerShape(11.dp),
-                            color = MaterialTheme.colorScheme.surfaceContainer,
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 13.dp, vertical = 10.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    text = "Action: ${MailxRuleCatalog.actionLabel(act.type)}",
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.Medium,
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
-                                Icon(
-                                    imageVector = MailxIcons.ChevronDown,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        }
-
-                        if (isForwardTo) {
-                            if (verifiedRecipientPairs.isNotEmpty()) {
-                                val currentIds = act.value.split(",").map { it.trim() }.filter { it.isNotEmpty() }.toSet()
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .horizontalScroll(rememberScrollState()),
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                ) {
-                                    verifiedRecipientPairs.forEach { (recId, recEmail) ->
-                                        val isChecked = currentIds.contains(recId) || currentIds.contains(recEmail)
-                                        FilterChip(
-                                            selected = isChecked,
-                                            onClick = {
-                                                val next = currentIds.toMutableSet()
-                                                if (isChecked) {
-                                                    next.remove(recId)
-                                                    next.remove(recEmail)
-                                                } else {
-                                                    next.add(recId)
-                                                }
-                                                actions = actions.toMutableList().also { list ->
-                                                    list[idx] = act.copy(value = next.joinToString(","))
-                                                }
-                                            },
-                                            shape = RoundedCornerShape(10.dp),
-                                            label = { Text(recEmail, fontSize = 12.sp) }
-                                        )
-                                    }
-                                }
-                            } else {
-                                Text(
-                                    text = "No verified recipients found.",
-                                    fontSize = 12.sp,
-                                    color = MaterialTheme.colorScheme.error
-                                )
-                            }
-                        } else if (needsText) {
-                            OutlinedTextField(
-                                value = act.value,
-                                onValueChange = { v ->
-                                    actions = actions.toMutableList().also { list ->
-                                        list[idx] = act.copy(value = v.take(100))
-                                    }
-                                },
-                                label = {
-                                    Text(
-                                        when (act.type) {
-                                            "replace_subject" -> "Replacement Subject (use {subject} for original)"
-                                            "set_display_name" -> "Sender Display Name"
-                                            else -> "Alias Description"
-                                        }
-                                    )
-                                },
-                                singleLine = true,
-                                shape = RoundedCornerShape(12.dp),
-                                colors = mailxTextFieldColors(),
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                        }
+                        MailxInputField(act.value, { v -> actions = actions.toMutableList().also { it[idx] = act.copy(value = v.take(100)) } }, label = lbl)
                     }
                 }
             }
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Text(
-                    text = "Stop processing more rules when this rule matches",
-                    fontSize = 13.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.weight(1f)
-                )
-                Checkbox(
-                    checked = stopProcessingMore,
-                    onCheckedChange = { stopProcessingMore = it }
-                )
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                Text("Stop processing more rules when this rule matches", fontSize = 13.sp, color = scheme.onSurfaceVariant, modifier = Modifier.weight(1f))
+                Checkbox(checked = stopProcessing, onCheckedChange = { stopProcessing = it })
             }
 
-            Button(
+            MailxPrimaryButton(
+                text = if (initialRule == null || duplicateMode) "Create Rule" else "Save Changes",
                 enabled = isValid,
                 onClick = {
-                    val normalizedConditions = conditions.map { c ->
+                    val normConds = conditions.map { c ->
                         val isBool = MailxRuleCatalog.booleanConditionTypes.contains(c.type)
-                        UiRuleCondition(
-                            type = c.type,
-                            match = if (isBool) "" else c.match.ifEmpty { "contains" },
-                            values = if (isBool) emptyList() else c.values
-                        )
+                        UiRuleCondition(c.type, if (isBool) "" else c.match.ifEmpty { "contains" }, if (isBool) emptyList() else c.values)
                     }
-                    val normalizedActions = actions.map { a ->
+                    val normActs = actions.map { a ->
                         val needsVal = MailxRuleCatalog.textValueActions.contains(a.type) || a.type == "forward_to"
-                        UiRuleAction(
-                            type = a.type,
-                            value = if (needsVal) a.value.trim() else ""
-                        )
+                        UiRuleAction(a.type, if (needsVal) a.value.trim() else "")
                     }.toMutableList()
-
-                    if (stopProcessingMore && normalizedActions.none { it.type == "stop" }) {
-                        normalizedActions.add(UiRuleAction(type = "stop", value = ""))
-                    }
-
-                    onSave(
-                        if (duplicateMode) null else initialRule?.id,
-                        name.trim(),
-                        operator,
-                        forwards,
-                        replies,
-                        sends,
-                        normalizedConditions,
-                        normalizedActions,
-                        initialRule?.active ?: true
-                    )
+                    if (stopProcessing && normActs.none { it.type == "stop" }) normActs.add(UiRuleAction("stop", ""))
+                    onSave(if (duplicateMode) null else initialRule?.id, name.trim(), operator, forwards, replies, sends, normConds, normActs, initialRule?.active ?: true)
                 },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(48.dp),
-                shape = RoundedCornerShape(13.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = MaterialTheme.colorScheme.primary,
-                    contentColor = MaterialTheme.colorScheme.onPrimary
-                )
-            ) {
-                Text(
-                    text = if (initialRule == null || duplicateMode) "Create Rule" else "Save Changes",
-                    fontSize = 14.5.sp,
-                    fontWeight = FontWeight.SemiBold
-                )
-            }
+                modifier = Modifier.fillMaxWidth(),
+                height = 48.dp
+            )
         }
     }
 
-    pickingCondTypeIndex?.let { idx ->
-        MailxOptionPickerDialog(
-            title = "Select Condition (IF)",
-            subtitle = "Choose which email field or property to inspect.",
-            options = MailxRuleCatalog.conditionTypes,
-            selectedKey = conditions[idx].type,
-            onSelect = { selectedType ->
-                val isBool = MailxRuleCatalog.booleanConditionTypes.contains(selectedType)
-                conditions = conditions.toMutableList().also { list ->
-                    list[idx] = conditions[idx].copy(
-                        type = selectedType,
-                        match = if (isBool) "" else "contains",
-                        values = emptyList()
-                    )
-                }
-                pickingCondTypeIndex = null
-            },
-            onDismiss = { pickingCondTypeIndex = null }
-        )
+    pickCondIdx?.let { idx ->
+        MailxOptionPickerDialog("Select Condition (IF)", "Choose which email field to inspect.", MailxRuleCatalog.conditionTypes, conditions[idx].type, onSelect = { sel ->
+            val isBool = MailxRuleCatalog.booleanConditionTypes.contains(sel)
+            conditions = conditions.toMutableList().also { it[idx] = UiRuleCondition(sel, if (isBool) "" else "contains", emptyList()) }
+            pickCondIdx = null
+        }, onDismiss = { pickCondIdx = null })
     }
-
-    pickingMatchTypeIndex?.let { idx ->
-        MailxOptionPickerDialog(
-            title = "Select Match Type",
-            subtitle = "Choose how the condition value should be matched.",
-            options = MailxRuleCatalog.matchTypes,
-            selectedKey = conditions[idx].match.ifEmpty { "contains" },
-            onSelect = { selectedMatch ->
-                conditions = conditions.toMutableList().also { list ->
-                    list[idx] = conditions[idx].copy(match = selectedMatch)
-                }
-                pickingMatchTypeIndex = null
-            },
-            onDismiss = { pickingMatchTypeIndex = null }
-        )
+    pickMatchIdx?.let { idx ->
+        MailxOptionPickerDialog("Select Match Type", "Choose how the value should be matched.", MailxRuleCatalog.matchTypes, conditions[idx].match.ifEmpty { "contains" }, onSelect = { sel ->
+            conditions = conditions.toMutableList().also { it[idx] = conditions[idx].copy(matchType = sel) }
+            pickMatchIdx = null
+        }, onDismiss = { pickMatchIdx = null })
     }
-
-    pickingActionTypeIndex?.let { idx ->
-        MailxOptionPickerDialog(
-            title = "Select Action (THEN)",
-            subtitle = "Choose the action to execute when conditions match.",
-            options = MailxRuleCatalog.actionTypes,
-            selectedKey = actions[idx].type,
-            onSelect = { selectedAction ->
-                actions = actions.toMutableList().also { list ->
-                    list[idx] = UiRuleAction(type = selectedAction, value = "")
-                }
-                pickingActionTypeIndex = null
-            },
-            onDismiss = { pickingActionTypeIndex = null }
-        )
+    pickActionIdx?.let { idx ->
+        MailxOptionPickerDialog("Select Action (THEN)", "Choose the action to execute.", MailxRuleCatalog.actionTypes, actions[idx].type, onSelect = { sel ->
+            actions = actions.toMutableList().also { it[idx] = UiRuleAction(sel, "") }
+            pickActionIdx = null
+        }, onDismiss = { pickActionIdx = null })
     }
 }

@@ -18,20 +18,16 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import net.mailx.android.R
-import net.mailx.android.core.MailxRustBridge
+import net.mailx.android.core.AndroidSecureStoreAdapter
 import net.mailx.android.core.SecurePrefsManager
+import net.mailx.android.core.uniffi.uniffiReadQuickWidgetState
+import net.mailx.android.core.uniffi.uniffiRunQuickAliasWorkflow
 import net.mailx.android.ui.MainActivity
-import org.json.JSONArray
-import org.json.JSONObject
 
 class QuickAliasWidgetProvider : AppWidgetProvider() {
 
-    override fun onUpdate(
-        context: Context,
-        appWidgetManager: AppWidgetManager,
-        appWidgetIds: IntArray
-    ) {
-        val pendingResult = goAsync()
+    override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
+        val pending = goAsync()
         val appContext = context.applicationContext
         widgetScope.launch {
             try {
@@ -39,9 +35,8 @@ class QuickAliasWidgetProvider : AppWidgetProvider() {
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Throwable) {
-                // Keep existing widget views if encrypted storage is temporarily unavailable.
             } finally {
-                pendingResult.finish()
+                pending.finish()
             }
         }
     }
@@ -52,167 +47,50 @@ class QuickAliasWidgetProvider : AppWidgetProvider() {
         if (action != ACTION_CREATE_ALIAS && action != ACTION_COPY_LAST) return
         val activeIds = AppWidgetManager.getInstance(context)
             .getAppWidgetIds(ComponentName(context, QuickAliasWidgetProvider::class.java))
-        val targetId = intent.getIntExtra(
-            AppWidgetManager.EXTRA_APPWIDGET_ID,
-            AppWidgetManager.INVALID_APPWIDGET_ID
-        )
+        val targetId = intent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID)
         if (activeIds.isEmpty() || targetId !in activeIds) return
         when (action) {
-            ACTION_CREATE_ALIAS -> handleCreateAlias(context)
-            ACTION_COPY_LAST -> handleCopyLast(context)
+            ACTION_CREATE_ALIAS -> runAsyncAction(context, create = true)
+            ACTION_COPY_LAST -> runAsyncAction(context, create = false)
         }
     }
 
-    private fun handleCopyLast(context: Context) {
-        val pendingResult = goAsync()
+    private fun runAsyncAction(context: Context, create: Boolean) {
+        val pending = goAsync()
         val appContext = context.applicationContext
         val mainHandler = Handler(Looper.getMainLooper())
-
         widgetScope.launch {
             try {
-                val prefs = SecurePrefsManager(appContext)
-                val stored = prefs.readDurableSnapshot()
-                val configured = stored.optString("bearer_token", "").trim().isNotEmpty()
-                val lastAlias = if (configured) loadLastAlias(appContext, stored) else ""
-                mainHandler.post {
-                    if (!configured) {
-                        Toast.makeText(
-                            appContext,
-                            "Please sign in to Mailx first",
-                            Toast.LENGTH_SHORT
-                        ).show()
-                    } else if (lastAlias.isBlank()) {
-                        Toast.makeText(appContext, "Create an alias first", Toast.LENGTH_SHORT)
-                            .show()
-                    } else {
-                        val cb =
-                            appContext.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                        cb.setPrimaryClip(ClipData.newPlainText("Mailx Alias", lastAlias))
-                        Toast.makeText(appContext, "Copied: $lastAlias", Toast.LENGTH_SHORT).show()
-                    }
-                }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Throwable) {
-                mainHandler.post {
-                    Toast.makeText(
-                        appContext,
-                        "Could not read Mailx storage",
-                        Toast.LENGTH_SHORT
-                    ).show()
-                }
-            } finally {
-                pendingResult.finish()
-            }
-        }
-    }
-
-    private fun handleCreateAlias(context: Context) {
-        val pendingResult = goAsync()
-        val appContext = context.applicationContext
-        val mainHandler = Handler(Looper.getMainLooper())
-
-        widgetScope.launch {
-            try {
-                val prefs = SecurePrefsManager(appContext)
-                val stored = prefs.readDurableSnapshot()
-                val baseUrl = normalizeApiBaseUrl(stored.optString("base_url", ""))
-                val accessKey = stored.optString("access_key", "").trim()
-                val bearerToken = stored.optString("bearer_token", "").trim()
-                val defaultDomain =
-                    stored.optString("default_domain", "").trim().ifEmpty { "mailx.net" }
-                val defaultRecipient = stored.optString("default_recipient", "").trim()
-                val defaultFormat =
-                    stored.optString("default_format", "").trim().ifEmpty { "words" }
-                val defaultFromName = stored.optString("default_from_name", "").trim()
-                val cachedAliasesJson = stored.optString("cached_aliases", "")
-
-                if (bearerToken.isEmpty()) {
-                    mainHandler.post {
-                        Toast.makeText(
-                            appContext,
-                            "Please sign in to Mailx first",
-                            Toast.LENGTH_SHORT
-                        ).show()
-                    }
-                    return@launch
-                }
-
-                val reqJson = JSONObject().apply {
-                    put("description", "Widget (${System.currentTimeMillis() / 1000})")
-                    put("enabled", true)
-                    put("recipients", defaultRecipient)
-                    put("from_name", defaultFromName)
-                    put("format", defaultFormat)
-                    put("domain", defaultDomain)
-                }.toString()
-
-                val response = MailxRustBridge.createAlias(
-                    baseUrl = baseUrl,
-                    accessKey = accessKey,
-                    bearerToken = bearerToken,
-                    requestJson = reqJson
-                )
-
-                val updates = mutableMapOf<String, Any?>()
-                val refreshed = response.optString("refreshed_token", "").trim()
-                if (refreshed.isNotEmpty() && refreshed != bearerToken) {
-                    updates["bearer_token"] = refreshed
-                }
-
-                if (response.optBoolean("ok", false)) {
-                    val data = response.optJSONObject("data")
-                    val aliasObj = data?.optJSONObject("alias") ?: data
-                    val aliasName = aliasObj?.optString("name", "").orEmpty()
-                    if (aliasObj != null && aliasName.isNotBlank()) {
-                        val currentArr = runCatching { JSONArray(cachedAliasesJson) }
-                            .getOrDefault(JSONArray())
-                        val nextArr = JSONArray().apply {
-                            put(aliasObj)
-                            for (i in 0 until currentArr.length()) {
-                                put(currentArr.get(i))
-                            }
-                        }
-                        updates["cached_aliases"] = nextArr.toString()
-                    }
-                    if (updates.isNotEmpty()) {
-                        prefs.writeValuesAndPersist(updates)
-                    }
-                    if (aliasName.isNotBlank()) {
-                        saveLastAlias(appContext, aliasName)
+                val port = AndroidSecureStoreAdapter(SecurePrefsManager(appContext))
+                if (create) {
+                    val outcome = uniffiRunQuickAliasWorkflow(port, "", "Widget")
+                    if (outcome.ok && outcome.aliasName.isNotBlank()) {
+                        saveLastAlias(appContext, outcome.aliasName)
                         mainHandler.post {
-                            val cb =
-                                appContext.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                            cb.setPrimaryClip(ClipData.newPlainText("Mailx Alias", aliasName))
-                            Toast.makeText(
-                                appContext,
-                                "Created & copied: $aliasName",
-                                Toast.LENGTH_SHORT
-                            ).show()
+                            copyAlias(appContext, outcome.aliasName, outcome.message)
                             MailxWidgetUpdater.updateAll(appContext)
                         }
+                    } else {
+                        mainHandler.post { Toast.makeText(appContext, outcome.message, Toast.LENGTH_SHORT).show() }
                     }
                 } else {
-                    if (updates.isNotEmpty()) {
-                        prefs.writeValuesAndPersist(updates)
-                    }
-                    val err = response.optString("error", "Failed to create alias")
+                    val state = uniffiReadQuickWidgetState(port, loadLastAliasHint(appContext))
                     mainHandler.post {
-                        Toast.makeText(appContext, err, Toast.LENGTH_SHORT).show()
+                        when {
+                            !state.configured -> Toast.makeText(appContext, "Please sign in to Mailx first", Toast.LENGTH_SHORT).show()
+                            state.lastAlias.isBlank() -> Toast.makeText(appContext, "Create an alias first", Toast.LENGTH_SHORT).show()
+                            else -> copyAlias(appContext, state.lastAlias, "Copied: ${state.lastAlias}")
+                        }
                     }
                 }
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Throwable) {
                 mainHandler.post {
-                    Toast.makeText(
-                        appContext,
-                        "Could not create alias. Check Mailx storage and connection.",
-                        Toast.LENGTH_SHORT
-                    ).show()
+                    Toast.makeText(appContext, "Could not access Mailx storage or connection", Toast.LENGTH_SHORT).show()
                 }
             } finally {
-                pendingResult.finish()
+                pending.finish()
             }
         }
     }
@@ -222,41 +100,24 @@ class QuickAliasWidgetProvider : AppWidgetProvider() {
         private const val ACTION_COPY_LAST = "net.mailx.android.widget.ACTION_COPY_LAST"
         private const val WIDGET_PREFS = "mailx_widget_state"
         private const val KEY_LAST_ALIAS = "last_created_alias"
-
         private val widgetScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
-        private fun normalizeApiBaseUrl(raw: String): String {
-            val trimmed = raw.trim().trimEnd('/')
-            return when (trimmed.lowercase()) {
-                "", "https://mailx.net", "https://www.mailx.net", "https://app.mailx.net" ->
-                    SecurePrefsManager.DEFAULT_API_BASE_URL
-                else -> trimmed
-            }
+        private fun copyAlias(context: Context, alias: String, toast: String) {
+            val cb = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+            cb.setPrimaryClip(ClipData.newPlainText("Mailx Alias", alias))
+            Toast.makeText(context, toast, Toast.LENGTH_SHORT).show()
         }
 
         private fun saveLastAlias(context: Context, alias: String) {
             context.getSharedPreferences(WIDGET_PREFS, Context.MODE_PRIVATE)
-                .edit()
-                .putString(KEY_LAST_ALIAS, alias)
-                .apply()
+                .edit().putString(KEY_LAST_ALIAS, alias).apply()
         }
 
-        private fun loadLastAlias(context: Context, stored: JSONObject): String {
-            val saved = context.getSharedPreferences(WIDGET_PREFS, Context.MODE_PRIVATE)
-                .getString(KEY_LAST_ALIAS, "")
-                .orEmpty()
-            if (saved.isNotBlank()) return saved
-            return runCatching {
-                val arr = JSONArray(stored.optString("cached_aliases", ""))
-                if (arr.length() > 0) arr.optJSONObject(0)?.optString("name", "").orEmpty() else ""
-            }.getOrDefault("")
-        }
+        private fun loadLastAliasHint(context: Context): String =
+            context.getSharedPreferences(WIDGET_PREFS, Context.MODE_PRIVATE)
+                .getString(KEY_LAST_ALIAS, "").orEmpty()
 
-        fun updateWidgets(
-            context: Context,
-            appWidgetManager: AppWidgetManager,
-            appWidgetIds: IntArray
-        ) {
+        fun updateWidgets(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
             val appContext = context.applicationContext
             widgetScope.launch {
                 try {
@@ -264,7 +125,6 @@ class QuickAliasWidgetProvider : AppWidgetProvider() {
                 } catch (e: CancellationException) {
                     throw e
                 } catch (_: Throwable) {
-                    // Keep existing widget views if encrypted storage is temporarily unavailable.
                 }
             }
         }
@@ -274,65 +134,39 @@ class QuickAliasWidgetProvider : AppWidgetProvider() {
             appWidgetManager: AppWidgetManager,
             appWidgetIds: IntArray
         ) {
-            val prefs = SecurePrefsManager(context)
-            val stored = prefs.readDurableSnapshot()
-            val configured = stored.optString("bearer_token", "").trim().isNotEmpty()
-            val defaultDomain =
-                stored.optString("default_domain", "").trim().ifEmpty { "mailx.net" }
-            val lastAlias = if (configured) loadLastAlias(context, stored) else ""
-
-            val openIntent = Intent(context, MainActivity::class.java).apply {
-                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
-            }
+            val port = AndroidSecureStoreAdapter(SecurePrefsManager(context))
+            val state = uniffiReadQuickWidgetState(port, loadLastAliasHint(context))
             val openPending = PendingIntent.getActivity(
                 context,
                 100,
-                openIntent,
+                Intent(context, MainActivity::class.java).apply {
+                    flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                },
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
-
             val primaryWidgetId = appWidgetIds.firstOrNull() ?: AppWidgetManager.INVALID_APPWIDGET_ID
-            val createIntent = Intent(context, QuickAliasWidgetProvider::class.java).apply {
-                action = ACTION_CREATE_ALIAS
-                component = ComponentName(context, QuickAliasWidgetProvider::class.java)
-                putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, primaryWidgetId)
-            }
-            val createPending = PendingIntent.getBroadcast(
+            fun broadcastPending(code: Int, action: String) = PendingIntent.getBroadcast(
                 context,
-                101,
-                createIntent,
+                code,
+                Intent(context, QuickAliasWidgetProvider::class.java).apply {
+                    this.action = action
+                    component = ComponentName(context, QuickAliasWidgetProvider::class.java)
+                    putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, primaryWidgetId)
+                },
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
 
-            val copyIntent = Intent(context, QuickAliasWidgetProvider::class.java).apply {
-                action = ACTION_COPY_LAST
-                component = ComponentName(context, QuickAliasWidgetProvider::class.java)
-                putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, primaryWidgetId)
-            }
-            val copyPending = PendingIntent.getBroadcast(
-                context,
-                102,
-                copyIntent,
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-            )
+            val createPending = broadcastPending(101, ACTION_CREATE_ALIAS)
+            val copyPending = broadcastPending(102, ACTION_COPY_LAST)
 
             for (appWidgetId in appWidgetIds) {
-                val views = RemoteViews(context.packageName, R.layout.widget_quick_alias)
-                views.setTextViewText(
-                    R.id.widget_quick_title,
-                    if (configured) "@$defaultDomain" else "Mailx"
-                )
-                views.setTextViewText(
-                    R.id.widget_quick_subtitle,
-                    when {
-                        !configured -> "Tap to sign in"
-                        lastAlias.isNotBlank() -> lastAlias
-                        else -> "Tap + to create & copy"
-                    }
-                )
-                views.setOnClickPendingIntent(R.id.widget_quick_root, openPending)
-                views.setOnClickPendingIntent(R.id.widget_quick_create_btn, createPending)
-                views.setOnClickPendingIntent(R.id.widget_quick_copy_btn, copyPending)
+                val views = RemoteViews(context.packageName, R.layout.widget_quick_alias).apply {
+                    setTextViewText(R.id.widget_quick_title, state.title)
+                    setTextViewText(R.id.widget_quick_subtitle, state.subtitle)
+                    setOnClickPendingIntent(R.id.widget_quick_root, openPending)
+                    setOnClickPendingIntent(R.id.widget_quick_create_btn, createPending)
+                    setOnClickPendingIntent(R.id.widget_quick_copy_btn, copyPending)
+                }
                 appWidgetManager.updateAppWidget(appWidgetId, views)
             }
         }

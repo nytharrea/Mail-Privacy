@@ -11,7 +11,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import net.mailx.android.core.MailxRustBridge
+import net.mailx.android.core.uniffi.uniffiWildcardAddress
 import net.mailx.android.ui.components.MailxPrimaryButton
 import net.mailx.android.ui.components.MailxSheetScaffold
 import net.mailx.android.ui.components.mailxTextFieldColors
@@ -19,7 +19,6 @@ import net.mailx.android.ui.model.UiAlias
 import net.mailx.android.ui.model.copyToClipboard
 import net.mailx.android.ui.theme.LocalMailxSemanticColors
 import net.mailx.android.ui.theme.MailxIcons
-import org.json.JSONObject
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -45,14 +44,9 @@ fun WildcardGeneratorBottomSheet(
                 value = prefix,
                 onValueChange = {
                     prefix = it
-                    val r = JSONObject(MailxRustBridge.nativeGenerateWildcard(wildcardAlias.name, it))
-                    if (r.optBoolean("ok", false)) {
-                        generated = r.optString("data")
-                        errorMsg = null
-                    } else {
-                        generated = ""
-                        errorMsg = if (it.isNotEmpty()) r.optString("error") else null
-                    }
+                    val r = uniffiWildcardAddress(wildcardAlias.name, it)
+                    generated = if (r.ok) r.address else ""
+                    errorMsg = if (it.isNotEmpty()) r.error else null
                 },
                 label = { Text("Service Prefix (e.g. github, amazon)") },
                 singleLine = true,

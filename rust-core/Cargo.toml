@@ -12,7 +12,7 @@ crate-type = ["cdylib", "rlib"]
 
 [features]
 default = ["network"]
-network = ["mailx-network/network", "mailx-application/network"]
+network = ["mailx-network/network", "mailx-application/network", "mailx-runtime/network"]
 uniffi = ["dep:uniffi"]
 
 [dependencies]
@@ -21,7 +21,7 @@ mailx-utils = { path = "../crates/mailx-utils" }
 mailx-security = { path = "../crates/mailx-security" }
 mailx-network = { path = "../crates/mailx-network", default-features = false }
 mailx-application = { path = "../crates/mailx-application", default-features = false }
-mailx-runtime = { path = "../crates/mailx-runtime" }
+mailx-runtime = { path = "../crates/mailx-runtime", default-features = false }
 serde.workspace = true
 serde_json.workspace = true
 uniffi = { workspace = true, optional = true }

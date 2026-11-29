@@ -1,14 +1,10 @@
 package net.mailx.android.ui.screens
-import net.mailx.android.ui.theme.MailxIcons
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
@@ -16,7 +12,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
@@ -24,20 +19,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import net.mailx.android.core.MailxRustBridge
-import net.mailx.android.ui.components.EmptyStateBox
-import net.mailx.android.ui.components.MailxAccessKeyLockedCard
-import net.mailx.android.ui.components.MailxGroupDivider
-import net.mailx.android.ui.components.MailxModernDialog
-import net.mailx.android.ui.components.MailxSectionHeader
-import net.mailx.android.ui.components.MailxSectionRow
-import net.mailx.android.ui.components.MailxSegmentedControl
-import net.mailx.android.ui.components.MailxSettingsGroupCard
-import net.mailx.android.ui.components.mailxSwitchColors
-import net.mailx.android.ui.components.mailxTextFieldColors
+import net.mailx.android.core.uniffi.uniffiDnsSetupCards
+import net.mailx.android.core.uniffi.uniffiInspectPgpKey
+import net.mailx.android.ui.components.*
 import net.mailx.android.ui.model.*
 import net.mailx.android.ui.theme.LocalMailxSemanticColors
-import org.json.JSONObject
+import net.mailx.android.ui.theme.MailxIcons
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -77,12 +64,7 @@ fun RecipientsTab(
     val semantics = LocalMailxSemanticColors.current
 
     if (!isWebSession) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = 16.dp, vertical = 20.dp),
-            contentAlignment = Alignment.TopCenter
-        ) {
+        Box(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 20.dp), contentAlignment = Alignment.TopCenter) {
             MailxAccessKeyLockedCard(
                 featureTitle = "Recipients & Custom Domains",
                 detail = "Upstream Mailx Access Keys only permit alias operations. Sign in with Email & Password or Passkey to manage recipients, OpenPGP keys, and custom domains.",
@@ -95,30 +77,18 @@ fun RecipientsTab(
     var selectedSection by remember { mutableIntStateOf(0) }
     var showVerifiedOnly by remember { mutableStateOf(false) }
     var expandedRecipientId by remember { mutableStateOf<String?>(null) }
-
-    var showAddRecipientDialog by remember { mutableStateOf(false) }
+    var showAddRecipient by remember { mutableStateOf(false) }
     var verifyingRecipient by remember { mutableStateOf<UiRecipient?>(null) }
     var pgpEditingRecipient by remember { mutableStateOf<UiRecipient?>(null) }
     var deletingRecipient by remember { mutableStateOf<UiRecipient?>(null) }
-
-    var showAddDomainWizard by remember { mutableStateOf(false) }
+    var showAddDomain by remember { mutableStateOf(false) }
     var inspectingDnsDomain by remember { mutableStateOf<UiCustomDomain?>(null) }
-    var editingCustomDomain by remember { mutableStateOf<UiCustomDomain?>(null) }
+    var editingDomain by remember { mutableStateOf<UiCustomDomain?>(null) }
 
     val displayedRecipients = remember(recipients, defaultsState.availableRecipients, showVerifiedOnly) {
-        val base = if (recipients.isNotEmpty()) {
-            recipients
-        } else {
+        val base = recipients.ifEmpty {
             defaultsState.availableRecipients.mapIndexed { idx, email ->
-                UiRecipient(
-                    id = "fallback_$idx",
-                    createdAt = "",
-                    email = email,
-                    isActive = true,
-                    pgpKey = "",
-                    pgpEnabled = false,
-                    pgpInline = false
-                )
+                UiRecipient("fallback_$idx", "", email, true, "", false, false, false)
             }
         }
         if (showVerifiedOnly) base.filter { it.isActive } else base
@@ -126,21 +96,18 @@ fun RecipientsTab(
 
     val recipientStatsMap = remember(aliases, displayedRecipients, defaultsState.defaultRecipient) {
         val defaultRec = defaultsState.defaultRecipient
-        val result = HashMap<String, Pair<Int, Int>>(displayedRecipients.size)
-        for (rec in displayedRecipients) {
+        displayedRecipients.associate { rec ->
             var count = 0
-            var forwards = 0
+            var fwds = 0
             for (alias in aliases) {
-                val matches = alias.recipients.contains(rec.email, ignoreCase = true) ||
+                if (alias.recipients.contains(rec.email, ignoreCase = true) ||
                     (alias.recipients.isBlank() && defaultRec.contains(rec.email, ignoreCase = true))
-                if (matches) {
-                    count++
-                    forwards += alias.forwards
+                ) {
+                    count++; fwds += alias.forwards
                 }
             }
-            result[rec.email] = count to forwards
+            rec.email to (count to fwds)
         }
-        result
     }
 
     LazyColumn(
@@ -153,112 +120,57 @@ fun RecipientsTab(
                 options = listOf("Recipients", "Domains"),
                 selectedIndex = selectedSection,
                 onSelect = { selectedSection = it },
-                badges = listOf(
-                    displayedRecipients.size,
-                    customDomains.size + defaultsState.availableDomains.size
-                )
+                badges = listOf(displayedRecipients.size, customDomains.size + defaultsState.availableDomains.size)
             )
         }
 
         if (selectedSection == 0) {
             item(key = "recipients_top_filter_bar") {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FilterChip(
-                            selected = !showVerifiedOnly,
-                            onClick = { showVerifiedOnly = false },
-                            shape = RoundedCornerShape(10.dp),
-                            colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = scheme.primary,
-                                selectedLabelColor = scheme.onPrimary,
-                                containerColor = scheme.surfaceContainerLow,
-                                labelColor = scheme.onSurfaceVariant
-                            ),
-                            label = {
-                                Text(
-                                    text = "All",
-                                    fontSize = 12.sp,
-                                    fontWeight = if (!showVerifiedOnly) FontWeight.SemiBold else FontWeight.Medium
-                                )
-                            }
-                        )
-                        FilterChip(
-                            selected = showVerifiedOnly,
-                            onClick = { showVerifiedOnly = true },
-                            shape = RoundedCornerShape(10.dp),
-                            colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = scheme.primary,
-                                selectedLabelColor = scheme.onPrimary,
-                                containerColor = scheme.surfaceContainerLow,
-                                labelColor = scheme.onSurfaceVariant
-                            ),
-                            label = {
-                                Text(
-                                    text = "Verified",
-                                    fontSize = 12.sp,
-                                    fontWeight = if (showVerifiedOnly) FontWeight.SemiBold else FontWeight.Medium
-                                )
-                            }
-                        )
+                        listOf(false to "All", true to "Verified").forEach { (flag, label) ->
+                            FilterChip(
+                                selected = showVerifiedOnly == flag,
+                                onClick = { showVerifiedOnly = flag },
+                                shape = RoundedCornerShape(10.dp),
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = scheme.primary,
+                                    selectedLabelColor = scheme.onPrimary,
+                                    containerColor = scheme.surfaceContainerLow,
+                                    labelColor = scheme.onSurfaceVariant
+                                ),
+                                label = { Text(label, fontSize = 12.sp, fontWeight = if (showVerifiedOnly == flag) FontWeight.SemiBold else FontWeight.Medium) }
+                            )
+                        }
                     }
-
                     Button(
-                        onClick = { showAddRecipientDialog = true },
+                        onClick = { showAddRecipient = true },
                         shape = RoundedCornerShape(12.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = scheme.primary,
-                            contentColor = scheme.onPrimary
-                        ),
+                        colors = ButtonDefaults.buttonColors(containerColor = scheme.primary, contentColor = scheme.onPrimary),
                         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
                         modifier = Modifier.heightIn(min = 38.dp)
                     ) {
-                        Icon(
-                            imageVector = MailxIcons.Add,
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Spacer(modifier = Modifier.width(5.dp))
+                        Icon(MailxIcons.Add, null, Modifier.size(16.dp)); Spacer(Modifier.width(5.dp))
                         Text("New Recipient", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                     }
                 }
             }
 
             item(key = "recipients_header") {
-                MailxSectionHeader(
-                    title = "Recipient Addresses",
-                    countBadge = displayedRecipients.size,
-                    actionText = "Sync",
-                    onActionClick = onSyncDefaults
-                )
+                MailxSectionHeader("Recipient Addresses", countBadge = displayedRecipients.size, actionText = "Sync", onActionClick = onSyncDefaults)
             }
 
             if (displayedRecipients.isEmpty()) {
                 item(key = "recipients_empty") {
-                    EmptyStateBox(
-                        icon = MailxIcons.Inbox,
-                        title = "No recipients found",
-                        subtitle = "Add a new recipient email address or sync from the server.",
-                        actionLabel = "Add Recipient",
-                        onActionClick = { showAddRecipientDialog = true }
-                    )
+                    EmptyStateBox(MailxIcons.Inbox, "No recipients found", "Add a recipient email address or sync from the server.", "Add Recipient") { showAddRecipient = true }
                 }
             } else {
-                items(
-                    displayedRecipients,
-                    key = { it.id.ifEmpty { it.email } },
-                    contentType = { "recipient_card" }
-                ) { rec ->
-                    val recStats = recipientStatsMap[rec.email]
-                    val aliasCountForRec = recStats?.first ?: 0
-                    val forwardedForRec = recStats?.second ?: 0
+                items(displayedRecipients, key = { it.id.ifEmpty { it.email } }, contentType = { "recipient_card" }) { rec ->
+                    val (aliasCnt, fwdCnt) = recipientStatsMap[rec.email] ?: (0 to 0)
                     val isDefault = defaultsState.defaultRecipient.equals(rec.email, ignoreCase = true)
                     val isExpanded = expandedRecipientId == rec.email
                     val canDelete = !rec.id.startsWith("fallback_") && !rec.id.startsWith("default_")
-                    var showOverflowMenu by remember { mutableStateOf(false) }
+                    var showMenu by remember { mutableStateOf(false) }
 
                     val iconColor = when {
                         !rec.isActive -> scheme.error
@@ -267,425 +179,88 @@ fun RecipientsTab(
                         else -> semantics.relay
                     }
 
-                    Surface(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(16.dp))
-                            .clickable {
-                                expandedRecipientId = if (isExpanded) null else rec.email
-                            },
-                        shape = RoundedCornerShape(16.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainerLow,
-                        border = BorderStroke(
-                            width = 1.dp,
-                            color = if (isExpanded) {
-                                MaterialTheme.colorScheme.primary.copy(alpha = 0.42f)
-                            } else {
-                                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.28f)
-                            }
-                        ),
-                        tonalElevation = 0.dp
+                    MailxCard(
+                        radius = 16.dp,
+                        containerColor = scheme.surfaceContainerLow,
+                        borderColor = if (isExpanded) scheme.primary.copy(alpha = 0.45f) else scheme.outlineVariant,
+                        onClick = { expandedRecipientId = if (isExpanded) null else rec.email },
+                        spacing = 9.dp
                     ) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 15.dp, vertical = 13.dp),
-                            verticalArrangement = Arrangement.spacedBy(9.dp)
-                        ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Surface(
-                                    shape = RoundedCornerShape(10.dp),
-                                    color = iconColor.copy(alpha = 0.14f),
-                                    modifier = Modifier.size(38.dp)
-                                ) {
-                                    Box(contentAlignment = Alignment.Center) {
-                                        Icon(
-                                            imageVector = if (rec.hasPgpKey && rec.pgpEnabled) {
-                                                MailxIcons.Lock
-                                            } else {
-                                                MailxIcons.Mail
-                                            },
-                                            contentDescription = null,
-                                            tint = iconColor,
-                                            modifier = Modifier.size(19.dp)
-                                        )
-                                    }
-                                }
-
-                                Spacer(modifier = Modifier.width(12.dp))
-
-                                Column(
-                                    modifier = Modifier.weight(1f),
-                                    verticalArrangement = Arrangement.spacedBy(2.dp)
-                                ) {
-                                    Text(
-                                        text = rec.email,
-                                        fontSize = 14.5.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = MaterialTheme.colorScheme.onSurface,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    Text(
-                                        text = "$aliasCountForRec aliases • $forwardedForRec forwarded",
-                                        fontSize = 12.sp,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-
-                                IconButton(
-                                    onClick = {
-                                        copyToClipboard(context, "Recipient Email", rec.email, "Recipient email copied")
-                                    },
-                                    modifier = Modifier.size(32.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = MailxIcons.Copy,
-                                        contentDescription = "Copy Email",
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                }
-
-                                Box {
-                                    IconButton(
-                                        onClick = { showOverflowMenu = true },
-                                        modifier = Modifier.size(32.dp)
-                                    ) {
-                                        Icon(
-                                            imageVector = MailxIcons.More,
-                                            contentDescription = "More Actions",
-                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            modifier = Modifier.size(18.dp)
-                                        )
-                                    }
-
-                                    DropdownMenu(
-                                        expanded = showOverflowMenu,
-                                        onDismissRequest = { showOverflowMenu = false },
-                                        shape = RoundedCornerShape(14.dp),
-                                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
-                                    ) {
-                                        if (!isDefault && rec.isActive) {
-                                            DropdownMenuItem(
-                                                text = { Text("Set as Default", fontSize = 13.5.sp) },
-                                                leadingIcon = {
-                                                    Icon(
-                                                        MailxIcons.Check,
-                                                        contentDescription = null,
-                                                        tint = MaterialTheme.colorScheme.primary,
-                                                        modifier = Modifier.size(18.dp)
-                                                    )
-                                                },
-                                                onClick = {
-                                                    showOverflowMenu = false
-                                                    onUpdateDefaultRecipient(rec.email)
-                                                }
-                                            )
-                                        }
-                                        DropdownMenuItem(
-                                            text = {
-                                                Text(
-                                                    text = if (rec.hasPgpKey) "Configure PGP Key" else "Add PGP Key",
-                                                    fontSize = 13.5.sp
-                                                )
-                                            },
-                                            leadingIcon = {
-                                                Icon(
-                                                    MailxIcons.Key,
-                                                    contentDescription = null,
-                                                    tint = semantics.forwarded,
-                                                    modifier = Modifier.size(18.dp)
-                                                )
-                                            },
-                                            onClick = {
-                                                showOverflowMenu = false
-                                                pgpEditingRecipient = rec
-                                            }
-                                        )
-                                        DropdownMenuItem(
-                                            text = { Text("Copy Address", fontSize = 13.5.sp) },
-                                            leadingIcon = {
-                                                Icon(
-                                                    MailxIcons.Copy,
-                                                    contentDescription = null,
-                                                    modifier = Modifier.size(18.dp)
-                                                )
-                                            },
-                                            onClick = {
-                                                showOverflowMenu = false
-                                                copyToClipboard(context, "Recipient Email", rec.email, "Recipient email copied")
-                                            }
-                                        )
-                                        if (!rec.isActive) {
-                                            DropdownMenuItem(
-                                                text = { Text("Enter OTP Code", fontSize = 13.5.sp) },
-                                                leadingIcon = {
-                                                    Icon(
-                                                        MailxIcons.ShieldCheck,
-                                                        contentDescription = null,
-                                                        tint = semantics.paused,
-                                                        modifier = Modifier.size(18.dp)
-                                                    )
-                                                },
-                                                onClick = {
-                                                    showOverflowMenu = false
-                                                    verifyingRecipient = rec
-                                                }
-                                            )
-                                        }
-                                        if (canDelete) {
-                                            HorizontalDivider(
-                                                color = scheme.outlineVariant.copy(alpha = 0.5f)
-                                            )
-                                            DropdownMenuItem(
-                                                text = {
-                                                    Text(
-                                                        text = "Delete Recipient",
-                                                        fontSize = 13.5.sp,
-                                                        color = scheme.error
-                                                    )
-                                                },
-                                                leadingIcon = {
-                                                    Icon(
-                                                        MailxIcons.Trash,
-                                                        contentDescription = null,
-                                                        tint = scheme.error,
-                                                        modifier = Modifier.size(18.dp)
-                                                    )
-                                                },
-                                                onClick = {
-                                                    showOverflowMenu = false
-                                                    deletingRecipient = rec
-                                                }
-                                            )
-                                        }
-                                    }
-                                }
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            MailxIconBox(if (rec.hasPgpKey && rec.pgpEnabled) MailxIcons.Lock else MailxIcons.Mail, iconColor, iconColor.copy(alpha = 0.14f), 38.dp)
+                            Spacer(Modifier.width(12.dp))
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(rec.email, fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold, color = scheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text("$aliasCnt aliases • $fwdCnt forwarded", fontSize = 12.sp, color = scheme.onSurfaceVariant)
                             }
-
-                            val pgpInspectionInfo = remember(rec.pgpKey) {
-                                if (rec.hasPgpKey) {
-                                    runCatching {
-                                        val res = JSONObject(MailxRustBridge.nativeInspectOpenPgpKey(rec.pgpKey))
-                                        res.optJSONObject("data")
-                                    }.getOrNull()
-                                } else null
+                            IconButton(onClick = { copyToClipboard(context, "Recipient Email", rec.email, "Recipient email copied") }, modifier = Modifier.size(36.dp)) {
+                                Icon(MailxIcons.Copy, "Copy Email", tint = scheme.onSurfaceVariant, modifier = Modifier.size(16.dp))
                             }
-
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Row(
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    StatusPillBadge(
-                                        text = if (rec.isActive) "Verified" else "Unverified",
-                                        color = if (rec.isActive) semantics.forwarded else scheme.error
-                                    )
-                                    if (isDefault) {
-                                        StatusPillBadge(
-                                            text = "Default",
-                                            color = scheme.primary
-                                        )
-                                    }
-                                    if (rec.hasPgpKey) {
-                                        StatusPillBadge(
-                                            text = if (rec.pgpEnabled) {
-                                                if (rec.pgpInline) "PGP/Inline" else "PGP/MIME"
-                                            } else {
-                                                "PGP Added"
-                                            },
-                                            color = if (rec.pgpEnabled) semantics.relay else scheme.secondary
-                                        )
-                                    }
+                            Box {
+                                IconButton(onClick = { showMenu = true }, modifier = Modifier.size(36.dp)) {
+                                    Icon(MailxIcons.More, "More Actions", tint = scheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
                                 }
-
-                                Icon(
-                                    imageVector = if (isExpanded) MailxIcons.ChevronUp else MailxIcons.ChevronDown,
-                                    contentDescription = "Expand details",
-                                    tint = scheme.onSurfaceVariant,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            }
-
-                            AnimatedVisibility(visible = isExpanded) {
-                                Column(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(top = 4.dp),
-                                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                                ) {
-                                    HorizontalDivider(
-                                        thickness = 0.75.dp,
-                                        color = scheme.outlineVariant.copy(alpha = 0.5f)
-                                    )
-
-                                    pgpInspectionInfo?.let { pgpInfo ->
-                                        val summary = pgpInfo.optString("summary", "")
-                                        val crcOk = pgpInfo.optBoolean("crc24_verified", false)
-                                        if (summary.isNotBlank()) {
-                                            Surface(
-                                                shape = RoundedCornerShape(10.dp),
-                                                color = if (crcOk) semantics.forwardedContainer else scheme.surfaceContainer,
-                                                modifier = Modifier.fillMaxWidth()
-                                            ) {
-                                                Text(
-                                                    text = "RFC-4880 PGP Key: $summary",
-                                                    fontSize = 12.sp,
-                                                    fontFamily = FontFamily.Monospace,
-                                                    fontWeight = FontWeight.Medium,
-                                                    color = if (crcOk) semantics.onForwardedContainer else scheme.onSurfaceVariant,
-                                                    modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp)
-                                                )
-                                            }
-                                        }
+                                DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }, shape = RoundedCornerShape(14.dp), containerColor = scheme.surfaceContainerHigh) {
+                                    if (!isDefault && rec.isActive) {
+                                        DropdownMenuItem(text = { Text("Set as Default", fontSize = 13.5.sp) }, leadingIcon = { Icon(MailxIcons.Check, null, tint = scheme.primary, modifier = Modifier.size(18.dp)) }, onClick = { showMenu = false; onUpdateDefaultRecipient(rec.email) })
                                     }
-
+                                    DropdownMenuItem(text = { Text(if (rec.hasPgpKey) "Configure PGP Key" else "Add PGP Key", fontSize = 13.5.sp) }, leadingIcon = { Icon(MailxIcons.Key, null, tint = semantics.forwarded, modifier = Modifier.size(18.dp)) }, onClick = { showMenu = false; pgpEditingRecipient = rec })
+                                    DropdownMenuItem(text = { Text("Copy Address", fontSize = 13.5.sp) }, leadingIcon = { Icon(MailxIcons.Copy, null, modifier = Modifier.size(18.dp)) }, onClick = { showMenu = false; copyToClipboard(context, "Recipient Email", rec.email, "Recipient email copied") })
                                     if (!rec.isActive) {
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                        ) {
-                                            Button(
-                                                onClick = { verifyingRecipient = rec },
-                                                modifier = Modifier.weight(1f),
-                                                shape = RoundedCornerShape(10.dp)
-                                            ) {
-                                                Icon(MailxIcons.ShieldCheck, contentDescription = null, modifier = Modifier.size(15.dp))
-                                                Spacer(modifier = Modifier.width(6.dp))
-                                                Text("Verify OTP", fontSize = 12.5.sp)
-                                            }
-                                            FilledTonalButton(
-                                                onClick = { onSendRecipientOtp(rec.id) },
-                                                modifier = Modifier.weight(1f),
-                                                shape = RoundedCornerShape(10.dp)
-                                            ) {
-                                                Text("Resend OTP", fontSize = 12.5.sp)
-                                            }
-                                        }
+                                        DropdownMenuItem(text = { Text("Enter OTP Code", fontSize = 13.5.sp) }, leadingIcon = { Icon(MailxIcons.ShieldCheck, null, tint = semantics.paused, modifier = Modifier.size(18.dp)) }, onClick = { showMenu = false; verifyingRecipient = rec })
                                     }
-
-                                    if (rec.hasPgpKey) {
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.SpaceBetween
-                                        ) {
-                                            Column(modifier = Modifier.weight(1f)) {
-                                                Text(
-                                                    text = "OpenPGP Encryption",
-                                                    fontSize = 13.5.sp,
-                                                    fontWeight = FontWeight.SemiBold,
-                                                    color = scheme.onSurface
-                                                )
-                                                Text(
-                                                    text = "Encrypt forwarded emails to this recipient",
-                                                    fontSize = 12.sp,
-                                                    color = scheme.onSurfaceVariant
-                                                )
-                                            }
-                                            Switch(
-                                                checked = rec.pgpEnabled,
-                                                onCheckedChange = { enabled ->
-                                                    onUpdateRecipientPgp(rec, rec.pgpKey, enabled, rec.pgpInline)
-                                                },
-                                                colors = mailxSwitchColors()
-                                            )
-                                        }
-
-                                        if (rec.pgpEnabled) {
-                                            Row(
-                                                modifier = Modifier.fillMaxWidth(),
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.SpaceBetween
-                                            ) {
-                                                Column(modifier = Modifier.weight(1f)) {
-                                                    Text(
-                                                        text = "PGP/Inline Mode",
-                                                        fontSize = 13.5.sp,
-                                                        fontWeight = FontWeight.SemiBold,
-                                                        color = scheme.onSurface
-                                                    )
-                                                    Text(
-                                                        text = "Use inline armor instead of PGP/MIME",
-                                                        fontSize = 12.sp,
-                                                        color = scheme.onSurfaceVariant
-                                                    )
-                                                }
-                                                Switch(
-                                                    checked = rec.pgpInline,
-                                                    onCheckedChange = { inlineMode ->
-                                                        onUpdateRecipientPgp(rec, rec.pgpKey, rec.pgpEnabled, inlineMode)
-                                                    },
-                                                    colors = mailxSwitchColors()
-                                                )
-                                            }
-                                        }
+                                    if (canDelete) {
+                                        HorizontalDivider(color = scheme.outlineVariant.copy(alpha = 0.5f))
+                                        DropdownMenuItem(text = { Text("Delete Recipient", fontSize = 13.5.sp, color = scheme.error) }, leadingIcon = { Icon(MailxIcons.Trash, null, tint = scheme.error, modifier = Modifier.size(18.dp)) }, onClick = { showMenu = false; deletingRecipient = rec })
                                     }
+                                }
+                            }
+                        }
 
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        FilledTonalButton(
-                                            onClick = { pgpEditingRecipient = rec },
-                                            shape = RoundedCornerShape(10.dp),
-                                            colors = ButtonDefaults.filledTonalButtonColors(
-                                                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                                                contentColor = MaterialTheme.colorScheme.onSurface
-                                            ),
-                                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                                            modifier = Modifier
-                                                .weight(1f)
-                                                .height(36.dp)
-                                        ) {
-                                            Icon(
-                                                imageVector = MailxIcons.Key,
-                                                contentDescription = null,
-                                                tint = MaterialTheme.colorScheme.primary,
-                                                modifier = Modifier.size(15.dp)
-                                            )
-                                            Spacer(modifier = Modifier.width(6.dp))
-                                            Text(
-                                                text = if (rec.hasPgpKey) "Update PGP Key" else "Add PGP Key",
-                                                fontSize = 12.sp,
-                                                fontWeight = FontWeight.Medium,
-                                                maxLines = 1
-                                            )
-                                        }
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                                StatusPill(if (rec.isActive) "Verified" else "Unverified", if (rec.isActive) semantics.forwarded else scheme.error)
+                                if (isDefault) StatusPill("Default", scheme.primary)
+                                if (rec.hasPgpKey) {
+                                    StatusPill(
+                                        if (rec.pgpEnabled) (if (rec.pgpInline) "PGP/Inline" else "PGP/MIME") else "PGP Added",
+                                        if (rec.pgpEnabled) semantics.relay else scheme.secondary
+                                    )
+                                }
+                            }
+                            Icon(if (isExpanded) MailxIcons.ChevronUp else MailxIcons.ChevronDown, "Expand details", tint = scheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
+                        }
 
-                                        if (!isDefault && rec.isActive) {
-                                            FilledTonalButton(
-                                                onClick = { onUpdateDefaultRecipient(rec.email) },
-                                                shape = RoundedCornerShape(10.dp),
-                                                colors = ButtonDefaults.filledTonalButtonColors(
-                                                    containerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
-                                                    contentColor = MaterialTheme.colorScheme.primary
-                                                ),
-                                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                                                modifier = Modifier.height(36.dp)
-                                            ) {
-                                                Icon(
-                                                    imageVector = MailxIcons.Check,
-                                                    contentDescription = null,
-                                                    modifier = Modifier.size(15.dp)
-                                                )
-                                                Spacer(modifier = Modifier.width(5.dp))
-                                                Text(
-                                                    text = "Make Default",
-                                                    fontSize = 12.sp,
-                                                    fontWeight = FontWeight.SemiBold,
-                                                    maxLines = 1
-                                                )
-                                            }
+                        AnimatedVisibility(visible = isExpanded) {
+                            val pgpInfo = remember(rec.pgpKey) { if (rec.hasPgpKey) uniffiInspectPgpKey(rec.pgpKey) else null }
+                            Column(Modifier.fillMaxWidth().padding(top = 4.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                HorizontalDivider(thickness = 0.75.dp, color = scheme.outlineVariant.copy(alpha = 0.5f))
+                                pgpInfo?.takeIf { it.ok }?.let { info ->
+                                    val summary = "${info.primaryAlgorithmName} · ${info.subkeyCount} subkey(s) · CRC24 ${if (info.crc24Verified) "OK" else "FAIL"}"
+                                    MailxCard(radius = 10.dp, containerColor = if (info.crc24Verified) semantics.forwardedContainer else scheme.surfaceContainer, contentPadding = PaddingValues(horizontal = 11.dp, vertical = 7.dp)) {
+                                        Text("RFC-4880 PGP: $summary", fontSize = 12.sp, fontFamily = FontFamily.Monospace, color = if (info.crc24Verified) semantics.onForwardedContainer else scheme.onSurfaceVariant)
+                                    }
+                                }
+                                if (!rec.isActive) {
+                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        Button(onClick = { verifyingRecipient = rec }, modifier = Modifier.weight(1f), shape = RoundedCornerShape(10.dp)) { Text("Verify OTP", fontSize = 12.5.sp) }
+                                        FilledTonalButton(onClick = { onSendRecipientOtp(rec.id) }, modifier = Modifier.weight(1f), shape = RoundedCornerShape(10.dp)) { Text("Resend OTP", fontSize = 12.5.sp) }
+                                    }
+                                }
+                                if (rec.hasPgpKey) {
+                                    SwitchSettingRow("OpenPGP Encryption", "Encrypt forwarded emails to this recipient", rec.pgpEnabled) { onUpdateRecipientPgp(rec, rec.pgpKey, it, rec.pgpInline) }
+                                    if (rec.pgpEnabled) {
+                                        SwitchSettingRow("PGP/Inline Mode", "Use inline armor instead of PGP/MIME", rec.pgpInline) { onUpdateRecipientPgp(rec, rec.pgpKey, rec.pgpEnabled, it) }
+                                    }
+                                }
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    FilledTonalButton(onClick = { pgpEditingRecipient = rec }, modifier = Modifier.weight(1f).height(38.dp), shape = RoundedCornerShape(10.dp)) {
+                                        Icon(MailxIcons.Key, null, tint = scheme.primary, modifier = Modifier.size(15.dp)); Spacer(Modifier.width(6.dp))
+                                        Text(if (rec.hasPgpKey) "Update PGP Key" else "Add PGP Key", fontSize = 12.sp, maxLines = 1)
+                                    }
+                                    if (!isDefault && rec.isActive) {
+                                        FilledTonalButton(onClick = { onUpdateDefaultRecipient(rec.email) }, modifier = Modifier.height(38.dp), shape = RoundedCornerShape(10.dp)) {
+                                            Icon(MailxIcons.Check, null, Modifier.size(15.dp)); Spacer(Modifier.width(5.dp)); Text("Make Default", fontSize = 12.sp, maxLines = 1)
                                         }
                                     }
                                 }
@@ -696,168 +271,43 @@ fun RecipientsTab(
             }
         } else {
             item(key = "custom_domains_header") {
-                MailxSectionHeader(
-                    title = "Custom Domains",
-                    countBadge = customDomains.size,
-                    actionText = "New Domain",
-                    onActionClick = { showAddDomainWizard = true }
-                )
+                MailxSectionHeader("Custom Domains", countBadge = customDomains.size, actionText = "New Domain", onActionClick = { showAddDomain = true })
             }
-
             if (customDomains.isEmpty()) {
                 item(key = "custom_domains_empty") {
-                    EmptyStateBox(
-                        icon = MailxIcons.Globe,
-                        title = "No custom domains yet",
-                        subtitle = "Add your own domain (e.g. mydomain.com) and verify TXT, MX, SPF, and DKIM records to use custom aliases.",
-                        actionLabel = "Add Custom Domain",
-                        onActionClick = { showAddDomainWizard = true }
-                    )
+                    EmptyStateBox(MailxIcons.Globe, "No custom domains yet", "Add your own domain and verify TXT, MX, SPF, and DKIM records to use custom aliases.", "Add Custom Domain") { showAddDomain = true }
                 }
             } else {
                 items(customDomains, key = { it.id.ifEmpty { it.name } }, contentType = { "domain_card" }) { dom ->
-                    Surface(
-                        shape = RoundedCornerShape(16.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainerLow,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.28f)),
-                        tonalElevation = 0.dp,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(15.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    modifier = Modifier.weight(1f)
-                                ) {
-                                    val domColor = if (dom.isFullyVerified) semantics.forwarded else semantics.paused
-                                    Surface(
-                                        shape = RoundedCornerShape(10.dp),
-                                        color = scheme.surfaceContainerHigh,
-                                        modifier = Modifier.size(36.dp)
-                                    ) {
-                                        Box(contentAlignment = Alignment.Center) {
-                                            Icon(
-                                                imageVector = MailxIcons.Globe,
-                                                contentDescription = null,
-                                                tint = domColor,
-                                                modifier = Modifier.size(18.dp)
-                                            )
-                                        }
-                                    }
-                                    Spacer(modifier = Modifier.width(12.dp))
-                                    Column {
-                                        Text(
-                                            text = dom.name,
-                                            fontSize = 15.sp,
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = scheme.onSurface
-                                        )
-                                        if (dom.description.isNotBlank()) {
-                                            Text(
-                                                text = dom.description,
-                                                fontSize = 12.sp,
-                                                color = scheme.onSurfaceVariant
-                                            )
-                                        }
-                                    }
+                    MailxCard(radius = 16.dp, containerColor = scheme.surfaceContainerLow, spacing = 10.dp) {
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                                MailxIconBox(MailxIcons.Globe, if (dom.isFullyVerified) semantics.forwarded else semantics.paused)
+                                Spacer(Modifier.width(12.dp))
+                                Column {
+                                    Text(dom.name, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = scheme.onSurface)
+                                    if (dom.description.isNotBlank()) Text(dom.description, fontSize = 12.sp, color = scheme.onSurfaceVariant)
                                 }
-
-                                Switch(
-                                    checked = dom.enabled,
-                                    onCheckedChange = { en ->
-                                        onUpdateCustomDomain(
-                                            dom, dom.description, dom.recipient,
-                                            dom.fromName, en, dom.catchAll, dom.createAlias
-                                        )
-                                    },
-                                    colors = mailxSwitchColors()
-                                )
                             }
-
-                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                StatusPillBadge(
-                                    text = if (dom.isOwnerVerified) "TXT ✓" else "TXT Pending",
-                                    color = if (dom.isOwnerVerified) semantics.forwarded else semantics.paused
-                                )
-                                StatusPillBadge(
-                                    text = if (dom.isMxVerified) "MX ✓" else "MX Pending",
-                                    color = if (dom.isMxVerified) semantics.forwarded else semantics.paused
-                                )
-                                StatusPillBadge(
-                                    text = if (dom.isSendVerified) "SPF/DKIM ✓" else "SPF/DKIM Pending",
-                                    color = if (dom.isSendVerified) semantics.forwarded else semantics.paused
-                                )
+                            Switch(checked = dom.enabled, onCheckedChange = { onUpdateCustomDomain(dom, dom.description, dom.recipient, dom.fromName, it, dom.catchAll, dom.createAlias) }, colors = mailxSwitchColors())
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            StatusPill(if (dom.isOwnerVerified) "TXT ✓" else "TXT Pending", if (dom.isOwnerVerified) semantics.forwarded else semantics.paused)
+                            StatusPill(if (dom.isMxVerified) "MX ✓" else "MX Pending", if (dom.isMxVerified) semantics.forwarded else semantics.paused)
+                            StatusPill(if (dom.isSendVerified) "SPF/DKIM ✓" else "SPF/DKIM Pending", if (dom.isSendVerified) semantics.forwarded else semantics.paused)
+                        }
+                        SwitchSettingRow("Catch-All Routing", "Accept incoming emails sent to any address on this domain", dom.catchAll) {
+                            onUpdateCustomDomain(dom, dom.description, dom.recipient, dom.fromName, dom.enabled, it, dom.createAlias)
+                        }
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            FilledTonalButton(onClick = { inspectingDnsDomain = dom }, modifier = Modifier.weight(1f).heightIn(min = 40.dp), shape = RoundedCornerShape(10.dp)) {
+                                Icon(MailxIcons.Server, null, Modifier.size(15.dp)); Spacer(Modifier.width(6.dp)); Text("DNS & Verify", fontSize = 12.sp)
                             }
-
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text("Catch-All Routing", fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, color = scheme.onSurface)
-                                    Text(
-                                        text = "Accept incoming emails sent to any address on this domain",
-                                        fontSize = 12.sp,
-                                        color = scheme.onSurfaceVariant
-                                    )
-                                }
-                                Switch(
-                                    checked = dom.catchAll,
-                                    onCheckedChange = { ca ->
-                                        onUpdateCustomDomain(
-                                            dom, dom.description, dom.recipient,
-                                            dom.fromName, dom.enabled, ca, dom.createAlias
-                                        )
-                                    },
-                                    colors = mailxSwitchColors()
-                                )
+                            FilledTonalIconButton(onClick = { editingDomain = dom }, shape = RoundedCornerShape(10.dp), modifier = Modifier.size(40.dp)) {
+                                Icon(MailxIcons.Edit, "Edit", Modifier.size(16.dp))
                             }
-
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                FilledTonalButton(
-                                    onClick = { inspectingDnsDomain = dom },
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .heightIn(min = 40.dp),
-                                    shape = RoundedCornerShape(10.dp),
-                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
-                                ) {
-                                    Icon(MailxIcons.Server, contentDescription = null, modifier = Modifier.size(15.dp))
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text("DNS & Verify", fontSize = 12.sp, maxLines = 1)
-                                }
-                                FilledTonalIconButton(
-                                    onClick = { editingCustomDomain = dom },
-                                    shape = RoundedCornerShape(10.dp),
-                                    modifier = Modifier.size(40.dp)
-                                ) {
-                                    Icon(MailxIcons.Edit, contentDescription = "Edit", modifier = Modifier.size(16.dp))
-                                }
-                                FilledTonalIconButton(
-                                    onClick = { onDeleteCustomDomain(dom.id) },
-                                    shape = RoundedCornerShape(10.dp),
-                                    colors = IconButtonDefaults.filledTonalIconButtonColors(
-                                        containerColor = scheme.errorContainer,
-                                        contentColor = scheme.onErrorContainer
-                                    ),
-                                    modifier = Modifier.size(40.dp)
-                                ) {
-                                    Icon(MailxIcons.Trash, contentDescription = "Delete", modifier = Modifier.size(16.dp))
-                                }
+                            FilledTonalIconButton(onClick = { onDeleteCustomDomain(dom.id) }, shape = RoundedCornerShape(10.dp), colors = IconButtonDefaults.filledTonalIconButtonColors(containerColor = scheme.errorContainer, contentColor = scheme.onErrorContainer), modifier = Modifier.size(40.dp)) {
+                                Icon(MailxIcons.Trash, "Delete", Modifier.size(16.dp))
                             }
                         }
                     }
@@ -865,31 +315,18 @@ fun RecipientsTab(
             }
 
             item(key = "shared_domains_header") {
-                MailxSectionHeader(
-                    title = "Available Domains & Default Selection",
-                    countBadge = defaultsState.availableDomains.size,
-                    modifier = Modifier.padding(top = 6.dp)
-                )
+                MailxSectionHeader("Available Domains & Default Selection", countBadge = defaultsState.availableDomains.size, modifier = Modifier.padding(top = 6.dp))
             }
-
             if (defaultsState.availableDomains.isNotEmpty()) {
                 item(key = "shared_domains_group") {
                     MailxSettingsGroupCard {
                         defaultsState.availableDomains.forEachIndexed { idx, domain ->
                             val isSelected = defaultsState.defaultDomain == domain
-                            val domainAliasCount = remember(aliases, domain) {
-                                aliases.count { it.domainPart.equals(domain, ignoreCase = true) }
-                            }
-                            if (idx > 0) {
-                                MailxGroupDivider()
-                            }
+                            val cnt = remember(aliases, domain) { aliases.count { it.domainPart.equals(domain, ignoreCase = true) } }
+                            if (idx > 0) MailxGroupDivider()
                             MailxSectionRow(
                                 title = "@$domain",
-                                description = if (isSelected) {
-                                    "Active default domain · $domainAliasCount aliases"
-                                } else {
-                                    "$domainAliasCount aliases · Tap to set as default"
-                                },
+                                description = if (isSelected) "Active default domain · $cnt aliases" else "$cnt aliases · Tap to set as default",
                                 startIcon = MailxIcons.Globe,
                                 iconTint = if (isSelected) scheme.primary else semantics.relay,
                                 trailingBadge = if (isSelected) "Default" else null,
@@ -905,282 +342,83 @@ fun RecipientsTab(
         }
 
         item(key = "recipients_footer_info") {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 6.dp)
-            ) {
-                HorizontalDivider(
-                    thickness = 0.75.dp,
-                    color = scheme.outlineVariant.copy(alpha = 0.5f)
-                )
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 12.dp)
-                        .alpha(0.85f),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(
-                        imageVector = MailxIcons.Info,
-                        contentDescription = "Info",
-                        tint = scheme.onSurfaceVariant,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(modifier = Modifier.width(12.dp))
-                    Text(
-                        text = "${displayedRecipients.size} recipient addresses, ${customDomains.size} custom domains, and ${defaultsState.availableDomains.size} available domains configured.",
-                        fontSize = 12.5.sp,
-                        color = scheme.onSurfaceVariant
-                    )
+            Column(Modifier.fillMaxWidth().padding(top = 6.dp)) {
+                HorizontalDivider(thickness = 0.75.dp, color = scheme.outlineVariant.copy(alpha = 0.5f))
+                Row(Modifier.fillMaxWidth().padding(vertical = 12.dp).alpha(0.85f), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(MailxIcons.Info, "Info", tint = scheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(12.dp))
+                    Text("${displayedRecipients.size} recipients, ${customDomains.size} custom domains, ${defaultsState.availableDomains.size} available domains.", fontSize = 12.5.sp, color = scheme.onSurfaceVariant)
                 }
             }
         }
     }
 
-    if (showAddRecipientDialog) {
+    if (showAddRecipient) {
         var newEmail by remember { mutableStateOf("") }
-        MailxModernDialog(
-            title = "New Recipient",
-            subtitle = "Enter the real email address where your aliases should forward messages. A 6-digit OTP verification code will be sent.",
-            icon = MailxIcons.Mail,
-            confirmText = "Add Recipient",
-            confirmEnabled = newEmail.contains("@"),
-            onConfirm = {
-                val target = newEmail.trim()
-                showAddRecipientDialog = false
-                onAddRecipient(target)
-            },
-            onDismiss = { showAddRecipientDialog = false }
-        ) {
-            OutlinedTextField(
-                value = newEmail,
-                onValueChange = { newEmail = it },
-                label = { Text("Recipient Email Address") },
-                placeholder = { Text("example@proton.me") },
-                singleLine = true,
-                shape = RoundedCornerShape(12.dp),
-                colors = mailxTextFieldColors(),
-                modifier = Modifier.fillMaxWidth()
-            )
+        MailxModernDialog("New Recipient", "Enter the email address where your aliases should forward. A 6-digit OTP will be sent.", icon = MailxIcons.Mail, confirmText = "Add Recipient", confirmEnabled = "@" in newEmail, onConfirm = { val t = newEmail.trim(); showAddRecipient = false; onAddRecipient(t) }, onDismiss = { showAddRecipient = false }) {
+            MailxInputField(newEmail, { newEmail = it }, label = "Recipient Email Address", placeholder = "example@proton.me")
         }
     }
 
     verifyingRecipient?.let { rec ->
         var otpCode by remember { mutableStateOf("") }
-        MailxModernDialog(
-            title = "Verify Recipient",
-            subtitle = "Enter the 6-digit verification code (OTP) sent to ${rec.email}:",
-            icon = MailxIcons.ShieldCheck,
-            confirmText = "Verify",
-            confirmEnabled = otpCode.trim().length == 6,
-            onConfirm = {
-                val code = otpCode.trim()
-                verifyingRecipient = null
-                onVerifyRecipientOtp(rec.id, code)
-            },
-            onDismiss = { verifyingRecipient = null }
-        ) {
-            OutlinedTextField(
-                value = otpCode,
-                onValueChange = { otpCode = it.take(6) },
-                label = { Text("6-Digit OTP Code") },
-                singleLine = true,
-                shape = RoundedCornerShape(12.dp),
-                colors = mailxTextFieldColors(),
-                modifier = Modifier.fillMaxWidth()
-            )
+        MailxModernDialog("Verify Recipient", "Enter the 6-digit OTP code sent to ${rec.email}:", icon = MailxIcons.ShieldCheck, confirmText = "Verify", confirmEnabled = otpCode.trim().length == 6, onConfirm = { val c = otpCode.trim(); verifyingRecipient = null; onVerifyRecipientOtp(rec.id, c) }, onDismiss = { verifyingRecipient = null }) {
+            MailxInputField(otpCode, { otpCode = it.take(6) }, label = "6-Digit OTP Code")
         }
     }
 
     pgpEditingRecipient?.let { rec ->
         var pgpText by remember(rec) { mutableStateOf(rec.pgpKey) }
-        val livePgpInspect = remember(pgpText) {
-            if (pgpText.isNotBlank()) {
-                runCatching {
-                    val res = JSONObject(MailxRustBridge.nativeInspectOpenPgpKey(pgpText))
-                    res.optJSONObject("data")
-                }.getOrNull()
-            } else null
-        }
-
+        val inspect = remember(pgpText) { if (pgpText.isNotBlank()) uniffiInspectPgpKey(pgpText) else null }
         MailxModernDialog(
             title = "OpenPGP Public Key",
-            subtitle = "Paste your public PGP key for ${rec.email} starting with '-----BEGIN PGP PUBLIC KEY BLOCK-----':",
+            subtitle = "Paste your ASCII-armored PGP public key for ${rec.email}:",
             icon = MailxIcons.Key,
             iconTint = semantics.forwarded,
             confirmText = "Save Key",
-            onConfirm = {
-                val clean = pgpText.trim()
-                pgpEditingRecipient = null
-                onUpdateRecipientPgp(
-                    rec,
-                    clean,
-                    clean.isNotEmpty(),
-                    rec.pgpInline
-                )
-            },
+            onConfirm = { val clean = pgpText.trim(); pgpEditingRecipient = null; onUpdateRecipientPgp(rec, clean, clean.isNotEmpty(), rec.pgpInline) },
             onDismiss = { pgpEditingRecipient = null },
-            extraDismissAction = if (rec.hasPgpKey) {
-                {
-                    TextButton(
-                        onClick = {
-                            pgpEditingRecipient = null
-                            onUpdateRecipientPgp(rec, "", false, false)
-                        }
-                    ) {
-                        Text("Remove", color = scheme.error, fontSize = 13.sp)
-                    }
-                }
-            } else null
+            extraDismissAction = if (rec.hasPgpKey) { { TextButton(onClick = { pgpEditingRecipient = null; onUpdateRecipientPgp(rec, "", false, false) }) { Text("Remove", color = scheme.error, fontSize = 13.sp) } } } else null
         ) {
-            OutlinedTextField(
-                value = pgpText,
-                onValueChange = { pgpText = it },
-                placeholder = {
-                    Text("Starts with '-----BEGIN PGP PUBLIC KEY BLOCK-----'", fontSize = 12.sp)
-                },
-                minLines = 5,
-                maxLines = 9,
-                shape = RoundedCornerShape(12.dp),
-                colors = mailxTextFieldColors(),
-                modifier = Modifier.fillMaxWidth()
-            )
-
-            livePgpInspect?.let { info ->
-                val validArmor = info.optBoolean("valid_armor", false)
-                val crcOk = info.optBoolean("crc24_verified", false)
-                val summary = info.optString("summary", "")
-                val statusContainer = when {
-                    validArmor && crcOk -> semantics.forwardedContainer
-                    validArmor -> semantics.pausedContainer
-                    else -> scheme.errorContainer
+            MailxInputField(pgpText, { pgpText = it }, placeholder = "-----BEGIN PGP PUBLIC KEY BLOCK-----", singleLine = false, minLines = 5, maxLines = 9)
+            inspect?.let { info ->
+                val (bg, fg) = when {
+                    info.ok && info.crc24Verified -> semantics.forwardedContainer to semantics.onForwardedContainer
+                    info.validArmor -> semantics.pausedContainer to semantics.onPausedContainer
+                    else -> scheme.errorContainer to scheme.onErrorContainer
                 }
-                val statusContent = when {
-                    validArmor && crcOk -> semantics.onForwardedContainer
-                    validArmor -> semantics.onPausedContainer
-                    else -> scheme.onErrorContainer
-                }
-                Surface(
-                    shape = RoundedCornerShape(11.dp),
-                    color = statusContainer,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(
-                        modifier = Modifier.padding(10.dp),
-                        verticalArrangement = Arrangement.spacedBy(2.dp)
-                    ) {
-                        Text(
-                            text = if (validArmor) "Rust RFC-4880 Inspector: Valid Armor" else "Invalid OpenPGP Armor Block",
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = statusContent
-                        )
-                        if (summary.isNotBlank()) {
-                            Text(
-                                text = summary,
-                                fontSize = 12.sp,
-                                fontFamily = FontFamily.Monospace,
-                                color = statusContent
-                            )
-                        }
-                    }
+                MailxCard(radius = 11.dp, containerColor = bg, contentPadding = PaddingValues(10.dp), spacing = 2.dp) {
+                    Text(if (info.ok) "Rust RFC-4880 Inspector: Valid OpenPGP Key" else (info.error ?: "Invalid OpenPGP Armor"), fontSize = 12.sp, fontWeight = FontWeight.Bold, color = fg)
+                    val detail = if (info.ok) "${info.primaryAlgorithmName} · ${info.subkeyCount} subkeys · ${info.packetCount} packets" else info.keyTypeHint
+                    if (detail.isNotBlank()) Text(detail, fontSize = 12.sp, fontFamily = FontFamily.Monospace, color = fg)
                 }
             }
         }
     }
 
     deletingRecipient?.let { rec ->
-        val otherRecipients = displayedRecipients.filter { it.email != rec.email && it.isActive }.map { it.email }
-        var fallbackEmail by remember { mutableStateOf(otherRecipients.firstOrNull().orEmpty()) }
-        MailxModernDialog(
-            title = "Delete Recipient",
-            subtitle = "Are you sure you want to delete recipient ${rec.email}?",
-            icon = MailxIcons.Trash,
-            iconTint = scheme.error,
-            confirmText = "Delete",
-            isDestructive = true,
-            onConfirm = {
-                val id = rec.id
-                deletingRecipient = null
-                onDeleteRecipient(id, fallbackEmail)
-            },
-            onDismiss = { deletingRecipient = null }
-        ) {
-            if (otherRecipients.isNotEmpty()) {
-                Text(
-                    text = "Fallback recipient for aliases currently using this address:",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = scheme.onSurfaceVariant
-                )
-                OutlinedTextField(
-                    value = fallbackEmail,
-                    onValueChange = { fallbackEmail = it },
-                    label = { Text("Fallback Recipient Email") },
-                    singleLine = true,
-                    shape = RoundedCornerShape(12.dp),
-                    colors = mailxTextFieldColors(),
-                    modifier = Modifier.fillMaxWidth()
-                )
+        val others = displayedRecipients.filter { it.email != rec.email && it.isActive }.map { it.email }
+        var fallbackEmail by remember { mutableStateOf(others.firstOrNull().orEmpty()) }
+        MailxModernDialog("Delete Recipient", "Delete recipient ${rec.email}?", icon = MailxIcons.Trash, iconTint = scheme.error, confirmText = "Delete", isDestructive = true, onConfirm = { val id = rec.id; deletingRecipient = null; onDeleteRecipient(id, fallbackEmail) }, onDismiss = { deletingRecipient = null }) {
+            if (others.isNotEmpty()) {
+                Text("Fallback recipient for aliases using this address:", style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant)
+                MailxInputField(fallbackEmail, { fallbackEmail = it }, label = "Fallback Recipient Email")
             }
         }
     }
 
-    if (showAddDomainWizard) {
+    if (showAddDomain) {
         var domainInput by remember { mutableStateOf("") }
-        MailxModernDialog(
-            title = "Add Custom Domain",
-            subtitle = "Enter your domain name and add the TXT ownership verification record in your DNS settings.",
-            icon = MailxIcons.Globe,
-            confirmText = "Add & Configure DNS",
-            confirmEnabled = domainInput.contains("."),
-            onConfirm = {
-                val target = domainInput.trim()
-                showAddDomainWizard = false
-                onAddCustomDomain(target) { created ->
-                    if (created != null) {
-                        inspectingDnsDomain = created
-                    }
-                }
-            },
-            onDismiss = { showAddDomainWizard = false }
-        ) {
-            OutlinedTextField(
-                value = domainInput,
-                onValueChange = { domainInput = it },
-                label = { Text("Domain Name") },
-                placeholder = { Text("example.net") },
-                singleLine = true,
-                shape = RoundedCornerShape(12.dp),
-                colors = mailxTextFieldColors(),
-                modifier = Modifier.fillMaxWidth()
-            )
-
+        MailxModernDialog("Add Custom Domain", "Enter your domain name and configure DNS ownership verification.", icon = MailxIcons.Globe, confirmText = "Add & Configure DNS", confirmEnabled = "." in domainInput, onConfirm = {
+            val target = domainInput.trim(); showAddDomain = false
+            onAddCustomDomain(target) { created -> if (created != null) inspectingDnsDomain = created }
+        }, onDismiss = { showAddDomain = false }) {
+            MailxInputField(domainInput, { domainInput = it }, label = "Domain Name", placeholder = "example.net")
             if (dnsConfig.verify.isNotBlank()) {
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = scheme.surfaceContainerLow,
-                    border = BorderStroke(0.75.dp, scheme.outlineVariant),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
-                        .clickable {
-                            copyToClipboard(context, "TXT Record", dnsConfig.verify, "TXT verification value copied")
-                        }
-                ) {
-                    Column(
-                        modifier = Modifier.padding(12.dp),
-                        verticalArrangement = Arrangement.spacedBy(3.dp)
-                    ) {
-                        Text("Type: TXT · Host: @", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = scheme.onSurface)
-                        Text(
-                            text = dnsConfig.verify,
-                            fontSize = 12.sp,
-                            fontFamily = FontFamily.Monospace,
-                            color = scheme.primary
-                        )
-                        Text("Tap to copy record", fontSize = 12.sp, color = scheme.onSurfaceVariant)
-                    }
+                MailxCard(radius = 12.dp, containerColor = scheme.surfaceContainerLow, onClick = { copyToClipboard(context, "TXT Record", dnsConfig.verify, "TXT verification value copied") }, contentPadding = PaddingValues(12.dp), spacing = 3.dp) {
+                    Text("Type: TXT · Host: @", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = scheme.onSurface)
+                    Text(dnsConfig.verify, fontSize = 12.sp, fontFamily = FontFamily.Monospace, color = scheme.primary)
+                    Text("Tap to copy record", fontSize = 12.sp, color = scheme.onSurfaceVariant)
                 }
             }
         }
@@ -1188,85 +426,28 @@ fun RecipientsTab(
 
     inspectingDnsDomain?.let { dom ->
         val checks = dnsCheckResults[dom.id].orEmpty()
-        MailxModernDialog(
-            title = "DNS Records: ${dom.name}",
-            subtitle = "Add these DNS records at your domain registrar (tap any card to copy):",
-            icon = MailxIcons.Server,
-            confirmText = "Verify DNS",
-            onConfirm = { onVerifyDomainDns(dom.id) },
-            dismissText = "Close",
-            onDismiss = { inspectingDnsDomain = null }
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = 320.dp)
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                if (dnsConfig.verify.isNotBlank()) {
-                    DnsRecordCard(
-                        type = "TXT (Ownership)",
-                        host = "@",
-                        value = dnsConfig.verify,
-                        onCopy = { copyToClipboard(context, "TXT", dnsConfig.verify) }
-                    )
+        val dnsSetup = remember(dom.name, dnsConfig) { uniffiDnsSetupCards(dom.name, dnsConfig) }
+        MailxModernDialog("DNS Records: ${dom.name}", "Add these Rust-generated DNS records at your registrar (tap to copy):", icon = MailxIcons.Server, confirmText = "Verify DNS", onConfirm = { onVerifyDomainDns(dom.id) }, dismissText = "Close", onDismiss = { inspectingDnsDomain = null }) {
+            Column(Modifier.fillMaxWidth().heightIn(max = 320.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                dnsSetup.records.forEach { rec ->
+                    val title = buildString {
+                        append(rec.recordType)
+                        if (rec.priorityLabel.isNotBlank()) append(" (${rec.priorityLabel})")
+                        append(" · Host: ${rec.host}")
+                    }
+                    MailxCard(radius = 11.dp, containerColor = scheme.surfaceContainerLow, onClick = { copyToClipboard(context, rec.recordType, rec.value) }, contentPadding = PaddingValues(10.dp), spacing = 2.dp) {
+                        Text(title, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = scheme.onSurface)
+                        Text(rec.value, fontSize = 12.sp, fontFamily = FontFamily.Monospace, color = scheme.primary)
+                        Text(rec.purpose, fontSize = 12.sp, color = scheme.onSurfaceVariant)
+                    }
                 }
-
-                dnsConfig.mxHosts.forEachIndexed { idx, mxHost ->
-                    DnsRecordCard(
-                        type = "MX (Priority ${(idx + 1) * 10})",
-                        host = "@",
-                        value = mxHost,
-                        onCopy = { copyToClipboard(context, "MX", mxHost) }
-                    )
-                }
-
-                val spfVal = "v=spf1 include:spf.${dnsConfig.domain} ~all"
-                DnsRecordCard(
-                    type = "TXT (SPF)",
-                    host = "@",
-                    value = spfVal,
-                    onCopy = { copyToClipboard(context, "SPF", spfVal) }
-                )
-
-                dnsConfig.dkimSelectors.forEach { sel ->
-                    val host = "$sel._domainkey"
-                    val target = "$sel._domainkey.${dnsConfig.domain}."
-                    DnsRecordCard(
-                        type = "CNAME (DKIM)",
-                        host = host,
-                        value = target,
-                        onCopy = { copyToClipboard(context, "DKIM", target) }
-                    )
-                }
-
-                val dmarcVal = "v=DMARC1; p=quarantine; pct=100"
-                DnsRecordCard(
-                    type = "TXT (DMARC)",
-                    host = "_dmarc",
-                    value = dmarcVal,
-                    onCopy = { copyToClipboard(context, "DMARC", dmarcVal) }
-                )
-
                 if (checks.isNotEmpty()) {
                     HorizontalDivider(color = scheme.outlineVariant.copy(alpha = 0.5f))
                     Text("Verification Status:", fontWeight = FontWeight.SemiBold, fontSize = 12.5.sp)
                     checks.forEach { chk ->
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Icon(
-                                imageVector = if (chk.passed) MailxIcons.CheckCircle else MailxIcons.Alert,
-                                contentDescription = null,
-                                tint = if (chk.passed) semantics.forwarded else scheme.error,
-                                modifier = Modifier.size(15.dp)
-                            )
-                            Text(
-                                text = if (chk.passed) "${chk.name}: Verified" else "${chk.name}: ${chk.error}",
-                                fontSize = 12.sp
-                            )
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Icon(if (chk.passed) MailxIcons.CheckCircle else MailxIcons.Alert, null, tint = if (chk.passed) semantics.forwarded else scheme.error, modifier = Modifier.size(15.dp))
+                            Text(if (chk.passed) "${chk.name}: Verified" else "${chk.name}: ${chk.error}", fontSize = 12.sp)
                         }
                     }
                 }
@@ -1274,121 +455,33 @@ fun RecipientsTab(
         }
     }
 
-    editingCustomDomain?.let { dom ->
+    editingDomain?.let { dom ->
         var desc by remember(dom) { mutableStateOf(dom.description) }
         var fromName by remember(dom) { mutableStateOf(dom.fromName) }
         var rec by remember(dom) { mutableStateOf(dom.recipient) }
         var createAliasAuto by remember(dom) { mutableStateOf(dom.createAlias) }
-
-        MailxModernDialog(
-            title = "${dom.name} Settings",
-            subtitle = "Configure routing metadata and catch-all behavior.",
-            icon = MailxIcons.Globe,
-            confirmText = "Save",
-            onConfirm = {
-                editingCustomDomain = null
-                onUpdateCustomDomain(
-                    dom, desc, rec, fromName,
-                    dom.enabled, dom.catchAll, createAliasAuto
-                )
-            },
-            onDismiss = { editingCustomDomain = null }
-        ) {
-            OutlinedTextField(
-                value = desc,
-                onValueChange = { desc = it },
-                label = { Text("Description") },
-                singleLine = true,
-                shape = RoundedCornerShape(12.dp),
-                colors = mailxTextFieldColors(),
-                modifier = Modifier.fillMaxWidth()
-            )
-            OutlinedTextField(
-                value = fromName,
-                onValueChange = { fromName = it },
-                label = { Text("From Name") },
-                singleLine = true,
-                shape = RoundedCornerShape(12.dp),
-                colors = mailxTextFieldColors(),
-                modifier = Modifier.fillMaxWidth()
-            )
-            OutlinedTextField(
-                value = rec,
-                onValueChange = { rec = it },
-                label = { Text("Default Recipient Email") },
-                singleLine = true,
-                shape = RoundedCornerShape(12.dp),
-                colors = mailxTextFieldColors(),
-                modifier = Modifier.fillMaxWidth()
-            )
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Text(
-                    text = "Auto-Create Alias on Catch-All Match",
-                    fontSize = 13.sp,
-                    modifier = Modifier.weight(1f)
-                )
-                Switch(
-                    checked = createAliasAuto,
-                    onCheckedChange = { createAliasAuto = it },
-                    colors = mailxSwitchColors()
-                )
-            }
+        MailxModernDialog("${dom.name} Settings", "Configure routing metadata and catch-all behavior.", icon = MailxIcons.Globe, confirmText = "Save", onConfirm = {
+            editingDomain = null; onUpdateCustomDomain(dom, desc, rec, fromName, dom.enabled, dom.catchAll, createAliasAuto)
+        }, onDismiss = { editingDomain = null }) {
+            MailxInputField(desc, { desc = it }, label = "Description")
+            MailxInputField(fromName, { fromName = it }, label = "From Name")
+            MailxInputField(rec, { rec = it }, label = "Default Recipient Email")
+            SwitchSettingRow("Auto-Create Alias on Catch-All", null, createAliasAuto) { createAliasAuto = it }
         }
     }
 }
 
 @Composable
-private fun StatusPillBadge(text: String, color: Color) {
-    Surface(
-        shape = RoundedCornerShape(7.dp),
-        color = color.copy(alpha = 0.14f)
-    ) {
-        Text(
-            text = text,
-            fontSize = 12.sp,
-            fontWeight = FontWeight.SemiBold,
-            color = color,
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-        )
-    }
-}
+private fun StatusPill(text: String, color: Color) = MailxPillBadge(text, color.copy(alpha = 0.14f), color)
 
 @Composable
-private fun DnsRecordCard(
-    type: String,
-    host: String,
-    value: String,
-    onCopy: () -> Unit
-) {
-    Surface(
-        shape = RoundedCornerShape(11.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.outlineVariant),
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(11.dp))
-            .clickable(onClick = onCopy)
-    ) {
-        Column(
-            modifier = Modifier.padding(10.dp),
-            verticalArrangement = Arrangement.spacedBy(2.dp)
-        ) {
-            Text(
-                text = "$type · Host: $host",
-                fontSize = 12.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurface
-            )
-            Text(
-                text = value,
-                fontSize = 12.sp,
-                fontFamily = FontFamily.Monospace,
-                color = MaterialTheme.colorScheme.primary
-            )
+private fun SwitchSettingRow(title: String, subtitle: String?, checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
+    val scheme = MaterialTheme.colorScheme
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+        Column(Modifier.weight(1f)) {
+            Text(title, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, color = scheme.onSurface)
+            if (!subtitle.isNullOrBlank()) Text(subtitle, fontSize = 12.sp, color = scheme.onSurfaceVariant)
         }
+        Switch(checked = checked, onCheckedChange = onCheckedChange, colors = mailxSwitchColors())
     }
 }

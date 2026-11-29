@@ -1,83 +1,34 @@
 package net.mailx.android.security
 
+import net.mailx.android.core.uniffi.BackupCodecException
+import net.mailx.android.core.uniffi.uniffiDecryptBackupContainer
+import net.mailx.android.core.uniffi.uniffiEncryptBackupContainer
 import org.json.JSONObject
-import java.io.ByteArrayInputStream
-import java.io.ByteArrayOutputStream
-import java.nio.ByteBuffer
-import java.security.SecureRandom
-import javax.crypto.Cipher
-import javax.crypto.SecretKeyFactory
-import javax.crypto.spec.GCMParameterSpec
-import javax.crypto.spec.PBEKeySpec
-import javax.crypto.spec.SecretKeySpec
+import javax.crypto.AEADBadTagException
 
-/**
- * Password-protected Mailx backup container.
- *
- * Format: magic(8) | version(1) | iterations(4) | salt(16) | nonce(12) | AES-GCM ciphertext.
- * The authenticated header prevents silent changes to format/version/KDF parameters.
- */
+/** Thin Android facade over Rust `mailx-security::backup_codec` (`MAILXBKP` v1). */
 object EncryptedBackupCodec {
-    private val MAGIC = byteArrayOf(0x4d, 0x41, 0x49, 0x4c, 0x58, 0x42, 0x4b, 0x50) // MAILXBKP
-    private const val VERSION: Byte = 1
-    private const val ITERATIONS = 310_000
-    private const val SALT_SIZE = 16
-    private const val NONCE_SIZE = 12
-    private const val KEY_BITS = 256
-    private const val TAG_BITS = 128
-    private const val MAX_BACKUP_BYTES = 16 * 1024 * 1024
+    fun encrypt(payload: JSONObject, password: CharArray): ByteArray =
+        try {
+            uniffiEncryptBackupContainer(payload.toString(), String(password))
+        } catch (e: BackupCodecException.PasswordTooShort) {
+            throw IllegalArgumentException("Backup password must contain at least 10 characters", e)
+        } catch (e: BackupCodecException.InvalidFormat) {
+            throw IllegalArgumentException(e.detail, e)
+        } catch (e: BackupCodecException.CryptoFailure) {
+            throw IllegalStateException(e.detail, e)
+        }
 
-    fun encrypt(payload: JSONObject, password: CharArray): ByteArray {
-        require(password.size >= 10) { "Backup password must contain at least 10 characters" }
-        val salt = ByteArray(SALT_SIZE).also(SecureRandom()::nextBytes)
-        val nonce = ByteArray(NONCE_SIZE).also(SecureRandom()::nextBytes)
-        val header = ByteBuffer.allocate(MAGIC.size + 1 + 4 + SALT_SIZE + NONCE_SIZE)
-            .put(MAGIC).put(VERSION).putInt(ITERATIONS).put(salt).put(nonce).array()
-        val keyBytes = deriveKey(password, salt, ITERATIONS)
-        return try {
-            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-            cipher.init(Cipher.ENCRYPT_MODE, SecretKeySpec(keyBytes, "AES"), GCMParameterSpec(TAG_BITS, nonce))
-            cipher.updateAAD(header)
-            header + cipher.doFinal(payload.toString().toByteArray(Charsets.UTF_8))
-        } finally {
-            keyBytes.fill(0)
+    fun decrypt(container: ByteArray, password: CharArray): JSONObject =
+        try {
+            JSONObject(uniffiDecryptBackupContainer(container, String(password)))
+        } catch (e: BackupCodecException.AuthenticationFailed) {
+            throw AEADBadTagException("Backup authentication failed")
+        } catch (e: BackupCodecException.InvalidFormat) {
+            throw IllegalArgumentException(e.detail, e)
+        } catch (e: BackupCodecException.PasswordTooShort) {
+            throw IllegalArgumentException("Invalid backup password", e)
+        } catch (e: BackupCodecException.CryptoFailure) {
+            throw IllegalStateException(e.detail, e)
         }
-    }
-
-    fun decrypt(container: ByteArray, password: CharArray): JSONObject {
-        require(container.size in (MAGIC.size + 1 + 4 + SALT_SIZE + NONCE_SIZE + 16)..MAX_BACKUP_BYTES) {
-            "Invalid or oversized backup"
-        }
-        val headerSize = MAGIC.size + 1 + 4 + SALT_SIZE + NONCE_SIZE
-        val header = container.copyOfRange(0, headerSize)
-        val buffer = ByteBuffer.wrap(header)
-        val magic = ByteArray(MAGIC.size).also(buffer::get)
-        require(magic.contentEquals(MAGIC)) { "Not a Mailx backup" }
-        val version = buffer.get()
-        require(version == VERSION) { "Unsupported backup version" }
-        val iterations = buffer.int
-        require(iterations in 100_000..1_000_000) { "Invalid backup KDF parameters" }
-        val salt = ByteArray(SALT_SIZE).also(buffer::get)
-        val nonce = ByteArray(NONCE_SIZE).also(buffer::get)
-        val keyBytes = deriveKey(password, salt, iterations)
-        val plaintext = try {
-            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-            cipher.init(Cipher.DECRYPT_MODE, SecretKeySpec(keyBytes, "AES"), GCMParameterSpec(TAG_BITS, nonce))
-            cipher.updateAAD(header)
-            cipher.doFinal(container.copyOfRange(headerSize, container.size))
-        } finally {
-            keyBytes.fill(0)
-        }
-        return JSONObject(plaintext.toString(Charsets.UTF_8))
-    }
-
-    private fun deriveKey(password: CharArray, salt: ByteArray, iterations: Int): ByteArray {
-        val spec = PBEKeySpec(password, salt, iterations, KEY_BITS)
-        return try {
-            SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256")
-                .generateSecret(spec).encoded
-        } finally {
-            spec.clearPassword()
-        }
-    }
 }

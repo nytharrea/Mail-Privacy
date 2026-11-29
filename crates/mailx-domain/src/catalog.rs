@@ -44,8 +44,12 @@ pub fn build_rule_catalog() -> RuleCatalogSpec {
                 label: "Alias description".to_string(),
             },
             CatalogEntry {
+                key: "destination".to_string(),
+                label: "Destination email".to_string(),
+            },
+            CatalogEntry {
                 key: "is_mailing_list".to_string(),
-                label: "Email is from a mailing list".to_string(),
+                label: "Email is from a mailing list / newsletter".to_string(),
             },
             CatalogEntry {
                 key: "has_attachments".to_string(),
@@ -220,6 +224,43 @@ pub fn validate_pgp_armored_key(raw_key: &str) -> Result<bool, String> {
         );
     }
     Ok(true)
+}
+
+pub fn condition_label(key: &str) -> String {
+    build_rule_catalog()
+        .condition_types
+        .into_iter()
+        .find(|e| e.key == key)
+        .map(|e| e.label)
+        .unwrap_or_else(|| key.to_string())
+}
+
+pub fn match_label(key: &str) -> String {
+    build_rule_catalog()
+        .match_types
+        .into_iter()
+        .find(|e| e.key == key)
+        .map(|e| e.label)
+        .unwrap_or_else(|| key.to_string())
+}
+
+pub fn action_label(key: &str) -> String {
+    build_rule_catalog()
+        .action_types
+        .into_iter()
+        .find(|e| e.key == key)
+        .map(|e| e.label)
+        .unwrap_or_else(|| key.to_string())
+}
+
+pub fn unsubscribe_label(code: i32) -> String {
+    let items = build_rule_catalog().unsubscribe_behaviours;
+    items
+        .iter()
+        .find(|(c, _)| *c == code)
+        .or_else(|| items.first())
+        .map(|(_, l)| l.clone())
+        .unwrap_or_default()
 }
 
 #[cfg(test)]

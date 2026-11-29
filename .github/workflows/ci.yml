@@ -113,6 +113,9 @@ jobs:
         working-directory: android-app
         run: bash ./gradlew assembleDebug --no-daemon --stacktrace
 
+      - name: Build host Rust UniFFI library for JVM unit tests
+        run: cargo build --locked -p mailx-core --features "network,uniffi"
+
       - name: Run Android unit tests & compile instrumented tests
         working-directory: android-app
         run: bash ./gradlew testDebugUnitTest assembleDebugAndroidTest --no-daemon --stacktrace

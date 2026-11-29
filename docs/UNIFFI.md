@@ -2,30 +2,24 @@
 
 ## What is exposed
 
-`rust-core/src/uniffi_api.rs` defines the typed Kotlin-facing API. The records, enums and errors mirror the pure types in `mailx-runtime::app_shell`; every conversion is an exhaustive `match`, so adding a variant on either side fails to compile until the mirror is updated, and unit tests round-trip every variant.
+`rust-core/src/uniffi_store.rs`, `rust-core/src/uniffi_records.rs`, and `rust-core/src/uniffi_api.rs` define the typed Kotlin-facing FFI surface over `uniffi 0.32.2`. Every domain entity, application snapshot, workflow outcome, backup codec error, and presenter view is strongly typed across the boundary.
 
 | Rust item | Kotlin shape | Notes |
 |---|---|---|
-| `MailxCore` (object) | `MailxCore()` | process-scoped state owner; create one per ViewModel and `close()` it in `onCleared` |
-| `Route` (enum) | `enum class` | `HOME`, `ALIASES`, `RECIPIENTS`, `RULES`, `SETTINGS` |
-| `Sheet` (enum) | `enum class` | 13 typed sheet kinds including `STEP_UP_AUTH` |
-| `SessionCapability` (enum) | `enum class` | `FULL_WEB`, `ACCESS_KEY_LITE` |
-| `AppState` (record) | data class | `route`, `sheet`, `authenticated`, `sessionCapability`, `canGoBack`, `revision` |
-| `AppEvent` (enum with data) | sealed class | `Authenticate`, `SetSessionCapability`, `SignOut`, `Navigate(route)`, `OpenSheet(sheet)`, `CloseSheet`, `Back` |
-| `OverviewSnapshot` (record) | data class | unified telemetry, 7D/90D series, `SubscriptionBanner`, spotlight alias, capability flags |
-| `TrackersReportResult` (record) | data class | offline `#fragment` / deep-link decoder output |
-| `MailxCoreError` (error) | exception | `AuthenticationRequired`, `NothingToGoBack`, `WebSessionRequired` |
-| `SecureStorePort` (foreign trait) | interface | implemented by `AndroidSecureStoreAdapter` (Tink + Android Keystore) |
+| `MailxAppEngine` (object) | `MailxAppEngine()` | Process-scoped Rust application engine owning `AppStore`; created in `MailxViewModel` and closed in `onCleared()` |
+| `AppSnapshotRecord` (record) | data class | Complete reactive app snapshot (`shell`, `aliases`, `aliasPage`, `overview`, `filter`, `defaults`, `theme`, `recipients`, `customDomains`, `dnsConfig`, `dnsChecks`, `rules`, `blocklist`, `diagnosticLogs`, `userAccount`, `accessKeys`, `passkeys`, `announcements`) |
+| `ActionOutcomeRecord` (record) | data class | Standard mutation/query result carrying updated `AppSnapshotRecord`, `ok`, `toast`, `error`, `requiresTotp`, `requiresStepUp`, `createdText` |
+| `SecureStorePort` (foreign trait) | interface | Implemented by `AndroidSecureStoreAdapter` (Tink AES-256-GCM + Android Keystore DataStore) |
+| `uniffiRead*` / `uniffiRun*` workflows | top-level functions | Headless OS workflows for Quick Widget, Privacy Stats Widget, Pinned Aliases Widget, Quick Settings Tile, Autofill (`uniffiClassifyAutofillField`, `uniffiReadAutofillFillPlan`), Alias Watch Worker, and Reverse-Alias bootstrap |
+| `uniffiEncryptBackupContainer` / `uniffiDecryptBackupContainer` / `uniffiBuildSettingsBackupJson` / `uniffiPlanSettingsBackupRestore` | top-level functions | Wire-compatible `MAILXBKP` v1 crypto (PBKDF2-HMAC-SHA256 310k + AES-256-GCM + 41-byte AAD) and strict restore planner |
+| Typed presenters & draft builders | top-level functions | `uniffiRuleCatalog`, `uniffiDnsSetupCards`, `uniffiInspectPgpKey`, `uniffiAnalyzeBounce`, `uniffiSimulateRuleTyped`, `uniffiTotpPreview`, `uniffiQrMatrix`, `uniffiReverseAlias`, `uniffiWildcardAddress`, `uniffiBuildAliasCreateJson`, `uniffiActivityRingSegments`, `uniffiFormatGroupedInt`, `uniffiNatoPhoneticPairs` |
+| `MailxCore` (object) | `MailxCore()` | Lower-level shell/session facade retained for direct contract parity |
 
-`MailxCore.dispatch(event)` returns the next `AppState` or throws; a rejected event leaves the state untouched. `MailxCore.state()` returns the current snapshot.
-
-On the Kotlin side `ui/viewmodel/AppShell.kt` wraps the object, maps `MainNavTab` and `ActiveSheet` to the generated types and treats any exception as a rejected event.
+On the Kotlin side, `ui/model/UiAlias.kt` aliases the generated UniFFI records directly (`typealias UiAlias = AliasDetailRecord`, etc.), and `ui/viewmodel/MailxViewModel.kt` is a thin coroutine/StateFlow observer over `MailxAppEngine`.
 
 ## Generated package and file
 
-`rust-core/uniffi.toml` sets the Kotlin package to `net.mailx.android.core.uniffi` and the library name to `mailx_core`. The generated Kotlin lives in `android-app/app/src/main/java/net/mailx/android/core/uniffi/`. It is produced in CI, ignored by Git and must not be committed.
-
-The composite action `.github/actions/generate-uniffi-bindings` installs the `uniffi-bindgen` release that matches the `uniffi` crate version in `Cargo.lock`, caches it, generates the bindings from the freshly built arm64 library and fails with a clear error if no Kotlin file appears in that package directory (for example after changing `package_name`).
+`rust-core/uniffi.toml` sets the Kotlin package to `net.mailx.android.core.uniffi` and the library name to `mailx_core`. The generated Kotlin lives in `android-app/app/src/main/java/net/mailx/android/core/uniffi/mailx_core.kt`. It is produced in CI, ignored by Git, and must not be committed.
 
 Manual equivalent:
 
@@ -36,23 +30,14 @@ uniffi-bindgen generate --library android-app/app/src/main/jniLibs/arm64-v8a/lib
   --language kotlin --no-format --out-dir android-app/app/src/main/java
 ```
 
-Keep Cargo release `strip` disabled: the bindgen reads the component metadata from the compiled library.
+Keep Cargo release `strip` disabled: `uniffi-bindgen` reads component metadata from the compiled library.
 
 ## Android requirements
 
-- JNA (`net.java.dev.jna:jna` AAR) loads the library at runtime.
-- `proguard-rules.pro` keeps `net.mailx.android.core.uniffi.**` and the JNA classes; R8 would otherwise remove members that are only reached by reflection.
-- The generated sources are compiled together with the app, so any Gradle build must run after the bindings step.
+- JNA (`net.java.dev.jna:jna` AAR) loads `libmailx_core.so` at runtime.
+- `proguard-rules.pro` keeps `net.mailx.android.core.uniffi.**` and the JNA classes.
+- Generated bindings must be present before running Gradle compile/test/assemble tasks.
 
 ## Security contract for `SecureStorePort`
 
-Android must implement the port with Android Keystore-backed authenticated encryption (Tink AEAD is the intended adapter). Keys are validated in Rust before they reach the adapter (ASCII letters, digits, `.`, `_`, `-`; at most 128 characters), and Rust does not hold a lock while calling into Kotlin. Never pass passwords, access keys, refresh tokens or decrypted secret material through logs. Byte arrays crossing the boundary are transient; callers should clear mutable buffers after use.
-
-## Remaining migration
-
-1. Move authentication/session state behind typed Rust methods so credentials stop being passed per call.
-2. Move API calls and local helpers from JSON JNI exports to typed UniFFI methods, feature by feature, with parity tests.
-3. Retire the corresponding JNI exports once each feature has parity.
-4. Wire a Keystore-backed `SecureStorePort` adapter together with a tested preference migration.
-
-Earlier phase notes are kept in [history/UNIFFI_MIGRATION_PHASE2.md](history/UNIFFI_MIGRATION_PHASE2.md).
+Android implements `SecureStorePort` with hardware-backed Android Keystore + Tink AEAD (`AndroidSecureStoreAdapter`). Keys are validated in Rust (`mailx-security::secure_store::validate_secure_store_key`) before crossing to Kotlin, and Rust drops mutex locks before invoking any foreign callback. Sensitive tokens and keys stay in Keystore/Tink and `SecretString` / `Zeroizing` buffers in Rust memory and are never logged.

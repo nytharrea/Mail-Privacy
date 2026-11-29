@@ -93,6 +93,15 @@ android {
         compose = true
         buildConfig = true
     }
+
+    testOptions {
+        unitTests.all { test ->
+            test.systemProperty(
+                "jna.library.path",
+                rootProject.file("../target/debug").absolutePath
+            )
+        }
+    }
 }
 
 configurations.configureEach {
@@ -146,6 +155,7 @@ dependencies {
 
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20260814")
+    testImplementation("net.java.dev.jna:jna:5.19.1")
     androidTestImplementation("androidx.test.ext:junit:1.3.0")
     androidTestImplementation("androidx.test:runner:1.7.0")
 

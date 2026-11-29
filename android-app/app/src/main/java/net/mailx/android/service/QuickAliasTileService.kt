@@ -14,9 +14,11 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import net.mailx.android.core.MailxRustBridge
+import net.mailx.android.core.AndroidSecureStoreAdapter
 import net.mailx.android.core.SecurePrefsManager
-import org.json.JSONObject
+import net.mailx.android.core.uniffi.QuickTileStateRecord
+import net.mailx.android.core.uniffi.uniffiReadQuickTileState
+import net.mailx.android.core.uniffi.uniffiRunQuickAliasWorkflow
 import java.util.concurrent.atomic.AtomicBoolean
 
 class QuickAliasTileService : TileService() {
@@ -24,114 +26,44 @@ class QuickAliasTileService : TileService() {
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private val isCreating = AtomicBoolean(false)
 
-    private data class TileSessionSnapshot(
-        val baseUrl: String,
-        val accessKey: String,
-        val bearerToken: String,
-        val defaultDomain: String,
-        val defaultRecipient: String,
-        val defaultFormat: String
-    ) {
-        val isConfigured: Boolean
-            get() = bearerToken.isNotEmpty()
-    }
-
     override fun onStartListening() {
         super.onStartListening()
         serviceScope.launch {
-            val snapshot = try {
-                loadDurableSnapshot()
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Throwable) {
-                null
-            }
-            if (!isCreating.get()) {
-                applyIdleTileState(snapshot)
-            }
+            val state = runCatching {
+                withContext(Dispatchers.IO) {
+                    uniffiReadQuickTileState(AndroidSecureStoreAdapter(SecurePrefsManager(applicationContext)))
+                }
+            }.getOrNull()
+            if (!isCreating.get()) applyIdleTileState(state)
         }
     }
 
     override fun onClick() {
         super.onClick()
         if (!isCreating.compareAndSet(false, true)) return
-
         serviceScope.launch {
-            var latestSnapshot: TileSessionSnapshot? = null
+            var latestState: QuickTileStateRecord? = null
             try {
-                val (prefs, snapshot) = withContext(Dispatchers.IO) {
-                    val manager = SecurePrefsManager(applicationContext)
-                    manager to readSessionSnapshot(manager)
-                }
-                latestSnapshot = snapshot
-
-                if (!snapshot.isConfigured) {
-                    applyIdleTileState(snapshot)
-                    Toast.makeText(
-                        applicationContext,
-                        "Please sign in to the Mailx app first",
-                        Toast.LENGTH_LONG
-                    ).show()
-                    return@launch
-                }
-
                 updateTileState(Tile.STATE_ACTIVE, "Creating...")
-
-                val reqJson = JSONObject().apply {
-                    put("description", "Quick Tile (${System.currentTimeMillis() / 1000})")
-                    put("enabled", true)
-                    put("recipients", snapshot.defaultRecipient)
-                    put("from_name", "")
-                    put("format", snapshot.defaultFormat)
-                    put("domain", snapshot.defaultDomain)
-                }.toString()
-
-                val response = MailxRustBridge.createAlias(
-                    baseUrl = snapshot.baseUrl,
-                    accessKey = snapshot.accessKey,
-                    bearerToken = snapshot.bearerToken,
-                    requestJson = reqJson
-                )
-
-                val refreshedToken = response.optString("refreshed_token", "").trim()
-                if (refreshedToken.isNotEmpty() && refreshedToken != snapshot.bearerToken) {
-                    withContext(Dispatchers.IO) {
-                        prefs.writeValuesAndPersist(mapOf("bearer_token" to refreshedToken))
-                    }
-                    latestSnapshot = snapshot.copy(bearerToken = refreshedToken)
+                val (state, outcome) = withContext(Dispatchers.IO) {
+                    val port = AndroidSecureStoreAdapter(SecurePrefsManager(applicationContext))
+                    uniffiReadQuickTileState(port) to uniffiRunQuickAliasWorkflow(port, "", "Quick Tile")
                 }
-
-                if (response.optBoolean("ok", false)) {
-                    val createdAlias = response.optJSONObject("data")
-                        ?.optJSONObject("alias")
-                        ?.optString("name", "")
-                        .orEmpty()
-
-                    if (createdAlias.isNotEmpty()) {
-                        val clipboard =
-                            getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                        clipboard.setPrimaryClip(ClipData.newPlainText("Mailx Alias", createdAlias))
-                        Toast.makeText(
-                            applicationContext,
-                            "Copied: $createdAlias",
-                            Toast.LENGTH_LONG
-                        ).show()
-                    }
+                latestState = state
+                if (outcome.ok && outcome.aliasName.isNotBlank()) {
+                    val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                    clipboard.setPrimaryClip(ClipData.newPlainText("Mailx Alias", outcome.aliasName))
+                    Toast.makeText(applicationContext, "Copied: ${outcome.aliasName}", Toast.LENGTH_LONG).show()
                 } else {
-                    val err = response.optString("error", "Failed to create alias")
-                    Toast.makeText(applicationContext, err, Toast.LENGTH_LONG).show()
+                    Toast.makeText(applicationContext, outcome.message, Toast.LENGTH_LONG).show()
                 }
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Throwable) {
-                Toast.makeText(
-                    applicationContext,
-                    "Could not create alias. Check Mailx storage and connection.",
-                    Toast.LENGTH_LONG
-                ).show()
+                Toast.makeText(applicationContext, "Could not create alias", Toast.LENGTH_LONG).show()
             } finally {
                 isCreating.set(false)
-                applyIdleTileState(latestSnapshot)
+                applyIdleTileState(latestState)
             }
         }
     }
@@ -141,35 +73,9 @@ class QuickAliasTileService : TileService() {
         super.onDestroy()
     }
 
-    private suspend fun loadDurableSnapshot(): TileSessionSnapshot = withContext(Dispatchers.IO) {
-        val manager = SecurePrefsManager(applicationContext)
-        readSessionSnapshot(manager)
-    }
-
-    private suspend fun readSessionSnapshot(manager: SecurePrefsManager): TileSessionSnapshot {
-        val stored = manager.readDurableSnapshot()
-        return TileSessionSnapshot(
-            baseUrl = normalizeApiBaseUrl(stored.optString("base_url", "")),
-            accessKey = stored.optString("access_key", "").trim(),
-            bearerToken = stored.optString("bearer_token", "").trim(),
-            defaultDomain = stored.optString("default_domain", "").trim().ifEmpty { "mailx.net" },
-            defaultRecipient = stored.optString("default_recipient", "").trim(),
-            defaultFormat = stored.optString("default_format", "").trim().ifEmpty { "words" }
-        )
-    }
-
-    private fun normalizeApiBaseUrl(raw: String): String {
-        val trimmed = raw.trim().trimEnd('/')
-        return when (trimmed.lowercase()) {
-            "", "https://mailx.net", "https://www.mailx.net", "https://app.mailx.net" ->
-                SecurePrefsManager.DEFAULT_API_BASE_URL
-            else -> trimmed
-        }
-    }
-
-    private fun applyIdleTileState(snapshot: TileSessionSnapshot?) {
-        if (snapshot != null && snapshot.isConfigured) {
-            updateTileState(Tile.STATE_INACTIVE, snapshot.defaultDomain)
+    private fun applyIdleTileState(state: QuickTileStateRecord?) {
+        if (state != null && state.configured) {
+            updateTileState(Tile.STATE_INACTIVE, state.defaultDomain)
         } else {
             updateTileState(Tile.STATE_UNAVAILABLE, "Not signed in")
         }
@@ -178,9 +84,7 @@ class QuickAliasTileService : TileService() {
     private fun updateTileState(tileState: Int, tileSubtitle: String) {
         qsTile?.apply {
             state = tileState
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                subtitle = tileSubtitle
-            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) subtitle = tileSubtitle
             updateTile()
         }
     }

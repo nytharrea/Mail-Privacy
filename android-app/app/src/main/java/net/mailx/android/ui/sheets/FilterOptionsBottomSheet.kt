@@ -14,6 +14,7 @@ import net.mailx.android.ui.components.MailxSectionRow
 import net.mailx.android.ui.components.MailxSheetScaffold
 import net.mailx.android.ui.model.AliasSortField
 import net.mailx.android.ui.model.FilterUiState
+import net.mailx.android.ui.model.sortFieldEnum
 import net.mailx.android.ui.theme.MailxIcons
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -25,7 +26,7 @@ fun FilterOptionsBottomSheet(
     onDismiss: () -> Unit
 ) {
     var tempFilter by remember { mutableStateOf(filterState.selectedChip) }
-    var tempSort by remember { mutableStateOf(filterState.sortField) }
+    var tempSort by remember { mutableStateOf(filterState.sortFieldEnum) }
     var tempDesc by remember { mutableStateOf(filterState.sortDescending) }
     var tempPinnedFirst by remember { mutableStateOf(filterState.pinnedFirst) }
 
