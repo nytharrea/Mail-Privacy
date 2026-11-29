@@ -313,16 +313,12 @@ pub struct QrMatrix {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct PrivacyPostureReport {
-    pub score: u8,
-    pub grade: String,
-    pub active_aliases: usize,
-    pub total_aliases: usize,
-    pub block_rate_percent: u8,
-    pub pgp_active: bool,
-    pub trackers_blocked: bool,
-    pub header_stripped: bool,
-    pub rules_active: usize,
+pub enum SubscriptionBanner {
+    None,
+    GracePeriod { active_until: String },
+    LimitedAccess { active_until: String },
+    PendingDelete { terminated_at: String },
+    Outage,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -333,6 +329,8 @@ pub struct DailyStatPoint {
     pub replies: i64,
     pub sends: i64,
     pub blocks: i64,
+    #[serde(default)]
+    pub fail_bounces: i64,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

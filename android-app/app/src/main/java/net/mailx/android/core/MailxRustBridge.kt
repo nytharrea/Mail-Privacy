@@ -2,23 +2,19 @@ package net.mailx.android.core
 
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import net.mailx.android.core.uniffi.AliasRow
 import net.mailx.android.core.uniffi.ApiCallResult
 import net.mailx.android.core.uniffi.MailxCore
 import net.mailx.android.core.uniffi.SecureStorePort
-import net.mailx.android.core.uniffi.uniffiAnalyzeEmailHeaders
+import net.mailx.android.core.uniffi.TrackersReportResult
 import net.mailx.android.core.uniffi.uniffiAnalyzeMtaBounce
-import net.mailx.android.core.uniffi.uniffiAuditAliasHygiene
-import net.mailx.android.core.uniffi.uniffiComputePrivacyPosture
 import net.mailx.android.core.uniffi.uniffiComputeSevenDayTelemetry
 import net.mailx.android.core.uniffi.uniffiDecodeTrackersReport
 import net.mailx.android.core.uniffi.uniffiDetectAliasWatchEvents
 import net.mailx.android.core.uniffi.uniffiEncodeNatoPhonetic
 import net.mailx.android.core.uniffi.uniffiEncodeQrMatrix
-import net.mailx.android.core.uniffi.uniffiEvaluatePhishingRisk
 import net.mailx.android.core.uniffi.uniffiFilterAndSortAliases
 import net.mailx.android.core.uniffi.uniffiFormatAliasesCsv
-import net.mailx.android.core.uniffi.uniffiGenerateContextualAliases
-import net.mailx.android.core.uniffi.uniffiGeneratePassphraseAndCandidate
 import net.mailx.android.core.uniffi.uniffiGenerateRandomSuffix
 import net.mailx.android.core.uniffi.uniffiGenerateReverseAlias
 import net.mailx.android.core.uniffi.uniffiGenerateTotpToken
@@ -26,7 +22,6 @@ import net.mailx.android.core.uniffi.uniffiGenerateWildcard
 import net.mailx.android.core.uniffi.uniffiGetSkeletonInfo
 import net.mailx.android.core.uniffi.uniffiInspectOpenpgpKey
 import net.mailx.android.core.uniffi.uniffiParseAliasesCsvImport
-import net.mailx.android.core.uniffi.uniffiSanitizeTrackingUrls
 import net.mailx.android.core.uniffi.uniffiSimulateRule
 import net.mailx.android.core.uniffi.uniffiValidateAccessKey
 import org.json.JSONArray
@@ -128,6 +123,21 @@ object MailxRustBridge {
     fun nativeDecodeTrackersReport(rawInput: String): String =
         uniffiDecodeTrackersReport(rawInput)
 
+    fun decodeTrackersDeepLink(rawUrlOrFragment: String): TrackersReportResult =
+        MailxCore().use { core -> core.decodeTrackersDeepLink(rawUrlOrFragment) }
+
+    fun resolveAutofillSuggestions(
+        cachedAliasesJson: String,
+        hostOrPackage: String,
+        nowUnix: Long = System.currentTimeMillis() / 1000L
+    ): List<AliasRow> = MailxCore().use { core ->
+        core.setCachedAliasesJson(cachedAliasesJson)
+        core.autofillSuggestions(hostOrPackage, nowUnix)
+    }
+
+    fun extractServiceLabel(rawHostOrPackage: String): String =
+        MailxCore().use { core -> core.extractServiceLabel(rawHostOrPackage) }
+
     fun nativeEncodeQrMatrix(payload: String): String =
         uniffiEncodeQrMatrix(payload)
 
@@ -136,26 +146,6 @@ object MailxRustBridge {
 
     fun nativeGenerateRandomSuffix(length: Int): String =
         uniffiGenerateRandomSuffix(length)
-
-    fun nativeComputePrivacyPosture(
-        forwards: Int,
-        blocks: Int,
-        activeAliases: Int,
-        totalAliases: Int,
-        pgpActive: Boolean,
-        trackersBlocked: Boolean,
-        headerStripped: Boolean,
-        rulesActive: Int
-    ): String = uniffiComputePrivacyPosture(
-        forwards,
-        blocks,
-        activeAliases,
-        totalAliases,
-        pgpActive,
-        trackersBlocked,
-        headerStripped,
-        rulesActive
-    )
 
     fun nativeFilterAndSortAliases(
         aliasesJson: String,
@@ -198,29 +188,8 @@ object MailxRustBridge {
 
     fun nativeGetSkeletonInfo(): String = uniffiGetSkeletonInfo()
 
-    fun nativeSanitizeTrackingUrls(rawText: String): String =
-        uniffiSanitizeTrackingUrls(rawText)
-
-    fun nativeAnalyzeEmailHeaders(rawHeaders: String): String =
-        uniffiAnalyzeEmailHeaders(rawHeaders)
-
-    fun nativeGenerateContextualAliases(
-        serviceInput: String,
-        domain: String,
-        count: Int
-    ): String = uniffiGenerateContextualAliases(serviceInput, domain, count)
-
-    fun nativeAuditAliasHygiene(aliasesJson: String): String =
-        uniffiAuditAliasHygiene(aliasesJson)
-
     fun nativeInspectOpenPgpKey(armoredKey: String): String =
         uniffiInspectOpenpgpKey(armoredKey)
-
-    fun nativeEvaluatePhishingRisk(
-        fromHeader: String,
-        replyToHeader: String,
-        returnPathHeader: String
-    ): String = uniffiEvaluatePhishingRisk(fromHeader, replyToHeader, returnPathHeader)
 
     fun nativeSimulateRule(
         ruleJson: String,
@@ -245,12 +214,6 @@ object MailxRustBridge {
         base32Secret: String,
         unixSeconds: Long
     ): String = uniffiGenerateTotpToken(base32Secret, unixSeconds)
-
-    fun nativeGeneratePassphraseAndCandidate(
-        format: String,
-        domain: String,
-        wordCount: Int
-    ): String = uniffiGeneratePassphraseAndCandidate(format, domain, wordCount)
 
     suspend fun authenticate(baseUrl: String, accessKey: String): JSONObject =
         runWithSession(baseUrl, "", "") { core ->
@@ -305,6 +268,42 @@ object MailxRustBridge {
         credentialJson: String
     ): JSONObject = runWithSession(baseUrl, "", bearerToken) { core ->
         core.passkeyRegisterFinish(ceremonyCookie, credentialJson)
+    }
+
+    suspend fun stepUpPassword(
+        baseUrl: String,
+        bearerToken: String,
+        password: String
+    ): JSONObject = runWithSession(baseUrl, "", bearerToken) { core ->
+        core.stepUpPassword(password)
+    }
+
+    suspend fun stepUpPasskeyBegin(
+        baseUrl: String,
+        bearerToken: String
+    ): JSONObject = runWithSession(baseUrl, "", bearerToken) { core ->
+        core.stepUpPasskeyBegin()
+    }
+
+    suspend fun stepUpPasskeyFinish(
+        baseUrl: String,
+        bearerToken: String,
+        ceremonyCookie: String,
+        credentialJson: String
+    ): JSONObject = runWithSession(baseUrl, "", bearerToken) { core ->
+        core.stepUpPasskeyFinish(ceremonyCookie, credentialJson)
+    }
+
+    suspend fun createQuickAlias(
+        baseUrl: String,
+        accessKey: String,
+        bearerToken: String,
+        domain: String,
+        recipient: String,
+        aliasFormat: String,
+        description: String = ""
+    ): JSONObject = runWithSession(baseUrl, accessKey, bearerToken) { core ->
+        core.createQuickAlias(domain, recipient, aliasFormat, description)
     }
 
     suspend fun apiRequest(

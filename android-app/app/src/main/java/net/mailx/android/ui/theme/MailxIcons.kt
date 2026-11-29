@@ -290,6 +290,18 @@ object MailxIcons {
     val SettingsSelected: ImageVector by lazy {
         lineIcon(name = "SettingsSelected", strokePaths = listOf("M10.08,5.06 L10.77,2.68 L13.23,2.68 L13.92,5.06 L15.55,5.73 L17.72,4.54 L19.46,6.28 L18.27,8.45 L18.94,10.08 L21.32,10.77 L21.32,13.23 L18.94,13.92 L18.27,15.55 L19.46,17.72 L17.72,19.46 L15.55,18.27 L13.92,18.94 L13.23,21.32 L10.77,21.32 L10.08,18.94 L8.45,18.27 L6.28,19.46 L4.54,17.72 L5.73,15.55 L5.06,13.92 L2.68,13.23 L2.68,10.77 L5.06,10.08 L5.73,8.45 L4.54,6.28 L6.28,4.54 L8.45,5.73 Z M9.1,12 A2.9,2.9 0 1 0 14.9,12 A2.9,2.9 0 1 0 9.1,12 Z"), fillPaths = emptyList(), strokeWidth = 2.5f)
     }
+    val ChartCurve: ImageVector by lazy {
+        lineIcon(name = "ChartCurve", strokePaths = listOf("M3.5,18.5 C6.5,18.5 7,8.5 10.5,8.5 C13.5,8.5 14,14.5 16.5,14.5 C18.5,14.5 19.5,9.5 20.5,6.5"), fillPaths = emptyList(), autoMirror = false)
+    }
+    val ChartBars: ImageVector by lazy {
+        lineIcon(name = "ChartBars", strokePaths = listOf("M5,19 V12 M10,19 V7 M15,19 V14 M20,19 V5"), fillPaths = emptyList(), autoMirror = false)
+    }
+    val ShieldOff: ImageVector by lazy {
+        lineIcon(name = "ShieldOff", strokePaths = listOf("M12,3 L19.5,6 V11.5 C19.5,16 16.5,19.4 12,21 C7.5,19.4 4.5,16 4.5,11.5 V6 Z M4,4 L20,20"), fillPaths = emptyList(), autoMirror = false)
+    }
+    val Autofill: ImageVector by lazy {
+        lineIcon(name = "Autofill", strokePaths = listOf("M4,7 H20 A2,2 0 0 1 22,9 V15 A2,2 0 0 1 20,17 H4 A2,2 0 0 1 2,15 V9 A2,2 0 0 1 4,7 Z M6.5,12 H11.5 M15,10 L17.5,12 L15,14"), fillPaths = emptyList(), autoMirror = false)
+    }
 
     val LayoutDashboard: ImageVector get() = Overview
     val SlidersHorizontal: ImageVector get() = Sliders

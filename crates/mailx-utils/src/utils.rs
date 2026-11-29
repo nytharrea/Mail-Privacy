@@ -1,6 +1,6 @@
 use crate::random::{entropy_bits_floor, random_index};
 use mailx_domain::models::{
-    AliasFilter, PhoneticToken, PrivacyPostureReport, QrMatrix, RemovedTrackerItem, TrackersReport,
+    AliasFilter, PhoneticToken, QrMatrix, RemovedTrackerItem, TrackersReport,
 };
 
 const SUFFIX_ALPHABET: &[u8] = b"abcdefghijklmnopqrstuvwxyz0123456789";
@@ -162,73 +162,6 @@ pub fn encode_qr_matrix(payload: &str) -> Result<QrMatrix, String> {
         rows.push(row);
     }
     Ok(QrMatrix { width, rows })
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct PrivacyPostureInput {
-    pub forwards: u64,
-    pub blocks: u64,
-    pub active_aliases: usize,
-    pub total_aliases: usize,
-    pub pgp_active: bool,
-    pub trackers_blocked: bool,
-    pub header_stripped: bool,
-    pub rules_active: usize,
-}
-
-pub fn compute_privacy_posture(input: PrivacyPostureInput) -> PrivacyPostureReport {
-    let PrivacyPostureInput {
-        forwards,
-        blocks,
-        active_aliases,
-        total_aliases,
-        pgp_active,
-        trackers_blocked,
-        header_stripped,
-        rules_active,
-    } = input;
-    let mut score: u8 = 40;
-    if trackers_blocked {
-        score = score.saturating_add(20);
-    }
-    if pgp_active {
-        score = score.saturating_add(20);
-    }
-    if header_stripped {
-        score = score.saturating_add(8);
-    }
-    if rules_active > 0 {
-        score = score.saturating_add(7);
-    }
-    if active_aliases > 0 {
-        score = score.saturating_add(5);
-    }
-    let score = score.min(100);
-    let grade = match score {
-        92..=100 => "A+",
-        82..=91 => "A",
-        70..=81 => "B+",
-        58..=69 => "B",
-        _ => "C",
-    }
-    .to_string();
-    let total_traffic = forwards.saturating_add(blocks);
-    let block_rate_percent = blocks
-        .saturating_mul(100)
-        .checked_div(total_traffic)
-        .unwrap_or(0)
-        .min(100) as u8;
-    PrivacyPostureReport {
-        score,
-        grade,
-        active_aliases,
-        total_aliases,
-        block_rate_percent,
-        pgp_active,
-        trackers_blocked,
-        header_stripped,
-        rules_active,
-    }
 }
 
 fn decode_base64_url(input: &str) -> Result<Vec<u8>, String> {
@@ -461,23 +394,12 @@ mod tests {
     }
 
     #[test]
-    fn test_nato_and_privacy_posture() {
+    fn test_nato_phonetic() {
         let tokens = encode_nato_phonetic("a@b");
         assert_eq!(tokens.len(), 3);
         assert_eq!(tokens[0].word, "Alpha");
         assert_eq!(tokens[1].word, "At");
-        let posture = compute_privacy_posture(PrivacyPostureInput {
-            forwards: 120,
-            blocks: 30,
-            active_aliases: 10,
-            total_aliases: 12,
-            pgp_active: true,
-            trackers_blocked: true,
-            header_stripped: true,
-            rules_active: 3,
-        });
-        assert_eq!(posture.score, 100);
-        assert_eq!(posture.grade, "A+");
+        assert_eq!(tokens[2].word, "Bravo");
     }
 
     #[test]

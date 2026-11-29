@@ -15,9 +15,13 @@ import net.mailx.android.core.AndroidSecureStoreAdapter
 import net.mailx.android.core.SecurePrefsManager
 import net.mailx.android.core.uniffi.AliasPage
 import net.mailx.android.core.uniffi.AliasQuery
+import net.mailx.android.core.uniffi.OverviewSnapshot
+import net.mailx.android.core.uniffi.SessionCapability
+import net.mailx.android.core.uniffi.SubscriptionBanner
 import net.mailx.android.core.MailxRustBridge
 import net.mailx.android.core.PasskeyManager
 import net.mailx.android.ui.model.*
+import net.mailx.android.ui.theme.MailxAccentPalette
 import org.json.JSONArray
 import org.json.JSONObject
 import java.time.Instant
@@ -41,6 +45,7 @@ private data class StoredPrefsSnapshot(
     val darkModeMode: Int = 1,
     val dynamicColorEnabled: Boolean = false,
     val amoledDarkEnabled: Boolean = false,
+    val accentPalette: MailxAccentPalette = MailxAccentPalette.MONOCHROME,
     val expressiveMotionEnabled: Boolean = false,
     val reducedMotionEnabled: Boolean = false
 ) {
@@ -48,6 +53,8 @@ private data class StoredPrefsSnapshot(
         get() = bearerToken.isNotEmpty()
     val isWebSession: Boolean
         get() = bearerToken.startsWith("cookie:")
+    val capability: SessionCapability
+        get() = if (isWebSession) SessionCapability.FULL_WEB else SessionCapability.ACCESS_KEY_LITE
 }
 
 class MailxViewModel(val prefs: SecurePrefsManager) : ViewModel() {
@@ -116,6 +123,7 @@ class MailxViewModel(val prefs: SecurePrefsManager) : ViewModel() {
             darkModeMode = if (raw.has("dark_mode_v3_mode")) raw.optInt("dark_mode_v3_mode", 1) else 1,
             dynamicColorEnabled = raw.optBoolean("dynamic_color_v6_enabled", false),
             amoledDarkEnabled = raw.optBoolean("amoled_dark_v3_enabled", false),
+            accentPalette = MailxAccentPalette.fromKey(str("accent_palette_v3", "monochrome")),
             expressiveMotionEnabled = raw.optBoolean("expressive_motion_v7_enabled", false),
             reducedMotionEnabled = raw.optBoolean("reduced_motion_v1_enabled", false)
         )
@@ -318,9 +326,73 @@ class MailxViewModel(val prefs: SecurePrefsManager) : ViewModel() {
     private val _canGoBack = MutableStateFlow(shell.canGoBack)
     val canGoBack: StateFlow<Boolean> = _canGoBack.asStateFlow()
 
+    private val _sessionCapability = MutableStateFlow(shell.capability)
+    val sessionCapability: StateFlow<SessionCapability> = _sessionCapability.asStateFlow()
+
+    private val _isCurrentRouteRestricted = MutableStateFlow(shell.isCurrentRouteRestricted)
+    val isCurrentRouteRestricted: StateFlow<Boolean> = _isCurrentRouteRestricted.asStateFlow()
+
+    private val _isQuickCreating = MutableStateFlow(false)
+    val isQuickCreating: StateFlow<Boolean> = _isQuickCreating.asStateFlow()
+
+    private var lastRawStatsJson: String = ""
+    private var lastRawSubJson: String = ""
+
+    private val _overviewSnapshot = MutableStateFlow(
+        OverviewSnapshot(
+            isWebSession = false,
+            totalEvents90d = 0uL,
+            forwards90d = 0uL,
+            blocks90d = 0uL,
+            replies90d = 0uL,
+            sends90d = 0uL,
+            deliveredRatePct = 0u,
+            blockedRatePct = 0u,
+            outboundRatePct = 0u,
+            totalAliases = 0u,
+            activeAliases = 0u,
+            inactiveAliases = 0u,
+            pinnedAliases = 0u,
+            wildcardAliases = 0u,
+            highSpamAliases = 0u,
+            brokenDomainAliases = 0u,
+            dailyPoints = emptyList(),
+            weekTotalEvents = 0uL,
+            weekForwards = 0uL,
+            weekBlocks = 0uL,
+            weekReplies = 0uL,
+            weekSends = 0uL,
+            trackersBlocked = false,
+            pgpActive = false,
+            headerStripped = false,
+            subscriptionBanner = SubscriptionBanner.None,
+            canCreateAlias = true,
+            spotlightRows = emptyList()
+        )
+    )
+    val overviewSnapshot: StateFlow<OverviewSnapshot> = _overviewSnapshot.asStateFlow()
+
     private var searchJob: Job? = null
     private var hasLoadedInitialData = false
     private var hasLoadedDeletedAliases = false
+
+    private fun recomputeOverviewSnapshot() {
+        val defaults = _defaultsState.value
+        val pgpActive = _recipients.value.any { it.pgpEnabled && it.pgpKey.isNotBlank() }
+        val nowUnix = System.currentTimeMillis() / 1000L
+        runCatching {
+            val rawArr = JSONArray().apply { _aliases.value.forEach { put(it.rawJson) } }.toString()
+            shell.syncCachedAliasesJson(rawArr)
+            _overviewSnapshot.value = shell.computeOverviewSnapshot(
+                rawStatsJson = lastRawStatsJson,
+                rawSubscriptionJson = lastRawSubJson,
+                trackersBlocked = defaults.blockTrackers,
+                pgpActive = pgpActive,
+                headerStripped = defaults.removeHeader,
+                nowUnix = nowUnix
+            )
+        }
+    }
 
     init {
         shell.attachSecureStore(AndroidSecureStoreAdapter(prefs))
@@ -335,6 +407,7 @@ class MailxViewModel(val prefs: SecurePrefsManager) : ViewModel() {
                     darkModeMode = snapshot.darkModeMode,
                     dynamicColorEnabled = snapshot.dynamicColorEnabled,
                     amoledDarkEnabled = snapshot.amoledDarkEnabled,
+                    accentPalette = snapshot.accentPalette,
                     expressiveMotionEnabled = snapshot.expressiveMotionEnabled,
                     reducedMotionEnabled = snapshot.reducedMotionEnabled
                 )
@@ -373,7 +446,8 @@ class MailxViewModel(val prefs: SecurePrefsManager) : ViewModel() {
                         }
                     }
                     if (snapshot.isConfigured) {
-                        syncRustAuthentication(true)
+                        syncRustAuthentication(true, snapshot.capability)
+                        recomputeOverviewSnapshot()
                         if (!hasLoadedInitialData) {
                             hasLoadedInitialData = true
                             refreshAllData(showIndicator = _aliases.value.isEmpty())
@@ -423,6 +497,8 @@ class MailxViewModel(val prefs: SecurePrefsManager) : ViewModel() {
     private fun mirrorShell() {
         _currentTab.value = shell.tab
         _canGoBack.value = shell.canGoBack
+        _sessionCapability.value = shell.capability
+        _isCurrentRouteRestricted.value = shell.isCurrentRouteRestricted
         if (!shell.hasSheet) _activeSheet.value = ActiveSheet.None
     }
 
@@ -442,28 +518,45 @@ class MailxViewModel(val prefs: SecurePrefsManager) : ViewModel() {
                 }
             }
             MainNavTab.RECIPIENTS -> {
+                if (!storedPrefs.isWebSession) return
                 if (_recipients.value.isEmpty()) fetchRecipients()
                 if (_customDomains.value.isEmpty()) fetchDomains()
             }
             MainNavTab.RULES -> {
+                if (!storedPrefs.isWebSession) return
                 if (_recipients.value.isEmpty()) fetchRecipients()
                 if (_rules.value.isEmpty()) fetchRules()
                 if (_blocklist.value.isEmpty()) fetchBlocklist()
             }
             MainNavTab.SETTINGS -> {
-                if (_userAccount.value.id.isBlank()) fetchAccountAndSubscription()
+                if (storedPrefs.isWebSession && _userAccount.value.id.isBlank()) {
+                    fetchAccountAndSubscription()
+                }
             }
         }
     }
 
-    private fun syncRustAuthentication(authenticated: Boolean) {
-        val accepted = if (authenticated) shell.authenticate() else shell.signOut()
+    private fun syncRustAuthentication(
+        authenticated: Boolean,
+        capability: SessionCapability = storedPrefs.capability
+    ) {
+        val accepted = if (authenticated) {
+            runCatching { shell.restoreSession() }
+            shell.authenticate(capability)
+        } else {
+            shell.signOut()
+        }
         if (accepted) mirrorShell()
     }
 
     fun openSheet(sheet: ActiveSheet) {
         if (!shell.openSheet(sheet)) {
-            emitToast("Navigation was rejected")
+            val msg = if (storedPrefs.isConfigured && !storedPrefs.isWebSession) {
+                "Sign in with Email or Passkey to access this tool"
+            } else {
+                "Navigation was rejected"
+            }
+            emitToast(msg)
             return
         }
         mirrorShell()
@@ -474,6 +567,16 @@ class MailxViewModel(val prefs: SecurePrefsManager) : ViewModel() {
             ActiveSheet.AnnouncementsSheet -> fetchAnnouncements()
             else -> Unit
         }
+    }
+
+    fun openTrackersReportDeepLink(rawUrl: String) {
+        val trimmed = rawUrl.trim()
+        if (trimmed.isEmpty()) return
+        if (!storedPrefs.isConfigured) {
+            emitToast("Sign in to inspect Mailx Trackers Reports")
+            return
+        }
+        openSheet(ActiveSheet.TrackersReportSheet(initialUrl = trimmed))
     }
 
     fun closeSheet() {
@@ -805,6 +908,10 @@ class MailxViewModel(val prefs: SecurePrefsManager) : ViewModel() {
     fun refreshAllData(showIndicator: Boolean = true) {
         refreshAliases(showIndicator = showIndicator)
         syncServerDefaults(silent = true)
+        if (!storedPrefs.isWebSession) {
+            recomputeOverviewSnapshot()
+            return
+        }
         fetchRecipients()
         fetchDomains()
         fetchRules()
@@ -957,6 +1064,7 @@ class MailxViewModel(val prefs: SecurePrefsManager) : ViewModel() {
                         _aliases.value = (parsed + _aliases.value).distinctBy { it.id }
                     }
                 }
+                recomputeOverviewSnapshot()
             } else if (showIndicator) {
                 emitToast(fetchError)
             }
@@ -1053,6 +1161,7 @@ class MailxViewModel(val prefs: SecurePrefsManager) : ViewModel() {
                 )
             }
         }
+        recomputeOverviewSnapshot()
     }
 
     fun updateDefaultDomain(domain: String) {
@@ -1132,6 +1241,7 @@ class MailxViewModel(val prefs: SecurePrefsManager) : ViewModel() {
         val removeHeader = !includeHeader
         storedPrefs = storedPrefs.copy(removeHeader = removeHeader)
         _defaultsState.update { it.copy(removeHeader = removeHeader) }
+        recomputeOverviewSnapshot()
         viewModelScope.launch {
             persistValues(mapOf("remove_header" to removeHeader))
             val body = JSONObject().put("remove_header", removeHeader).toString()
@@ -1150,6 +1260,7 @@ class MailxViewModel(val prefs: SecurePrefsManager) : ViewModel() {
     fun updateBlockTrackers(block: Boolean) {
         storedPrefs = storedPrefs.copy(blockTrackers = block)
         _defaultsState.update { it.copy(blockTrackers = block) }
+        recomputeOverviewSnapshot()
         viewModelScope.launch {
             persistValues(mapOf("block_trackers" to block))
             val body = JSONObject().put("block_trackers", block).toString()
@@ -1232,6 +1343,12 @@ class MailxViewModel(val prefs: SecurePrefsManager) : ViewModel() {
         viewModelScope.launch { runCatching { persistValues(mapOf("expressive_motion_v7_enabled" to enabled)) } }
     }
 
+    fun updateAccentPalette(palette: MailxAccentPalette) {
+        storedPrefs = storedPrefs.copy(accentPalette = palette)
+        _themeState.update { it.copy(accentPalette = palette) }
+        viewModelScope.launch { runCatching { persistValues(mapOf("accent_palette_v3" to palette.key)) } }
+    }
+
     fun toggleReducedMotion(enabled: Boolean) {
         storedPrefs = storedPrefs.copy(reducedMotionEnabled = enabled)
         _themeState.update { it.copy(reducedMotionEnabled = enabled) }
@@ -1239,7 +1356,7 @@ class MailxViewModel(val prefs: SecurePrefsManager) : ViewModel() {
     }
 
     fun fetchWildcardDomainInfo(domainParam: String) {
-        if (!storedPrefs.isConfigured || domainParam.isBlank()) return
+        if (!storedPrefs.isConfigured || !storedPrefs.isWebSession || domainParam.isBlank()) return
         viewModelScope.launch {
             val res = requestApi(
                 storedPrefs.baseUrl, storedPrefs.accessKey, storedPrefs.bearerToken,
@@ -1249,6 +1366,42 @@ class MailxViewModel(val prefs: SecurePrefsManager) : ViewModel() {
                 _wildcardDomainInfo.value = UiWildcardDomainInfo.fromJson(res.optJSONObject("data"))
             } else {
                 _wildcardDomainInfo.value = UiWildcardDomainInfo()
+            }
+        }
+    }
+
+    fun createQuickAlias(description: String = "", onCreated: (String) -> Unit) {
+        if (!storedPrefs.isConfigured || _isQuickCreating.value) return
+        viewModelScope.launch {
+            _isQuickCreating.value = true
+            try {
+                val defaults = _defaultsState.value
+                val format = defaults.defaultFormat.takeIf { it in setOf("words", "random", "uuid") } ?: "words"
+                val res = MailxRustBridge.createQuickAlias(
+                    baseUrl = storedPrefs.baseUrl,
+                    accessKey = storedPrefs.accessKey,
+                    bearerToken = storedPrefs.bearerToken,
+                    domain = defaults.defaultDomain,
+                    recipient = defaults.defaultRecipient,
+                    aliasFormat = format,
+                    description = description
+                )
+                persistRefreshedTokenIfPresent(res)
+                if (res.optBoolean("ok", false)) {
+                    val aliasObj = res.optJSONObject("data")?.optJSONObject("alias")
+                    val newName = aliasObj?.optString("name", "") ?: ""
+                    if (aliasObj != null) {
+                        val createdUi = UiAlias.fromJson(aliasObj)
+                        _aliases.update { listOf(createdUi) + it.filterNot { a -> a.id == createdUi.id } }
+                        recomputeOverviewSnapshot()
+                    }
+                    if (newName.isNotEmpty()) onCreated(newName)
+                    loadAliasesInternal(showIndicator = false)
+                } else {
+                    emitToast(res.optString("error", "Failed to create quick alias"))
+                }
+            } finally {
+                _isQuickCreating.value = false
             }
         }
     }
@@ -1568,7 +1721,7 @@ class MailxViewModel(val prefs: SecurePrefsManager) : ViewModel() {
     }
 
     fun fetchRecipients() {
-        if (!storedPrefs.isConfigured) return
+        if (!storedPrefs.isConfigured || !storedPrefs.isWebSession) return
         viewModelScope.launch {
             val res = requestApi(
                 storedPrefs.baseUrl, storedPrefs.accessKey, storedPrefs.bearerToken,
@@ -1583,6 +1736,7 @@ class MailxViewModel(val prefs: SecurePrefsManager) : ViewModel() {
                     // recipients when the server returns none (e.g. all were deactivated).
                     val verifiedEmails = list.filter { it.isActive }.map { it.email }
                     _defaultsState.update { it.copy(availableRecipients = verifiedEmails) }
+                    recomputeOverviewSnapshot()
                 }
             }
         }
@@ -1681,7 +1835,7 @@ class MailxViewModel(val prefs: SecurePrefsManager) : ViewModel() {
     }
 
     fun fetchDomains() {
-        if (!storedPrefs.isConfigured) return
+        if (!storedPrefs.isConfigured || !storedPrefs.isWebSession) return
         viewModelScope.launch {
             val res = requestApi(
                 storedPrefs.baseUrl, storedPrefs.accessKey, storedPrefs.bearerToken,
@@ -1808,7 +1962,7 @@ class MailxViewModel(val prefs: SecurePrefsManager) : ViewModel() {
     }
 
     fun fetchBlocklist() {
-        if (!storedPrefs.isConfigured) return
+        if (!storedPrefs.isConfigured || !storedPrefs.isWebSession) return
         viewModelScope.launch {
             // The official API caps blocklist pages at 100 items and reports the
             // full matching count in `total`. Load all pages before replacing UI state.
@@ -1902,7 +2056,7 @@ class MailxViewModel(val prefs: SecurePrefsManager) : ViewModel() {
     }
 
     fun fetchRules() {
-        if (!storedPrefs.isConfigured) return
+        if (!storedPrefs.isConfigured || !storedPrefs.isWebSession) return
         viewModelScope.launch {
             val res = requestApi(
                 storedPrefs.baseUrl, storedPrefs.accessKey, storedPrefs.bearerToken,
@@ -2016,7 +2170,7 @@ class MailxViewModel(val prefs: SecurePrefsManager) : ViewModel() {
     }
 
     fun fetchUserStats() {
-        if (!storedPrefs.isConfigured) return
+        if (!storedPrefs.isConfigured || !storedPrefs.isWebSession) return
         viewModelScope.launch {
             val res = requestApi(
                 storedPrefs.baseUrl, storedPrefs.accessKey, storedPrefs.bearerToken,
@@ -2024,6 +2178,8 @@ class MailxViewModel(val prefs: SecurePrefsManager) : ViewModel() {
             )
             if (res.optBoolean("ok", false)) {
                 val data = res.optJSONObject("data") ?: return@launch
+                lastRawStatsJson = data.toString()
+                recomputeOverviewSnapshot()
                 val aliasesArrJson = JSONArray().apply {
                     _aliases.value.forEach { put(it.rawJson) }
                 }.toString()
@@ -2091,7 +2247,7 @@ class MailxViewModel(val prefs: SecurePrefsManager) : ViewModel() {
     }
 
     fun fetchDiagnosticLogs() {
-        if (!storedPrefs.isConfigured) return
+        if (!storedPrefs.isConfigured || !storedPrefs.isWebSession) return
         viewModelScope.launch {
             val res = requestApi(
                 storedPrefs.baseUrl, storedPrefs.accessKey, storedPrefs.bearerToken,
@@ -2136,7 +2292,7 @@ class MailxViewModel(val prefs: SecurePrefsManager) : ViewModel() {
     }
 
     fun fetchAccountAndSubscription() {
-        if (!storedPrefs.isConfigured) return
+        if (!storedPrefs.isConfigured || !storedPrefs.isWebSession) return
         viewModelScope.launch {
             val userRes = requestApi(
                 storedPrefs.baseUrl, storedPrefs.accessKey, storedPrefs.bearerToken,
@@ -2167,6 +2323,7 @@ class MailxViewModel(val prefs: SecurePrefsManager) : ViewModel() {
             if (subRes.optBoolean("ok", false)) {
                 val s = subRes.optJSONObject("data")
                 if (s != null) {
+                    lastRawSubJson = s.toString()
                     _userAccount.update { prev ->
                         prev.copy(
                             subStatus = s.optString("status", "Active").ifBlank { "Active" },
@@ -2174,6 +2331,7 @@ class MailxViewModel(val prefs: SecurePrefsManager) : ViewModel() {
                             subTier = s.optString("tier", "Pro").ifBlank { "Pro" }
                         )
                     }
+                    recomputeOverviewSnapshot()
                 }
             }
 
@@ -2270,14 +2428,18 @@ class MailxViewModel(val prefs: SecurePrefsManager) : ViewModel() {
         }
     }
 
-    fun changeAccountEmail(newEmail: String, currentPassword: String) {
+    fun changeAccountEmail(newEmail: String, currentPassword: String = "") {
         viewModelScope.launch {
             if (currentPassword.isNotEmpty()) {
-                val stepBody = JSONObject().put("password", currentPassword).toString()
-                requestApi(
-                    storedPrefs.baseUrl, storedPrefs.accessKey, storedPrefs.bearerToken,
-                    "POST", "/v1/user/stepup/password", stepBody
+                val stepRes = MailxRustBridge.stepUpPassword(
+                    storedPrefs.baseUrl,
+                    storedPrefs.bearerToken,
+                    currentPassword
                 )
+                if (!stepRes.optBoolean("ok", false)) {
+                    emitToast(stepRes.optString("error", "Password verification failed"))
+                    return@launch
+                }
             }
             val body = JSONObject().put("email", newEmail.trim()).toString()
             val res = requestApi(
@@ -2287,9 +2449,66 @@ class MailxViewModel(val prefs: SecurePrefsManager) : ViewModel() {
             if (res.optBoolean("ok", false)) {
                 emitToast("Email updated. A verification code has been sent to your new address.")
                 fetchAccountAndSubscription()
+            } else if (res.optInt("error_code", 0) == 80001) {
+                openSheet(ActiveSheet.StepUpAuth(StepUpPendingAction.ChangeEmail(newEmail.trim())))
             } else {
                 emitToast(res.optString("error", "Failed to change email address"))
             }
+        }
+    }
+
+    fun performStepUpWithPassword(password: String, pendingAction: StepUpPendingAction) {
+        viewModelScope.launch {
+            val stepRes = MailxRustBridge.stepUpPassword(
+                storedPrefs.baseUrl,
+                storedPrefs.bearerToken,
+                password
+            )
+            if (!stepRes.optBoolean("ok", false)) {
+                emitToast(stepRes.optString("error", "Password verification failed"))
+                return@launch
+            }
+            executePendingStepUpAction(pendingAction)
+        }
+    }
+
+    fun performStepUpWithPasskey(activityContext: Context, pendingAction: StepUpPendingAction) {
+        viewModelScope.launch {
+            val beginRes = MailxRustBridge.stepUpPasskeyBegin(
+                storedPrefs.baseUrl,
+                storedPrefs.bearerToken
+            )
+            if (!beginRes.optBoolean("ok", false)) {
+                emitToast(beginRes.optString("error", "Could not start passkey verification"))
+                return@launch
+            }
+            val beginData = beginRes.optJSONObject("data") ?: JSONObject()
+            val optionsObj = beginData.optJSONObject("options") ?: JSONObject()
+            val ceremonyCookie = beginData.optString("ceremony_cookie", "")
+            val assertionResult = PasskeyManager.requestPasskeyAssertion(activityContext, optionsObj)
+            val credentialJson = assertionResult.getOrElse { err ->
+                emitToast(err.message ?: "Passkey verification cancelled")
+                return@launch
+            }
+            val finishRes = MailxRustBridge.stepUpPasskeyFinish(
+                storedPrefs.baseUrl,
+                storedPrefs.bearerToken,
+                ceremonyCookie,
+                credentialJson
+            )
+            if (!finishRes.optBoolean("ok", false)) {
+                emitToast(finishRes.optString("error", "Passkey step-up verification failed"))
+                return@launch
+            }
+            executePendingStepUpAction(pendingAction)
+        }
+    }
+
+    private fun executePendingStepUpAction(action: StepUpPendingAction) {
+        openSheet(ActiveSheet.AccountSheet)
+        when (action) {
+            is StepUpPendingAction.ChangeEmail -> changeAccountEmail(action.newEmail, "")
+            StepUpPendingAction.RequestDeleteAccount -> requestAccountDeletion("")
         }
     }
 
@@ -2438,14 +2657,18 @@ class MailxViewModel(val prefs: SecurePrefsManager) : ViewModel() {
         }
     }
 
-    fun requestAccountDeletion(currentPassword: String) {
+    fun requestAccountDeletion(currentPassword: String = "") {
         viewModelScope.launch {
             if (currentPassword.isNotEmpty()) {
-                val stepBody = JSONObject().put("password", currentPassword).toString()
-                requestApi(
-                    storedPrefs.baseUrl, storedPrefs.accessKey, storedPrefs.bearerToken,
-                    "POST", "/v1/user/stepup/password", stepBody
+                val stepRes = MailxRustBridge.stepUpPassword(
+                    storedPrefs.baseUrl,
+                    storedPrefs.bearerToken,
+                    currentPassword
                 )
+                if (!stepRes.optBoolean("ok", false)) {
+                    emitToast(stepRes.optString("error", "Password verification failed"))
+                    return@launch
+                }
             }
             val res = requestApi(
                 storedPrefs.baseUrl, storedPrefs.accessKey, storedPrefs.bearerToken,
@@ -2454,6 +2677,8 @@ class MailxViewModel(val prefs: SecurePrefsManager) : ViewModel() {
             if (res.optBoolean("ok", false)) {
                 val code = res.optJSONObject("data")?.optString("otp", "") ?: ""
                 _userAccount.update { it.copy(deleteAccountOtp = code) }
+            } else if (res.optInt("error_code", 0) == 80001) {
+                openSheet(ActiveSheet.StepUpAuth(StepUpPendingAction.RequestDeleteAccount))
             } else {
                 emitToast(res.optString("error", "Failed to request account deletion code"))
             }
@@ -2493,6 +2718,9 @@ class MailxViewModel(val prefs: SecurePrefsManager) : ViewModel() {
         syncRustAuthentication(false)
         hasLoadedInitialData = false
         hasLoadedDeletedAliases = false
+        lastRawStatsJson = ""
+        lastRawSubJson = ""
+        shell.clearCachedAliases()
         _aliases.value = emptyList()
         _recipients.value = emptyList()
         _customDomains.value = emptyList()
@@ -2502,6 +2730,7 @@ class MailxViewModel(val prefs: SecurePrefsManager) : ViewModel() {
         _accessKeys.value = emptyList()
         _passkeys.value = emptyList()
         _activeSheet.value = ActiveSheet.None
+        recomputeOverviewSnapshot()
         _authState.update {
             it.copy(
                 isLoggedIn = false,

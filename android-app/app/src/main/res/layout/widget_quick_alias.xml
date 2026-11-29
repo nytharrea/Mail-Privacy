@@ -10,8 +10,8 @@
 
     <ImageView
         android:id="@+id/widget_quick_icon"
-        android:layout_width="24dp"
-        android:layout_height="24dp"
+        android:layout_width="22dp"
+        android:layout_height="22dp"
         android:contentDescription="@string/widget_quick_alias_name"
         android:src="@drawable/ic_widget_shield" />
 
@@ -30,7 +30,7 @@
             android:ellipsize="end"
             android:maxLines="1"
             android:text="Quick Alias"
-            android:textColor="#DEE4E3"
+            android:textColor="@color/widget_text_primary"
             android:textSize="13sp"
             android:textStyle="bold" />
 
@@ -39,30 +39,31 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:ellipsize="end"
+            android:fontFamily="monospace"
             android:maxLines="1"
             android:text="Tap + to create &amp; copy"
-            android:textColor="#4FD8C8"
-            android:textSize="11sp" />
+            android:textColor="@color/widget_text_secondary"
+            android:textSize="12sp" />
     </LinearLayout>
 
     <ImageButton
         android:id="@+id/widget_quick_copy_btn"
-        android:layout_width="34dp"
-        android:layout_height="34dp"
+        android:layout_width="36dp"
+        android:layout_height="36dp"
         android:layout_marginEnd="6dp"
         android:background="@drawable/widget_bg_pill"
         android:contentDescription="Copy"
-        android:padding="7dp"
+        android:padding="8dp"
         android:scaleType="centerInside"
         android:src="@drawable/ic_widget_copy" />
 
     <ImageButton
         android:id="@+id/widget_quick_create_btn"
-        android:layout_width="36dp"
-        android:layout_height="36dp"
+        android:layout_width="38dp"
+        android:layout_height="38dp"
         android:background="@drawable/widget_bg_primary_btn"
         android:contentDescription="Create Alias"
-        android:padding="7dp"
+        android:padding="8dp"
         android:scaleType="centerInside"
         android:src="@drawable/ic_widget_add" />
 </LinearLayout>

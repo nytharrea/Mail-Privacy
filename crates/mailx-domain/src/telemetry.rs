@@ -1,14 +1,42 @@
+use crate::models::SubscriptionBanner;
 use serde::{Deserialize, Serialize};
 use std::time::{SystemTime, UNIX_EPOCH};
+
+/// Official `ivpn/mailx` `model.MessageType` enum (0-indexed).
+/// Reference: `api/internal/model/message.go`:
+/// Forward = 0, Block = 1, Reply = 2, Send = 3, FailBounce = 4.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[repr(i64)]
+pub enum MessageType {
+    Forward = 0,
+    Block = 1,
+    Reply = 2,
+    Send = 3,
+    FailBounce = 4,
+}
+
+impl MessageType {
+    pub fn from_api_code(code: i64) -> Option<Self> {
+        match code {
+            0 => Some(Self::Forward),
+            1 => Some(Self::Block),
+            2 => Some(Self::Reply),
+            3 => Some(Self::Send),
+            4 => Some(Self::FailBounce),
+            _ => None,
+        }
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DailyStatPoint {
     pub date_iso: String,
     pub label: String,
     pub forwards: usize,
+    pub blocks: usize,
     pub replies: usize,
     pub sends: usize,
-    pub blocks: usize,
+    pub fail_bounces: usize,
     pub total: usize,
 }
 
@@ -80,6 +108,26 @@ pub fn extract_iso_date_prefix(raw_timestamp: &str) -> Option<String> {
     }
 }
 
+pub fn empty_seven_day_points(anchor_epoch_days: Option<i64>) -> Vec<DailyStatPoint> {
+    let today_days = anchor_epoch_days.unwrap_or_else(current_utc_epoch_days);
+    let mut points = Vec::with_capacity(7);
+    for offset in (0..=6).rev() {
+        let day_num = today_days - offset;
+        let (y, m, d) = civil_from_days(day_num);
+        points.push(DailyStatPoint {
+            date_iso: format_iso_date_yyyy_mm_dd(y, m, d),
+            label: format_short_dd_mm(m, d),
+            forwards: 0,
+            blocks: 0,
+            replies: 0,
+            sends: 0,
+            fail_bounces: 0,
+            total: 0,
+        });
+    }
+    points
+}
+
 pub fn aggregate_user_stats_json(
     raw_stats_json: &str,
     fallback_alias_count: usize,
@@ -89,18 +137,7 @@ pub fn aggregate_user_stats_json(
         .map_err(|e| format!("Invalid user stats JSON: {}", e))?;
 
     let data = root.get("data").unwrap_or(&root);
-    let today_days = anchor_epoch_days.unwrap_or_else(current_utc_epoch_days);
-
-    let mut buckets: Vec<(String, String, [usize; 4])> = Vec::with_capacity(7);
-    for offset in (0..=6).rev() {
-        let day_num = today_days - offset;
-        let (y, m, d) = civil_from_days(day_num);
-        buckets.push((
-            format_iso_date_yyyy_mm_dd(y, m, d),
-            format_short_dd_mm(m, d),
-            [0usize; 4],
-        ));
-    }
+    let mut daily_points = empty_seven_day_points(anchor_epoch_days);
 
     if let Some(messages) = data.get("messages").and_then(|v| v.as_array()) {
         for msg in messages {
@@ -108,36 +145,27 @@ pub fn aggregate_user_stats_json(
                 .get("created_at")
                 .and_then(|v| v.as_str())
                 .unwrap_or_default();
-            let msg_type = msg.get("type").and_then(|v| v.as_i64()).unwrap_or(1);
+            let Some(msg_type) = msg
+                .get("type")
+                .and_then(|v| v.as_i64())
+                .and_then(MessageType::from_api_code)
+            else {
+                continue;
+            };
             if let Some(day_iso) = extract_iso_date_prefix(created_at) {
-                if let Some(bucket) = buckets.iter_mut().find(|(iso, _, _)| iso == &day_iso) {
+                if let Some(point) = daily_points.iter_mut().find(|p| p.date_iso == day_iso) {
                     match msg_type {
-                        1 => bucket.2[0] += 1,
-                        2 => bucket.2[1] += 1,
-                        3 => bucket.2[2] += 1,
-                        4 => bucket.2[3] += 1,
-                        _ => {}
+                        MessageType::Forward => point.forwards += 1,
+                        MessageType::Block => point.blocks += 1,
+                        MessageType::Reply => point.replies += 1,
+                        MessageType::Send => point.sends += 1,
+                        MessageType::FailBounce => point.fail_bounces += 1,
                     }
+                    point.total = point.forwards + point.blocks + point.replies + point.sends;
                 }
             }
         }
     }
-
-    let daily_points = buckets
-        .into_iter()
-        .map(|(date_iso, label, counts)| {
-            let total = counts[0] + counts[1] + counts[2] + counts[3];
-            DailyStatPoint {
-                date_iso,
-                label,
-                forwards: counts[0],
-                replies: counts[1],
-                sends: counts[2],
-                blocks: counts[3],
-                total,
-            }
-        })
-        .collect();
 
     let forwards = data.get("forwards").and_then(|v| v.as_u64()).unwrap_or(0) as usize;
     let blocks = data.get("blocks").and_then(|v| v.as_u64()).unwrap_or(0) as usize;
@@ -159,6 +187,59 @@ pub fn aggregate_user_stats_json(
     })
 }
 
+/// Parses `GET /v1/sub` into a typed `SubscriptionBanner` matching upstream
+/// `ivpn/mailx/api/internal/model/subscription.go`.
+pub fn parse_subscription_banner_json(raw_sub_json: &str) -> SubscriptionBanner {
+    let trimmed = raw_sub_json.trim();
+    if trimmed.is_empty() {
+        return SubscriptionBanner::None;
+    }
+    let Ok(root) = serde_json::from_str::<serde_json::Value>(trimmed) else {
+        return SubscriptionBanner::None;
+    };
+    let data = root.get("data").unwrap_or(&root);
+    let status = data
+        .get("status")
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .trim()
+        .to_ascii_lowercase();
+    let outage = data
+        .get("outage")
+        .and_then(|v| v.as_bool())
+        .unwrap_or(false);
+    let terminated = data
+        .get("terminated")
+        .and_then(|v| v.as_bool())
+        .unwrap_or(false);
+    let active_until = data
+        .get("active_until")
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .trim()
+        .to_string();
+    let terminated_at = data
+        .get("terminated_at")
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .trim()
+        .to_string();
+
+    if terminated || status == "pending_delete" {
+        return SubscriptionBanner::PendingDelete { terminated_at };
+    }
+    if status == "limited_access" {
+        return SubscriptionBanner::LimitedAccess { active_until };
+    }
+    if outage {
+        return SubscriptionBanner::Outage;
+    }
+    if status == "grace_period" {
+        return SubscriptionBanner::GracePeriod { active_until };
+    }
+    SubscriptionBanner::None
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -171,8 +252,10 @@ mod tests {
     }
 
     #[test]
-    fn test_aggregate_user_stats_json() {
+    fn test_aggregate_user_stats_uses_upstream_zero_indexed_message_types() {
         let anchor = days_from_civil(2026, 11, 17);
+        // Official ivpn/mailx model/message.go:
+        // 0=Forward, 1=Block, 2=Reply, 3=Send, 4=FailBounce
         let sample = r#"{
             "forwards": 42,
             "blocks": 9,
@@ -180,20 +263,76 @@ mod tests {
             "sends": 2,
             "aliases": 15,
             "messages": [
-                {"created_at": "2026-11-17T08:30:00Z", "type": 1},
-                {"created_at": "2026-11-17T09:15:00Z", "type": 4},
+                {"created_at": "2026-11-17T08:30:00Z", "type": 0},
+                {"created_at": "2026-11-17T08:45:00Z", "type": 0},
+                {"created_at": "2026-11-17T09:15:00Z", "type": 1},
+                {"created_at": "2026-11-17T10:00:00Z", "type": 2},
+                {"created_at": "2026-11-17T11:00:00Z", "type": 3},
+                {"created_at": "2026-11-17T12:00:00Z", "type": 4},
+                {"created_at": "2026-11-17T13:00:00Z", "type": 99},
+                {"created_at": "2026-11-17T14:00:00Z"},
                 {"created_at": "2026-11-16T19:00:00Z", "type": 2}
             ]
         }"#;
         let stats = aggregate_user_stats_json(sample, 10, Some(anchor)).unwrap();
         assert_eq!(stats.forwards, 42);
         assert_eq!(stats.blocks, 9);
+        assert_eq!(stats.replies, 4);
+        assert_eq!(stats.sends, 2);
         assert_eq!(stats.daily_points.len(), 7);
-        let last = stats.daily_points.last().unwrap();
-        assert_eq!(last.date_iso, "2026-11-17");
-        assert_eq!(last.label, "17.11");
-        assert_eq!(last.forwards, 1);
-        assert_eq!(last.blocks, 1);
-        assert_eq!(last.total, 2);
+
+        let today = stats.daily_points.last().unwrap();
+        assert_eq!(today.date_iso, "2026-11-17");
+        assert_eq!(today.label, "17.11");
+        assert_eq!(today.forwards, 2);
+        assert_eq!(today.blocks, 1);
+        assert_eq!(today.replies, 1);
+        assert_eq!(today.sends, 1);
+        assert_eq!(today.fail_bounces, 1);
+        assert_eq!(today.total, 5);
+
+        let yesterday = &stats.daily_points[5];
+        assert_eq!(yesterday.date_iso, "2026-11-16");
+        assert_eq!(yesterday.replies, 1);
+        assert_eq!(yesterday.forwards, 0);
+        assert_eq!(yesterday.blocks, 0);
+    }
+
+    #[test]
+    fn test_parse_subscription_banner_variants() {
+        assert_eq!(
+            parse_subscription_banner_json(
+                r#"{"status":"active","outage":false,"terminated":false}"#
+            ),
+            SubscriptionBanner::None
+        );
+        assert_eq!(
+            parse_subscription_banner_json(
+                r#"{"status":"grace_period","active_until":"2026-12-01T00:00:00Z"}"#
+            ),
+            SubscriptionBanner::GracePeriod {
+                active_until: "2026-12-01T00:00:00Z".into()
+            }
+        );
+        assert_eq!(
+            parse_subscription_banner_json(
+                r#"{"status":"limited_access","active_until":"2026-11-20T00:00:00Z"}"#
+            ),
+            SubscriptionBanner::LimitedAccess {
+                active_until: "2026-11-20T00:00:00Z".into()
+            }
+        );
+        assert_eq!(
+            parse_subscription_banner_json(r#"{"status":"active","outage":true}"#),
+            SubscriptionBanner::Outage
+        );
+        assert_eq!(
+            parse_subscription_banner_json(
+                r#"{"status":"pending_delete","terminated":true,"terminated_at":"2026-11-25T00:00:00Z"}"#
+            ),
+            SubscriptionBanner::PendingDelete {
+                terminated_at: "2026-11-25T00:00:00Z".into()
+            }
+        );
     }
 }

@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="mailx_launcher_background">#0D0E11</color>
+
+    <!-- Carbon Slate v3 Dark Widget & Autofill Tokens -->
+    <color name="widget_card_bg">#14161B</color>
+    <color name="widget_card_stroke">#2E333E</color>
+    <color name="widget_pill_bg">#1A1D24</color>
+    <color name="widget_primary_btn_bg">#E6E9F0</color>
+    <color name="widget_primary_btn_fg">#111318</color>
+    <color name="widget_text_primary">#ECEEF2</color>
+    <color name="widget_text_secondary">#A5ACB8</color>
+    <color name="widget_icon_accent">#E6E9F0</color>
+    <color name="widget_icon_muted">#A5ACB8</color>
+
+    <color name="widget_stat_forwarded">#63CFA2</color>
+    <color name="widget_stat_blocked">#F28B97</color>
+    <color name="widget_stat_replied">#7DC3F5</color>
+    <color name="widget_stat_sent">#B6BDC9</color>
+</resources>

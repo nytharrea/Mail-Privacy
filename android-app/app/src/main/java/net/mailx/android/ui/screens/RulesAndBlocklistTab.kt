@@ -20,14 +20,16 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import net.mailx.android.core.MailxRustBridge
 import net.mailx.android.ui.components.EmptyStateBox
+import net.mailx.android.ui.components.MailxAccessKeyLockedCard
 import net.mailx.android.ui.components.MailxModernDialog
 import net.mailx.android.ui.components.MailxOptionPickerDialog
 import net.mailx.android.ui.components.MailxSectionHeader
 import net.mailx.android.ui.components.MailxSegmentedControl
+import net.mailx.android.ui.components.MailxSheetScaffold
 import net.mailx.android.ui.components.mailxSwitchColors
 import net.mailx.android.ui.components.mailxTextFieldColors
 import net.mailx.android.ui.model.*
-import net.mailx.android.ui.theme.MailxPalette
+import net.mailx.android.ui.theme.LocalMailxSemanticColors
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -38,6 +40,8 @@ fun RulesAndBlocklistTab(
     blocklist: List<UiBlocklistItem>,
     recipients: List<UiRecipient> = emptyList(),
     availableRecipients: List<String>,
+    isWebSession: Boolean = true,
+    onRequestSwitchToWebSession: () -> Unit = {},
     onSaveRule: (
         ruleId: String?,
         name: String,
@@ -56,6 +60,25 @@ fun RulesAndBlocklistTab(
     onDeleteBlocklistItem: (id: String) -> Unit,
     onRefresh: () -> Unit
 ) {
+    val scheme = MaterialTheme.colorScheme
+    val semantics = LocalMailxSemanticColors.current
+
+    if (!isWebSession) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 16.dp, vertical = 20.dp),
+            contentAlignment = Alignment.TopCenter
+        ) {
+            MailxAccessKeyLockedCard(
+                featureTitle = "Rules & Blocklist",
+                detail = "Upstream Mailx Access Keys do not grant access to email processing rules or blocklists. Sign in with Email & Password or Passkey for full control.",
+                onSignOutToSwitch = onRequestSwitchToWebSession
+            )
+        }
+        return
+    }
+
     var selectedSection by remember { mutableIntStateOf(0) }
     var editingRule by remember { mutableStateOf<UiRule?>(null) }
     var simulatingRule by remember { mutableStateOf<UiRule?>(null) }
@@ -121,8 +144,8 @@ fun RulesAndBlocklistTab(
 
                     Surface(
                         shape = RoundedCornerShape(16.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainerLow,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.28f)),
+                        color = scheme.surfaceContainerLow,
+                        border = BorderStroke(0.75.dp, scheme.outlineVariant),
                         tonalElevation = 0.dp,
                         modifier = Modifier.fillMaxWidth()
                     ) {
@@ -143,13 +166,13 @@ fun RulesAndBlocklistTab(
                                 ) {
                                     Surface(
                                         shape = RoundedCornerShape(8.dp),
-                                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
+                                        color = scheme.primaryContainer
                                     ) {
                                         Text(
                                             text = "#${index + 1}",
-                                            fontSize = 11.5.sp,
+                                            fontSize = 12.sp,
                                             fontWeight = FontWeight.Bold,
-                                            color = MaterialTheme.colorScheme.primary,
+                                            color = scheme.onPrimaryContainer,
                                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                                         )
                                     }
@@ -159,7 +182,7 @@ fun RulesAndBlocklistTab(
                                             text = rule.name,
                                             fontSize = 15.sp,
                                             fontWeight = FontWeight.SemiBold,
-                                            color = MaterialTheme.colorScheme.onSurface,
+                                            color = scheme.onSurface,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
                                         )
@@ -169,9 +192,9 @@ fun RulesAndBlocklistTab(
                                             if (rule.sends) add("Sends")
                                         }.joinToString(", ")
                                         Text(
-                                            text = "Applied ${rule.applied}× • $relayLabels",
-                                            fontSize = 11.5.sp,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            text = "Applied ${rule.applied}× · $relayLabels",
+                                            fontSize = 12.sp,
+                                            color = scheme.onSurfaceVariant
                                         )
                                     }
                                 }
@@ -269,14 +292,14 @@ fun RulesAndBlocklistTab(
                                                     Text(
                                                         "Delete Rule",
                                                         fontSize = 13.5.sp,
-                                                        color = MailxPalette.BlockedRose
+                                                        color = scheme.error
                                                     )
                                                 },
                                                 leadingIcon = {
                                                     Icon(
                                                         MailxIcons.Trash,
                                                         contentDescription = null,
-                                                        tint = MailxPalette.BlockedRose,
+                                                        tint = scheme.error,
                                                         modifier = Modifier.size(18.dp)
                                                     )
                                                 },
@@ -294,7 +317,7 @@ fun RulesAndBlocklistTab(
                                 val isBool = MailxRuleCatalog.booleanConditionTypes.contains(cond.type)
                                 Surface(
                                     shape = RoundedCornerShape(9.dp),
-                                    color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.7f),
+                                    color = scheme.surfaceContainerHigh.copy(alpha = 0.7f),
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
                                     Text(
@@ -302,7 +325,7 @@ fun RulesAndBlocklistTab(
                                             append(if (cIdx == 0) "IF " else "${rule.operator} ")
                                             append(MailxRuleCatalog.conditionLabel(cond.type))
                                             if (!isBool) {
-                                                append(" • ")
+                                                append(" · ")
                                                 append(MailxRuleCatalog.matchLabel(cond.match))
                                                 if (cond.values.isNotEmpty()) {
                                                     append(" → \"${cond.values.joinToString(", ")}\"")
@@ -310,7 +333,7 @@ fun RulesAndBlocklistTab(
                                             }
                                         },
                                         fontSize = 12.sp,
-                                        color = MaterialTheme.colorScheme.onSurface,
+                                        color = scheme.onSurface,
                                         modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp)
                                     )
                                 }
@@ -327,7 +350,7 @@ fun RulesAndBlocklistTab(
                                 }
                                 Surface(
                                     shape = RoundedCornerShape(9.dp),
-                                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
+                                    color = scheme.primaryContainer,
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
                                     Text(
@@ -340,7 +363,7 @@ fun RulesAndBlocklistTab(
                                         },
                                         fontSize = 12.sp,
                                         fontWeight = FontWeight.Medium,
-                                        color = MaterialTheme.colorScheme.primary,
+                                        color = scheme.onPrimaryContainer,
                                         modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp)
                                     )
                                 }
@@ -353,28 +376,25 @@ fun RulesAndBlocklistTab(
                                 Surface(
                                     onClick = { simulatingRule = rule },
                                     shape = RoundedCornerShape(8.dp),
-                                    color = MaterialTheme.colorScheme.secondary.copy(alpha = 0.12f),
-                                    border = BorderStroke(
-                                        width = 0.75.dp,
-                                        color = MaterialTheme.colorScheme.secondary.copy(alpha = 0.32f)
-                                    )
+                                    color = scheme.surfaceContainerHigh,
+                                    border = BorderStroke(0.75.dp, scheme.outlineVariant)
                                 ) {
                                     Row(
-                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
                                         verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                        horizontalArrangement = Arrangement.spacedBy(5.dp)
                                     ) {
                                         Icon(
                                             imageVector = MailxIcons.Science,
                                             contentDescription = null,
-                                            tint = MaterialTheme.colorScheme.secondary,
-                                            modifier = Modifier.size(13.dp)
+                                            tint = semantics.lab,
+                                            modifier = Modifier.size(14.dp)
                                         )
                                         Text(
                                             text = "Test Rule in Rust",
-                                            fontSize = 11.sp,
+                                            fontSize = 12.sp,
                                             fontWeight = FontWeight.SemiBold,
-                                            color = MaterialTheme.colorScheme.secondary
+                                            color = scheme.onSurface
                                         )
                                     }
                                 }
@@ -407,8 +427,8 @@ fun RulesAndBlocklistTab(
                 itemsIndexed(blocklist, key = { _, b -> b.id.ifEmpty { b.value } }, contentType = { _, _ -> "blocklist_card" }) { _, item ->
                     Surface(
                         shape = RoundedCornerShape(15.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainerLow,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.28f)),
+                        color = scheme.surfaceContainerLow,
+                        border = BorderStroke(0.75.dp, scheme.outlineVariant),
                         tonalElevation = 0.dp,
                         modifier = Modifier.fillMaxWidth()
                     ) {
@@ -425,14 +445,14 @@ fun RulesAndBlocklistTab(
                             ) {
                                 Surface(
                                     shape = RoundedCornerShape(10.dp),
-                                    color = MailxPalette.BlockedRose.copy(alpha = 0.14f),
+                                    color = scheme.errorContainer.copy(alpha = 0.45f),
                                     modifier = Modifier.size(36.dp)
                                 ) {
                                     Box(contentAlignment = Alignment.Center) {
                                         Icon(
                                             imageVector = if (item.type == "domain") MailxIcons.Globe else MailxIcons.AtSign,
                                             contentDescription = null,
-                                            tint = MailxPalette.BlockedRose,
+                                            tint = scheme.error,
                                             modifier = Modifier.size(18.dp)
                                         )
                                     }
@@ -443,27 +463,30 @@ fun RulesAndBlocklistTab(
                                         text = item.value,
                                         fontSize = 14.5.sp,
                                         fontWeight = FontWeight.SemiBold,
-                                        color = MaterialTheme.colorScheme.onSurface
+                                        color = scheme.onSurface
                                     )
                                     Text(
                                         text = buildString {
                                             append(if (item.type == "domain") "Domain" else "Email Address")
-                                            append(" • Blocked: ${item.blocked}")
+                                            append(" · Blocked: ${item.blocked}")
                                             if (item.createdAt.isNotBlank()) {
-                                                append(" • ${formatIsoDateShort(item.createdAt)}")
+                                                append(" · ${formatIsoDateShort(item.createdAt)}")
                                             }
                                         },
                                         fontSize = 12.sp,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        color = scheme.onSurfaceVariant
                                     )
                                 }
                             }
 
-                            IconButton(onClick = { onDeleteBlocklistItem(item.id) }) {
+                            IconButton(
+                                onClick = { onDeleteBlocklistItem(item.id) },
+                                modifier = Modifier.size(48.dp)
+                            ) {
                                 Icon(
                                     imageVector = MailxIcons.Trash,
                                     contentDescription = "Remove",
-                                    tint = MailxPalette.BlockedRose,
+                                    tint = scheme.error,
                                     modifier = Modifier.size(18.dp)
                                 )
                             }
@@ -477,25 +500,12 @@ fun RulesAndBlocklistTab(
     if (showAddBlockDialog) {
         var blockType by remember { mutableStateOf("email") }
         var blockValue by remember { mutableStateOf("") }
-        val liveDomainRisk = remember(blockValue, blockType) {
-            if (blockValue.trim().length >= 4) {
-                runCatching {
-                    val probe = if (blockType == "domain" && !blockValue.contains("@")) {
-                        "sender@${blockValue.trim()}"
-                    } else {
-                        blockValue.trim()
-                    }
-                    val res = JSONObject(MailxRustBridge.nativeEvaluatePhishingRisk(probe, "", ""))
-                    res.optJSONObject("data")
-                }.getOrNull()
-            } else null
-        }
 
         MailxModernDialog(
             title = "Block Email or Domain",
             subtitle = "Incoming emails matching this sender or domain will be rejected automatically.",
             icon = MailxIcons.Ban,
-            iconTint = MailxPalette.BlockedRose,
+            iconTint = scheme.error,
             confirmText = "Block",
             confirmEnabled = blockValue.trim().isNotEmpty(),
             isDestructive = true,
@@ -525,30 +535,6 @@ fun RulesAndBlocklistTab(
                 colors = mailxTextFieldColors(),
                 modifier = Modifier.fillMaxWidth()
             )
-
-            liveDomainRisk?.let { risk ->
-                val domClass = risk.optString("domain_classification", "")
-                val trustScore = risk.optInt("domain_trust_score", 50)
-                val isThrowaway = risk.optBoolean("is_ephemeral_throwaway", false)
-                if (domClass.isNotBlank()) {
-                    Surface(
-                        shape = RoundedCornerShape(10.dp),
-                        color = if (isThrowaway) {
-                            MailxPalette.BlockedRose.copy(alpha = 0.12f)
-                        } else {
-                            MaterialTheme.colorScheme.surfaceContainerLow
-                        },
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text(
-                            text = "Rust Domain Audit: $domClass • Trust $trustScore/100",
-                            fontSize = 11.5.sp,
-                            color = if (isThrowaway) MailxPalette.BlockedRose else MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp)
-                        )
-                    }
-                }
-            }
         }
     }
 
@@ -605,7 +591,7 @@ fun RulesAndBlocklistTab(
             title = "Rust Rule Simulator: ${rule.name}",
             subtitle = "Test how this rule evaluates a sample incoming email offline in Rust:",
             icon = MailxIcons.Science,
-            iconTint = MaterialTheme.colorScheme.secondary,
+            iconTint = semantics.lab,
             dismissText = "Close",
             onDismiss = { simulatingRule = null }
         ) {
@@ -635,13 +621,13 @@ fun RulesAndBlocklistTab(
                     selected = simIsMailingList,
                     onClick = { simIsMailingList = !simIsMailingList },
                     shape = RoundedCornerShape(9.dp),
-                    label = { Text("Mailing List", fontSize = 11.5.sp) }
+                    label = { Text("Mailing List", fontSize = 12.sp) }
                 )
                 FilterChip(
                     selected = simHasAttachments,
                     onClick = { simHasAttachments = !simHasAttachments },
                     shape = RoundedCornerShape(9.dp),
-                    label = { Text("Has Attachments", fontSize = 11.5.sp) }
+                    label = { Text("Has Attachments", fontSize = 12.sp) }
                 )
             }
 
@@ -649,12 +635,12 @@ fun RulesAndBlocklistTab(
                 val matched = v.optBoolean("matched", false)
                 val shouldBlock = v.optBoolean("should_block", false)
                 val removeAtt = v.optBoolean("remove_attachments", false)
-                val verdictColor = if (matched) MailxPalette.ForwardEmerald else MailxPalette.PausedAmber
+                val verdictContainer = if (matched) semantics.forwardedContainer else semantics.pausedContainer
+                val verdictContent = if (matched) semantics.onForwardedContainer else semantics.onPausedContainer
 
                 Surface(
                     shape = RoundedCornerShape(12.dp),
-                    color = verdictColor.copy(alpha = 0.14f),
-                    border = BorderStroke(1.dp, verdictColor.copy(alpha = 0.40f)),
+                    color = verdictContainer,
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(
@@ -662,10 +648,10 @@ fun RulesAndBlocklistTab(
                         verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         Text(
-                            text = if (matched) "✓ RULE MATCHED IN RUST" else "✕ NO MATCH",
+                            text = if (matched) "Rule Matched in Rust" else "No Match",
                             fontSize = 12.5.sp,
                             fontWeight = FontWeight.Bold,
-                            color = verdictColor
+                            color = verdictContent
                         )
                         if (matched) {
                             Text(
@@ -679,10 +665,10 @@ fun RulesAndBlocklistTab(
                                         list.add("Subject → \"$repSub\"")
                                     }
                                     if (list.isEmpty()) list.add("${rule.actions.size} rule action(s)")
-                                    append(list.joinToString(" • "))
+                                    append(list.joinToString(" · "))
                                 },
-                                fontSize = 11.5.sp,
-                                color = MaterialTheme.colorScheme.onSurface
+                                fontSize = 12.sp,
+                                color = verdictContent
                             )
                         }
                     }
@@ -802,36 +788,14 @@ private fun RuleEditorBottomSheet(
             }
     }
 
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        shape = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp),
-        containerColor = MaterialTheme.colorScheme.surface,
-        dragHandle = { BottomSheetDefaults.DragHandle() }
+    MailxSheetScaffold(
+        title = if (initialRule == null || duplicateMode) "New Rule" else "Edit Rule",
+        onDismiss = onDismiss
     ) {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp)
-                .padding(bottom = 28.dp),
-            verticalArrangement = Arrangement.spacedBy(11.dp)
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Text(
-                text = when {
-                    initialRule == null || duplicateMode -> "New Rule"
-                    else -> "Edit Rule"
-                },
-                fontSize = 17.sp,
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.align(Alignment.CenterHorizontally)
-            )
-
-            HorizontalDivider(
-                thickness = 0.75.dp,
-                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.30f)
-            )
-
             OutlinedTextField(
                 value = name,
                 onValueChange = { name = it.take(50) },
@@ -844,11 +808,9 @@ private fun RuleEditorBottomSheet(
             )
 
             Text(
-                text = "APPLY TO EMAIL TYPES",
-                fontSize = 11.5.sp,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = 0.7.sp,
-                color = MaterialTheme.colorScheme.primary
+                text = "Apply to Email Types",
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             Row(
                 modifier = Modifier.fillMaxWidth(),

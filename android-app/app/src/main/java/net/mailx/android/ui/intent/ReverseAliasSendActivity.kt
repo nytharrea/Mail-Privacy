@@ -31,6 +31,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import net.mailx.android.core.MailxRustBridge
 import net.mailx.android.core.SecurePrefsManager
+import net.mailx.android.ui.theme.MailxAccentPalette
 import net.mailx.android.ui.theme.MailxTheme
 import org.json.JSONArray
 import org.json.JSONObject
@@ -39,6 +40,7 @@ private data class ReverseAliasUiPrefs(
     val darkModeMode: Int = -1,
     val dynamicColorEnabled: Boolean = false,
     val amoledDarkEnabled: Boolean = false,
+    val accentPalette: MailxAccentPalette = MailxAccentPalette.MONOCHROME,
     val defaultDomain: String = "mailx.net",
     val cachedAliases: List<String> = emptyList()
 )
@@ -69,6 +71,7 @@ class ReverseAliasSendActivity : ComponentActivity() {
                             },
                             dynamicColorEnabled = stored.optBoolean("dynamic_color_v6_enabled", false),
                             amoledDarkEnabled = stored.optBoolean("amoled_dark_v3_enabled", false),
+                            accentPalette = MailxAccentPalette.fromKey(stored.optString("accent_palette_v3", "")),
                             defaultDomain = defaultDomain,
                             cachedAliases = aliases
                         )
@@ -92,7 +95,8 @@ class ReverseAliasSendActivity : ComponentActivity() {
             MailxTheme(
                 darkTheme = isDark,
                 dynamicColor = uiPrefs.dynamicColorEnabled,
-                amoledDark = uiPrefs.amoledDarkEnabled
+                amoledDark = uiPrefs.amoledDarkEnabled,
+                accentPalette = uiPrefs.accentPalette
             ) {
                 ReverseAliasDialogCard(
                     initialAlias = defaultAlias,
@@ -246,7 +250,7 @@ private fun ReverseAliasDialogCard(
                                     senderAlias = candidate
                                     recompute(candidate, targetEmail)
                                 },
-                                label = { Text(candidate, maxLines = 1, fontSize = 11.sp) }
+                                label = { Text(candidate, maxLines = 1, fontSize = 12.sp) }
                             )
                         }
                     }

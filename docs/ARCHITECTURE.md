@@ -6,12 +6,12 @@ The Rust core is split into seven Cargo crates: six capability crates and the `m
 
 | Crate | Responsibility | Main contents |
 |---|---|---|
-| `mailx-domain` | Domain types and pure domain operations | models, alias engine, CSV, telemetry, tracker DB, offline portfolio audit, catalog |
+| `mailx-domain` | Domain types and pure domain operations | models, subscription banners, alias engine & autofill ranking, CSV, 0-indexed telemetry, tracker DB, catalog |
 | `mailx-utils` | Shared low-level helpers and secret handling | validation/encoding helpers, OS-CSPRNG random helpers, path-segment encoding, `SecretString` |
-| `mailx-security` | Local security inspection and generators | phishing, MIME, PGP, DNS, RFC email, MTA, TOTP (RustCrypto HMAC-SHA1), disposable domains, wordlists, rules, secure-store key validation |
-| `mailx-network` | Mailx HTTP client | transport abstraction, host/credential policy, authentication, API requests, single-flight token refresh |
+| `mailx-security` | Local Mailx security inspection & engines | RFC-4880 OpenPGP armor/packet inspector, DNS record builder/validator, RFC-3463 MTA bounce diagnostics, RFC-6238 TOTP (RustCrypto HMAC-SHA1), rules simulator, secure-store key validation |
+| `mailx-network` | Mailx HTTP client | transport abstraction, host/credential policy, Access Key Lite route guard, authentication, step-up auth (`80001`), API requests, single-flight token refresh |
 | `mailx-application` | Application use cases and API action orchestration | controller and action endpoint mapping |
-| `mailx-runtime` | Runtime state and composition of local capabilities | typed app-shell state machine (`app_shell`, `core`), skeleton runtime and JSON-facing local use cases |
+| `mailx-runtime` | Runtime state and composition of local capabilities | typed app-shell state machine (`app_shell`, `core` with `SessionCapability`), overview snapshot builder, trackers deep-link decoder, skeleton runtime |
 | `mailx-core` | Android FFI facade | single UniFFI boundary (`MailxCore` object, `SecureStorePort` callback interface, and UniFFI-exported local helpers) |
 
 ## Dependency direction
@@ -20,7 +20,7 @@ Dependencies are intentionally acyclic:
 
 - `mailx-domain` depends on nothing in the workspace.
 - `mailx-utils` depends on `mailx-domain`.
-- `mailx-security` depends on `mailx-utils`.
+- `mailx-security` depends only on `mailx-domain`.
 - `mailx-network` depends on `mailx-domain` and `mailx-utils`.
 - `mailx-application` depends on `mailx-domain`, `mailx-network` and `mailx-utils`.
 - `mailx-runtime` depends on `mailx-domain`, `mailx-security` and `mailx-utils`.
@@ -32,26 +32,27 @@ Domain, security, runtime and network crates must not depend on Android or UniFF
 
 A single **UniFFI** boundary (`uniffi 0.32.2`, Kotlin bindings via JNA) connects Kotlin and Rust. The legacy handwritten JNI layer (`jni_bridge.rs`, `external fun`, `System.loadLibrary`, and the `jni` crate) has been completely removed:
 
-- **Stateful core (`MailxCore`).** A process-scoped UniFFI object owning app-shell navigation state (`Route`, `Sheet`, `authenticated`, `can_go_back`, `revision`), active session state (`SecretString` credentials + shared `MailxClient`), `SecureStorePort` persistence, and authenticated API orchestration. Details: [UNIFFI.md](UNIFFI.md).
-- **Stateless local helpers.** Local analysis, validation, CSV, TOTP, PGP, and rule simulation helpers are exposed via `#[uniffi::export]` top-level functions in `rust-core/src/uniffi_api.rs`.
-- **Kotlin entry points.** `AppShell.kt` manages the process-scoped `MailxCore` lifecycle, attaches `AndroidSecureStoreAdapter`, and dispatches blocking network calls on `Dispatchers.IO`. `MailxRustBridge.kt` adapts UniFFI calls for ViewModel, workers, and widgets.
+- **Stateful core (`MailxCore`).** A process-scoped UniFFI object owning app-shell navigation state (`Route`, `Sheet`, `SessionCapability`, `authenticated`, `can_go_back`, `revision`), active session state (`SecretString` credentials + shared `MailxClient`), `SecureStorePort` persistence, `OverviewSnapshot` computation, autofill suggestion resolution, trackers deep-link decoding, step-up authentication, and authenticated API orchestration. Details: [UNIFFI.md](UNIFFI.md).
+- **Stateless local helpers.** Local analysis, validation, CSV, TOTP, PGP, MTA bounce analysis, and rule simulation helpers are exposed via `#[uniffi::export]` top-level functions in `rust-core/src/uniffi_api.rs`.
+- **Kotlin entry points.** `AppShell.kt` manages the process-scoped `MailxCore` lifecycle, attaches `AndroidSecureStoreAdapter`, and dispatches blocking network calls on `Dispatchers.IO`. `MailxRustBridge.kt` adapts UniFFI calls for ViewModel, workers, `MailxAutofillService`, and widgets.
 
 ## App shell
 
 `mailx-runtime::app_shell` is a pure state machine: `AppState::reduce(event) -> Result<AppState, AppError>`.
 
 - Routes: `Home`, `Aliases`, `Recipients`, `Rules`, `Settings`.
-- Sheets: a typed kind per bottom sheet (14 kinds). Sheet payloads such as the alias being managed stay in Kotlin; Rust tracks only which kind is open.
-- Navigation and sheets require authentication. Signing out resets the route to `Home` and closes any sheet.
+- Session capabilities: `FullWeb` (Email/Passkey cookie session) vs `AccessKeyLite` (upstream API Access Key, which gates web-only sheets `Account`, `Diagnostics`, `StepUpAuth` and flags restricted routes).
+- Sheets: a typed kind per bottom sheet (13 kinds, including `StepUpAuth`). Sheet payloads such as the alias being managed stay in Kotlin; Rust tracks only which kind is open.
+- Navigation and sheets require authentication. Signing out resets the route to `Home`, resets capability, and closes any sheet.
 - `Back` follows Android's fixed start-destination rule: close the open sheet first, otherwise return to `Home`, otherwise the event is rejected and the system handles Back.
 - Every accepted event increments `revision`; rejected events change nothing.
 
-Compose renders the mirrored state (`currentTab`, `activeSheet`, `canGoBack`) and forwards user intent as events. The ViewModel does not decide whether a transition is legal.
+Compose renders the mirrored state (`currentTab`, `activeSheet`, `sessionCapability`, `canGoBack`) and forwards user intent as events. The ViewModel does not decide whether a transition is legal.
 
 ## Ownership rules
 
 - Rust owns canonical business rules, domain validation, deterministic transformations, local analysis, shell state, active session state and API client behavior.
-- Kotlin owns Android lifecycle, permissions, system UI, widgets, Keystore/Tink encryption, and rendering.
+- Kotlin owns Android lifecycle, permissions, system UI, AutofillService, widgets, Keystore/Tink encryption, and Carbon Slate v3 rendering.
 - ViewModels adapt Rust results to UI state; they must not become a second business-logic implementation.
 - The FFI layer is a boundary only. Do not put business rules in it.
 - Network calls must not run on the main thread. Calls are bounded by timeouts; cooperative cancellation is future work.
@@ -60,7 +61,7 @@ Compose renders the mirrored state (`currentTab`, `activeSheet`, `canGoBack`) an
 ## Randomness, secrets and network policy
 
 - All randomness comes from the operating-system CSPRNG ([ADR 0001](adr/0001-os-csprng-for-all-randomness.md)).
-- Credentials are sent only to the host the user entered, over HTTPS, with same-origin redirects only, strict 10 MiB response-size rejection, public-endpoint credential stripping, and single-flight 401 token refresh ([ADR 0002](adr/0002-network-host-and-credential-policy.md)).
+- Credentials are sent only to the host the user entered, over HTTPS, with same-origin redirects only, strict 10 MiB response-size rejection, Access Key Lite pre-flight route gating, public-endpoint credential stripping, and single-flight 401 token refresh ([ADR 0002](adr/0002-network-host-and-credential-policy.md)).
 - TLS relies on strict `rustls` certificate and hostname verification; certificate pinning is intentionally deferred until a full rotation and recovery plan is in place ([ADR 0006](adr/0006-certificate-pinning-and-rotation-policy.md)).
 - `SecretString` zeroizes on drop and compares in constant time.
 
@@ -70,7 +71,7 @@ Encrypted preferences and Android Keystore remain in the Android layer (`SecureP
 
 ## Offline-first boundary
 
-Local-only analysis (URL sanitizing, header inspection, PGP parsing, TOTP preview, local rule simulation and portfolio audits) stays usable without network access. Server-backed operations (authentication, alias CRUD, recipients, rules and delivery telemetry) expose explicit loading, stale-data and offline/error states. Do not imply that a server mutation succeeded until the server confirms it.
+Local-only analysis (RFC-4880 PGP key inspection, RFC-6238 TOTP preview, RFC-3463 MTA bounce diagnostics, local rule simulation, reverse-alias/wildcard generation, and offline trackers-report `#fragment` decoding) stays usable without network access. Server-backed operations (authentication, alias CRUD, recipients, rules and delivery telemetry) expose explicit loading, stale-data and offline/error states. Do not imply that a server mutation succeeded until the server confirms it.
 
 ## Validation
 

@@ -27,6 +27,7 @@ pub enum MailxError {
     InvalidBaseUrl(String),
     InvalidAccessKey(String),
     Unauthorized(String),
+    WebSessionRequired(String),
     RateLimited(String),
     TotpRequired(String),
     StepUpRequired(String),
@@ -41,6 +42,7 @@ impl MailxError {
             MailxError::TotpRequired(_) => Some(70001),
             MailxError::StepUpRequired(_) => Some(80001),
             MailxError::Unauthorized(_) => Some(401),
+            MailxError::WebSessionRequired(_) => Some(403),
             MailxError::RateLimited(_) => Some(429),
             MailxError::ApiError { status, .. } => Some(i64::from(*status)),
             _ => None,
@@ -54,6 +56,7 @@ impl fmt::Display for MailxError {
             MailxError::InvalidBaseUrl(msg) => write!(f, "Invalid server URL: {}", msg),
             MailxError::InvalidAccessKey(msg) => write!(f, "{}", msg),
             MailxError::Unauthorized(msg) => write!(f, "Session unauthorized: {}", msg),
+            MailxError::WebSessionRequired(msg) => write!(f, "{}", msg),
             MailxError::RateLimited(msg) => write!(f, "Rate limit exceeded: {}", msg),
             MailxError::TotpRequired(msg) => write!(f, "{}", msg),
             MailxError::StepUpRequired(msg) => write!(f, "{}", msg),
@@ -575,6 +578,29 @@ fn is_public_endpoint(path: &str) -> bool {
             | "/v1/login/passkey/begin"
             | "/v1/login/passkey/finish"
     )
+}
+
+/// Official `ivpn/mailx` Access Key API (`/v1/api/*`) exposes only 7 endpoints
+/// (`api/internal/transport/api/routes.go:81-89`) plus public routes.
+/// Blocking web-only `/v1/*` routes in Rust prevents pointless 401 storms in
+/// Access Key Lite sessions.
+pub fn is_access_key_allowed_path(path: &str) -> bool {
+    if is_public_endpoint(path) {
+        return true;
+    }
+    let path_only = path.find(['?', '#']).map_or(path, |end| &path[..end]);
+    matches!(
+        path_only,
+        "/v1/api/aliases"
+            | "/v1/api/alias"
+            | "/v1/api/defaults"
+            | "/v1/api/logout"
+            | "/api/v1/aliases"
+            | "/api/v1/alias"
+            | "/api/v1/defaults"
+            | "/api/v1/logout"
+    ) || path_only.starts_with("/v1/api/alias/")
+        || path_only.starts_with("/api/v1/alias/")
 }
 
 fn json_headers(with_content_type: bool) -> Vec<(String, String)> {
@@ -1172,6 +1198,97 @@ impl MailxClient {
         Ok(serde_json::from_str(&response.body).unwrap_or_else(|_| json!({ "message": "OK" })))
     }
 
+    /// Authorizes a sensitive web-session action (`PUT /v1/user/changeemail`,
+    /// `POST /v1/user/delete/request`) via password step-up verification.
+    pub fn step_up_password(&self, password: &str) -> Result<Value, MailxError> {
+        if password.is_empty() {
+            return Err(MailxError::InvalidAccessKey(
+                "Password cannot be empty.".to_string(),
+            ));
+        }
+        let cookie_val = self.session_cookie_value(
+            "Step-up verification requires an Email or Passkey web session.",
+        )?;
+        let headers = Self::auth_headers(&format!("{COOKIE_PREFIX}{cookie_val}"))?
+            .into_iter()
+            .chain(json_headers(true))
+            .collect();
+        let body = json!({ "password": password }).to_string();
+        let response = Self::require_success(self.execute(&Call {
+            method: "POST",
+            path: "/v1/user/stepup/password",
+            headers,
+            body: Some(body.into_bytes()),
+            timeout: API_TIMEOUT,
+            retry_on_html: false,
+        })?)?;
+        Ok(parse_json_or_text(&response.body))
+    }
+
+    /// Begins a WebAuthn assertion ceremony (`POST /v1/user/stepup/passkey/begin`)
+    /// so passwordless passkey accounts can authorize sensitive actions.
+    pub fn step_up_passkey_begin(&self) -> Result<Value, MailxError> {
+        let cookie_val = self.session_cookie_value(
+            "Passkey step-up verification requires an Email or Passkey web session.",
+        )?;
+        let headers = Self::auth_headers(&format!("{COOKIE_PREFIX}{cookie_val}"))?
+            .into_iter()
+            .chain(json_headers(false))
+            .collect();
+        let response = Self::require_success(self.execute(&Call {
+            method: "POST",
+            path: "/v1/user/stepup/passkey/begin",
+            headers,
+            body: None,
+            timeout: API_TIMEOUT,
+            retry_on_html: false,
+        })?)?;
+        let ceremony_cookie = extract_cookie_by_name(&response, "authntemp").unwrap_or_default();
+        let options: Value = serde_json::from_str(&response.body)
+            .map_err(|e| MailxError::SerializationError(e.to_string()))?;
+        Ok(json!({
+            "options": options,
+            "ceremony_cookie": ceremony_cookie
+        }))
+    }
+
+    /// Completes a WebAuthn assertion ceremony (`POST /v1/user/stepup/passkey/finish`).
+    pub fn step_up_passkey_finish(
+        &self,
+        ceremony_cookie: &str,
+        credential_json: &str,
+    ) -> Result<Value, MailxError> {
+        let cookie_val = self.session_cookie_value(
+            "Passkey step-up verification requires an Email or Passkey web session.",
+        )?;
+        if !is_safe_cookie_value(&cookie_val) {
+            return Err(MailxError::Unauthorized(
+                "Stored session cookie is malformed.".to_string(),
+            ));
+        }
+        let ceremony = ceremony_cookie.trim();
+        let cookie_header = if ceremony.is_empty() {
+            format!("authn={cookie_val}")
+        } else if is_safe_cookie_value(ceremony) {
+            format!("authn={cookie_val}; authntemp={ceremony}")
+        } else {
+            return Err(MailxError::Unauthorized(
+                "Passkey ceremony cookie is malformed.".to_string(),
+            ));
+        };
+        let mut headers = json_headers(true);
+        headers.push(("Cookie".to_string(), cookie_header));
+        let response = Self::require_success(self.execute(&Call {
+            method: "POST",
+            path: "/v1/user/stepup/passkey/finish",
+            headers,
+            body: Some(credential_json.as_bytes().to_vec()),
+            timeout: API_TIMEOUT,
+            retry_on_html: false,
+        })?)?;
+        Ok(parse_json_or_text(&response.body))
+    }
+
     pub fn authenticate(&self, access_key_raw: &str) -> Result<AuthResponse, MailxError> {
         validate_access_key(access_key_raw).map_err(MailxError::InvalidAccessKey)?;
         let clean_key = access_key_raw.trim().to_string();
@@ -1279,7 +1396,14 @@ impl MailxClient {
             ));
         }
         let raw_token = self.current_token().unwrap_or_default();
-        let scoped_path = Self::resolve_scoped_path(path, raw_token.starts_with(COOKIE_PREFIX));
+        let is_cookie = raw_token.starts_with(COOKIE_PREFIX);
+        if !raw_token.is_empty() && !is_cookie && !is_access_key_allowed_path(path) {
+            return Err(MailxError::WebSessionRequired(
+                "This endpoint requires a full Email or Passkey session (not available with an Access Key)."
+                    .to_string(),
+            ));
+        }
+        let scoped_path = Self::resolve_scoped_path(path, is_cookie);
 
         let body = json_body.filter(|b| !b.is_empty());
         let mut headers = vec![(
@@ -1312,8 +1436,13 @@ impl MailxClient {
         }
 
         let raw_token = self.current_token().unwrap_or_default();
-        let path =
-            Self::resolve_scoped_path("/v1/aliases/import", raw_token.starts_with(COOKIE_PREFIX));
+        let is_cookie = raw_token.starts_with(COOKIE_PREFIX);
+        if !raw_token.is_empty() && !is_cookie {
+            return Err(MailxError::WebSessionRequired(
+                "CSV import requires a full Email or Passkey session.".to_string(),
+            ));
+        }
+        let path = Self::resolve_scoped_path("/v1/aliases/import", is_cookie);
         let boundary = format!("----MailxCsvImport{}", random_hex(12));
         let mut body = Vec::with_capacity(csv_text.len() + 256);
         body.extend_from_slice(
@@ -2279,7 +2408,7 @@ mod tests {
             reply(200, r#"{"imported":1}"#),
             reply(200, r#"{"imported":1}"#),
         ]);
-        client.set_credentials(None, Some("token-123".to_string()));
+        client.set_credentials(None, Some("cookie:sess-123".to_string()));
         let result = client.import_aliases_csv("a,b\n1,2").unwrap();
         assert_eq!(result["imported"], 1);
         client.import_aliases_csv("a,b\n1,2").unwrap();
@@ -2569,5 +2698,98 @@ mod tests {
         }
         assert_eq!(transport.auth_calls.load(Ordering::SeqCst), 1);
         assert_eq!(client.current_token().as_deref(), Some("tok-fresh"));
+    }
+
+    #[test]
+    fn access_key_session_blocks_web_only_routes_before_network() {
+        let (client, transport) = client_with(vec![reply(200, r#"{"aliases":[]}"#)]);
+        client.set_credentials(Some(VALID_KEY.to_string()), Some("bearer-tok".to_string()));
+
+        for blocked in [
+            "/v1/user/stats",
+            "/v1/recipients",
+            "/v1/rules",
+            "/v1/domains",
+            "/v1/sub",
+            "/v1/alias/a1/pause",
+        ] {
+            let err = client.execute_raw_json("GET", blocked, None).unwrap_err();
+            assert!(
+                matches!(err, MailxError::WebSessionRequired(_)),
+                "expected WebSessionRequired for {blocked}, got {err:?}"
+            );
+        }
+        assert!(matches!(
+            client.import_aliases_csv("a,b\n1,2"),
+            Err(MailxError::WebSessionRequired(_))
+        ));
+        assert!(transport.requests().is_empty());
+
+        let ok = client
+            .execute_raw_json("GET", "/v1/api/aliases", None)
+            .unwrap();
+        assert!(ok.get("aliases").is_some());
+        assert_eq!(transport.requests().len(), 1);
+    }
+
+    #[test]
+    fn step_up_passkey_begin_and_finish_send_session_and_ceremony_cookies() {
+        let (client, transport) = client_with(vec![
+            reply_with(
+                200,
+                &[(
+                    "Set-Cookie",
+                    "authntemp=stepup-ceremony-1; Path=/; HttpOnly",
+                )],
+                r#"{"publicKey":{"challenge":"abc123"}}"#,
+            ),
+            reply(200, r#"{"message":"Verification successful."}"#),
+        ]);
+        client.set_credentials(None, Some("cookie:web-sess-9".to_string()));
+
+        let begin = client.step_up_passkey_begin().unwrap();
+        assert_eq!(begin["ceremony_cookie"], "stepup-ceremony-1");
+        assert_eq!(begin["options"]["publicKey"]["challenge"], "abc123");
+
+        let finish = client
+            .step_up_passkey_finish("stepup-ceremony-1", r#"{"id":"cred-1"}"#)
+            .unwrap();
+        assert_eq!(finish["message"], "Verification successful.");
+
+        let requests = transport.requests();
+        assert_eq!(requests.len(), 2);
+        assert_eq!(
+            requests[0].url,
+            format!("{BASE}/v1/user/stepup/passkey/begin")
+        );
+        assert_eq!(requests[0].header("cookie"), Some("authn=web-sess-9"));
+        assert_eq!(
+            requests[1].url,
+            format!("{BASE}/v1/user/stepup/passkey/finish")
+        );
+        assert_eq!(
+            requests[1].header("cookie"),
+            Some("authn=web-sess-9; authntemp=stepup-ceremony-1")
+        );
+    }
+
+    #[test]
+    fn step_up_password_requires_cookie_session_and_non_empty_password() {
+        let (client, transport) = client_with(vec![reply(
+            200,
+            r#"{"message":"Verification successful."}"#,
+        )]);
+        client.set_credentials(None, Some("bearer-only".to_string()));
+        assert!(client.step_up_password("secret").is_err());
+        assert!(transport.requests().is_empty());
+
+        client.set_credentials(None, Some("cookie:web-sess-2".to_string()));
+        assert!(client.step_up_password("").is_err());
+        let ok = client.step_up_password("my-secret").unwrap();
+        assert_eq!(ok["message"], "Verification successful.");
+        let reqs = transport.requests();
+        assert_eq!(reqs.len(), 1);
+        assert_eq!(reqs[0].url, format!("{BASE}/v1/user/stepup/password"));
+        assert_eq!(body_json(&reqs[0])["password"], "my-secret");
     }
 }

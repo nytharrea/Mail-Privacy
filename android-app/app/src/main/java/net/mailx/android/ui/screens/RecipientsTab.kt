@@ -26,6 +26,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import net.mailx.android.core.MailxRustBridge
 import net.mailx.android.ui.components.EmptyStateBox
+import net.mailx.android.ui.components.MailxAccessKeyLockedCard
 import net.mailx.android.ui.components.MailxGroupDivider
 import net.mailx.android.ui.components.MailxModernDialog
 import net.mailx.android.ui.components.MailxSectionHeader
@@ -35,7 +36,7 @@ import net.mailx.android.ui.components.MailxSettingsGroupCard
 import net.mailx.android.ui.components.mailxSwitchColors
 import net.mailx.android.ui.components.mailxTextFieldColors
 import net.mailx.android.ui.model.*
-import net.mailx.android.ui.theme.MailxPalette
+import net.mailx.android.ui.theme.LocalMailxSemanticColors
 import org.json.JSONObject
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -47,6 +48,8 @@ fun RecipientsTab(
     dnsConfig: UiDnsConfig,
     dnsCheckResults: Map<String, List<UiDnsCheckResult>>,
     defaultsState: DefaultsUiState,
+    isWebSession: Boolean = true,
+    onRequestSwitchToWebSession: () -> Unit = {},
     onAddRecipient: (String) -> Unit,
     onSendRecipientOtp: (String) -> Unit,
     onVerifyRecipientOtp: (recipientId: String, otp: String) -> Unit,
@@ -70,6 +73,25 @@ fun RecipientsTab(
     onSyncDefaults: () -> Unit
 ) {
     val context = LocalContext.current
+    val scheme = MaterialTheme.colorScheme
+    val semantics = LocalMailxSemanticColors.current
+
+    if (!isWebSession) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 16.dp, vertical = 20.dp),
+            contentAlignment = Alignment.TopCenter
+        ) {
+            MailxAccessKeyLockedCard(
+                featureTitle = "Recipients & Custom Domains",
+                detail = "Upstream Mailx Access Keys only permit alias operations. Sign in with Email & Password or Passkey to manage recipients, OpenPGP keys, and custom domains.",
+                onSignOutToSwitch = onRequestSwitchToWebSession
+            )
+        }
+        return
+    }
+
     var selectedSection by remember { mutableIntStateOf(0) }
     var showVerifiedOnly by remember { mutableStateOf(false) }
     var expandedRecipientId by remember { mutableStateOf<String?>(null) }
@@ -149,36 +171,36 @@ fun RecipientsTab(
                         FilterChip(
                             selected = !showVerifiedOnly,
                             onClick = { showVerifiedOnly = false },
-                            shape = RoundedCornerShape(50),
+                            shape = RoundedCornerShape(10.dp),
                             colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = MaterialTheme.colorScheme.primary,
-                                selectedLabelColor = Color.White,
-                                containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                                labelColor = MaterialTheme.colorScheme.onSurfaceVariant
+                                selectedContainerColor = scheme.primary,
+                                selectedLabelColor = scheme.onPrimary,
+                                containerColor = scheme.surfaceContainerLow,
+                                labelColor = scheme.onSurfaceVariant
                             ),
                             label = {
                                 Text(
                                     text = "All",
                                     fontSize = 12.sp,
-                                    fontWeight = if (!showVerifiedOnly) FontWeight.Bold else FontWeight.Medium
+                                    fontWeight = if (!showVerifiedOnly) FontWeight.SemiBold else FontWeight.Medium
                                 )
                             }
                         )
                         FilterChip(
                             selected = showVerifiedOnly,
                             onClick = { showVerifiedOnly = true },
-                            shape = RoundedCornerShape(50),
+                            shape = RoundedCornerShape(10.dp),
                             colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = MaterialTheme.colorScheme.primary,
-                                selectedLabelColor = Color.White,
-                                containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                                labelColor = MaterialTheme.colorScheme.onSurfaceVariant
+                                selectedContainerColor = scheme.primary,
+                                selectedLabelColor = scheme.onPrimary,
+                                containerColor = scheme.surfaceContainerLow,
+                                labelColor = scheme.onSurfaceVariant
                             ),
                             label = {
                                 Text(
                                     text = "Verified",
                                     fontSize = 12.sp,
-                                    fontWeight = if (showVerifiedOnly) FontWeight.Bold else FontWeight.Medium
+                                    fontWeight = if (showVerifiedOnly) FontWeight.SemiBold else FontWeight.Medium
                                 )
                             }
                         )
@@ -186,21 +208,21 @@ fun RecipientsTab(
 
                     Button(
                         onClick = { showAddRecipientDialog = true },
-                        shape = RoundedCornerShape(50),
+                        shape = RoundedCornerShape(12.dp),
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = MaterialTheme.colorScheme.primary,
-                            contentColor = Color.White
+                            containerColor = scheme.primary,
+                            contentColor = scheme.onPrimary
                         ),
-                        contentPadding = PaddingValues(horizontal = 15.dp, vertical = 7.dp),
-                        modifier = Modifier.height(36.dp)
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                        modifier = Modifier.heightIn(min = 38.dp)
                     ) {
                         Icon(
                             imageVector = MailxIcons.Add,
                             contentDescription = null,
-                            modifier = Modifier.size(15.dp)
+                            modifier = Modifier.size(16.dp)
                         )
                         Spacer(modifier = Modifier.width(5.dp))
-                        Text("New Recipient", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        Text("New Recipient", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                     }
                 }
             }
@@ -239,10 +261,10 @@ fun RecipientsTab(
                     var showOverflowMenu by remember { mutableStateOf(false) }
 
                     val iconColor = when {
-                        !rec.isActive -> MailxPalette.BlockedRose
-                        rec.hasPgpKey && rec.pgpEnabled -> MailxPalette.ForwardEmerald
-                        isDefault -> MaterialTheme.colorScheme.primary
-                        else -> MailxPalette.ReplySky
+                        !rec.isActive -> scheme.error
+                        rec.hasPgpKey && rec.pgpEnabled -> semantics.forwarded
+                        isDefault -> scheme.primary
+                        else -> semantics.relay
                     }
 
                     Surface(
@@ -375,7 +397,7 @@ fun RecipientsTab(
                                                 Icon(
                                                     MailxIcons.Key,
                                                     contentDescription = null,
-                                                    tint = MailxPalette.ForwardEmerald,
+                                                    tint = semantics.forwarded,
                                                     modifier = Modifier.size(18.dp)
                                                 )
                                             },
@@ -405,7 +427,7 @@ fun RecipientsTab(
                                                     Icon(
                                                         MailxIcons.ShieldCheck,
                                                         contentDescription = null,
-                                                        tint = MailxPalette.PausedAmber,
+                                                        tint = semantics.paused,
                                                         modifier = Modifier.size(18.dp)
                                                     )
                                                 },
@@ -417,21 +439,21 @@ fun RecipientsTab(
                                         }
                                         if (canDelete) {
                                             HorizontalDivider(
-                                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.30f)
+                                                color = scheme.outlineVariant.copy(alpha = 0.5f)
                                             )
                                             DropdownMenuItem(
                                                 text = {
                                                     Text(
                                                         text = "Delete Recipient",
                                                         fontSize = 13.5.sp,
-                                                        color = MailxPalette.BlockedRose
+                                                        color = scheme.error
                                                     )
                                                 },
                                                 leadingIcon = {
                                                     Icon(
                                                         MailxIcons.Trash,
                                                         contentDescription = null,
-                                                        tint = MailxPalette.BlockedRose,
+                                                        tint = scheme.error,
                                                         modifier = Modifier.size(18.dp)
                                                     )
                                                 },
@@ -445,12 +467,6 @@ fun RecipientsTab(
                                 }
                             }
 
-                            val domainTrustInfo = remember(rec.email) {
-                                runCatching {
-                                    val res = JSONObject(MailxRustBridge.nativeEvaluatePhishingRisk(rec.email, "", ""))
-                                    res.optJSONObject("data")
-                                }.getOrNull()
-                            }
                             val pgpInspectionInfo = remember(rec.pgpKey) {
                                 if (rec.hasPgpKey) {
                                     runCatching {
@@ -471,12 +487,12 @@ fun RecipientsTab(
                                 ) {
                                     StatusPillBadge(
                                         text = if (rec.isActive) "Verified" else "Unverified",
-                                        color = if (rec.isActive) MailxPalette.ForwardEmerald else MailxPalette.BlockedRose
+                                        color = if (rec.isActive) semantics.forwarded else scheme.error
                                     )
                                     if (isDefault) {
                                         StatusPillBadge(
                                             text = "Default",
-                                            color = MaterialTheme.colorScheme.primary
+                                            color = scheme.primary
                                         )
                                     }
                                     if (rec.hasPgpKey) {
@@ -486,14 +502,7 @@ fun RecipientsTab(
                                             } else {
                                                 "PGP Added"
                                             },
-                                            color = if (rec.pgpEnabled) MailxPalette.SentSlate else MaterialTheme.colorScheme.secondary
-                                        )
-                                    }
-                                    val trustScore = domainTrustInfo?.optInt("domain_trust_score", 0) ?: 0
-                                    if (trustScore > 0) {
-                                        StatusPillBadge(
-                                            text = "Trust $trustScore",
-                                            color = if (trustScore >= 85) MailxPalette.BrandAccentTeal else MailxPalette.ReplySky
+                                            color = if (rec.pgpEnabled) semantics.relay else scheme.secondary
                                         )
                                     }
                                 }
@@ -501,7 +510,7 @@ fun RecipientsTab(
                                 Icon(
                                     imageVector = if (isExpanded) MailxIcons.ChevronUp else MailxIcons.ChevronDown,
                                     contentDescription = "Expand details",
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f),
+                                    tint = scheme.onSurfaceVariant,
                                     modifier = Modifier.size(18.dp)
                                 )
                             }
@@ -515,32 +524,8 @@ fun RecipientsTab(
                                 ) {
                                     HorizontalDivider(
                                         thickness = 0.75.dp,
-                                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.28f)
+                                        color = scheme.outlineVariant.copy(alpha = 0.5f)
                                     )
-
-                                    domainTrustInfo?.let { dt ->
-                                        val domClass = dt.optString("domain_classification", "")
-                                        val domProvider = dt.optString("domain_provider", "")
-                                        val supportsDane = dt.optBoolean("supports_dane_or_mta_sts", false)
-                                        if (domClass.isNotBlank()) {
-                                            Surface(
-                                                shape = RoundedCornerShape(10.dp),
-                                                color = MaterialTheme.colorScheme.surfaceContainer,
-                                                modifier = Modifier.fillMaxWidth()
-                                            ) {
-                                                Text(
-                                                    text = buildString {
-                                                        append("Rust Domain Audit: $domClass")
-                                                        if (domProvider.isNotBlank()) append(" • $domProvider")
-                                                        if (supportsDane) append(" • DANE/MTA-STS")
-                                                    },
-                                                    fontSize = 11.5.sp,
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                    modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp)
-                                                )
-                                            }
-                                        }
-                                    }
 
                                     pgpInspectionInfo?.let { pgpInfo ->
                                         val summary = pgpInfo.optString("summary", "")
@@ -548,19 +533,15 @@ fun RecipientsTab(
                                         if (summary.isNotBlank()) {
                                             Surface(
                                                 shape = RoundedCornerShape(10.dp),
-                                                color = if (crcOk) {
-                                                    MailxPalette.ForwardEmerald.copy(alpha = 0.12f)
-                                                } else {
-                                                    MaterialTheme.colorScheme.surfaceContainer
-                                                },
+                                                color = if (crcOk) semantics.forwardedContainer else scheme.surfaceContainer,
                                                 modifier = Modifier.fillMaxWidth()
                                             ) {
                                                 Text(
                                                     text = "RFC-4880 PGP Key: $summary",
-                                                    fontSize = 11.5.sp,
+                                                    fontSize = 12.sp,
                                                     fontFamily = FontFamily.Monospace,
                                                     fontWeight = FontWeight.Medium,
-                                                    color = if (crcOk) MailxPalette.ForwardEmerald else MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    color = if (crcOk) semantics.onForwardedContainer else scheme.onSurfaceVariant,
                                                     modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp)
                                                 )
                                             }
@@ -602,12 +583,12 @@ fun RecipientsTab(
                                                     text = "OpenPGP Encryption",
                                                     fontSize = 13.5.sp,
                                                     fontWeight = FontWeight.SemiBold,
-                                                    color = MaterialTheme.colorScheme.onSurface
+                                                    color = scheme.onSurface
                                                 )
                                                 Text(
                                                     text = "Encrypt forwarded emails to this recipient",
-                                                    fontSize = 11.5.sp,
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                    fontSize = 12.sp,
+                                                    color = scheme.onSurfaceVariant
                                                 )
                                             }
                                             Switch(
@@ -630,12 +611,12 @@ fun RecipientsTab(
                                                         text = "PGP/Inline Mode",
                                                         fontSize = 13.5.sp,
                                                         fontWeight = FontWeight.SemiBold,
-                                                        color = MaterialTheme.colorScheme.onSurface
+                                                        color = scheme.onSurface
                                                     )
                                                     Text(
                                                         text = "Use inline armor instead of PGP/MIME",
-                                                        fontSize = 11.5.sp,
-                                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                        fontSize = 12.sp,
+                                                        color = scheme.onSurfaceVariant
                                                     )
                                                 }
                                                 Switch(
@@ -757,10 +738,10 @@ fun RecipientsTab(
                                     verticalAlignment = Alignment.CenterVertically,
                                     modifier = Modifier.weight(1f)
                                 ) {
-                                    val domColor = if (dom.isFullyVerified) MailxPalette.ForwardEmerald else MailxPalette.PausedAmber
+                                    val domColor = if (dom.isFullyVerified) semantics.forwarded else semantics.paused
                                     Surface(
                                         shape = RoundedCornerShape(10.dp),
-                                        color = domColor.copy(alpha = 0.14f),
+                                        color = scheme.surfaceContainerHigh,
                                         modifier = Modifier.size(36.dp)
                                     ) {
                                         Box(contentAlignment = Alignment.Center) {
@@ -778,13 +759,13 @@ fun RecipientsTab(
                                             text = dom.name,
                                             fontSize = 15.sp,
                                             fontWeight = FontWeight.SemiBold,
-                                            color = MaterialTheme.colorScheme.onSurface
+                                            color = scheme.onSurface
                                         )
                                         if (dom.description.isNotBlank()) {
                                             Text(
                                                 text = dom.description,
                                                 fontSize = 12.sp,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                color = scheme.onSurfaceVariant
                                             )
                                         }
                                     }
@@ -805,15 +786,15 @@ fun RecipientsTab(
                             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                 StatusPillBadge(
                                     text = if (dom.isOwnerVerified) "TXT ✓" else "TXT Pending",
-                                    color = if (dom.isOwnerVerified) MailxPalette.ForwardEmerald else MailxPalette.PausedAmber
+                                    color = if (dom.isOwnerVerified) semantics.forwarded else semantics.paused
                                 )
                                 StatusPillBadge(
                                     text = if (dom.isMxVerified) "MX ✓" else "MX Pending",
-                                    color = if (dom.isMxVerified) MailxPalette.ForwardEmerald else MailxPalette.PausedAmber
+                                    color = if (dom.isMxVerified) semantics.forwarded else semantics.paused
                                 )
                                 StatusPillBadge(
                                     text = if (dom.isSendVerified) "SPF/DKIM ✓" else "SPF/DKIM Pending",
-                                    color = if (dom.isSendVerified) MailxPalette.ForwardEmerald else MailxPalette.PausedAmber
+                                    color = if (dom.isSendVerified) semantics.forwarded else semantics.paused
                                 )
                             }
 
@@ -823,11 +804,11 @@ fun RecipientsTab(
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
                                 Column(modifier = Modifier.weight(1f)) {
-                                    Text("Catch-All Routing", fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold)
+                                    Text("Catch-All Routing", fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, color = scheme.onSurface)
                                     Text(
                                         text = "Accept incoming emails sent to any address on this domain",
-                                        fontSize = 11.5.sp,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        fontSize = 12.sp,
+                                        color = scheme.onSurfaceVariant
                                     )
                                 }
                                 Switch(
@@ -851,7 +832,7 @@ fun RecipientsTab(
                                     onClick = { inspectingDnsDomain = dom },
                                     modifier = Modifier
                                         .weight(1f)
-                                        .height(36.dp),
+                                        .heightIn(min = 40.dp),
                                     shape = RoundedCornerShape(10.dp),
                                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
                                 ) {
@@ -862,7 +843,7 @@ fun RecipientsTab(
                                 FilledTonalIconButton(
                                     onClick = { editingCustomDomain = dom },
                                     shape = RoundedCornerShape(10.dp),
-                                    modifier = Modifier.size(36.dp)
+                                    modifier = Modifier.size(40.dp)
                                 ) {
                                     Icon(MailxIcons.Edit, contentDescription = "Edit", modifier = Modifier.size(16.dp))
                                 }
@@ -870,10 +851,10 @@ fun RecipientsTab(
                                     onClick = { onDeleteCustomDomain(dom.id) },
                                     shape = RoundedCornerShape(10.dp),
                                     colors = IconButtonDefaults.filledTonalIconButtonColors(
-                                        containerColor = MailxPalette.BlockedRose.copy(alpha = 0.14f),
-                                        contentColor = MailxPalette.BlockedRose
+                                        containerColor = scheme.errorContainer,
+                                        contentColor = scheme.onErrorContainer
                                     ),
-                                    modifier = Modifier.size(36.dp)
+                                    modifier = Modifier.size(40.dp)
                                 ) {
                                     Icon(MailxIcons.Trash, contentDescription = "Delete", modifier = Modifier.size(16.dp))
                                 }
@@ -905,15 +886,15 @@ fun RecipientsTab(
                             MailxSectionRow(
                                 title = "@$domain",
                                 description = if (isSelected) {
-                                    "Active default domain • $domainAliasCount aliases"
+                                    "Active default domain · $domainAliasCount aliases"
                                 } else {
-                                    "$domainAliasCount aliases • Tap to set as default"
+                                    "$domainAliasCount aliases · Tap to set as default"
                                 },
                                 startIcon = MailxIcons.Globe,
-                                iconTint = if (isSelected) MaterialTheme.colorScheme.primary else MailxPalette.ReplySky,
+                                iconTint = if (isSelected) scheme.primary else semantics.relay,
                                 trailingBadge = if (isSelected) "Default" else null,
                                 endIcon = if (isSelected) MailxIcons.Check else null,
-                                accentColor = if (isSelected) MaterialTheme.colorScheme.primary else null,
+                                accentColor = if (isSelected) scheme.primary else null,
                                 grouped = true,
                                 onClick = { onUpdateDefaultDomain(domain) }
                             )
@@ -931,26 +912,26 @@ fun RecipientsTab(
             ) {
                 HorizontalDivider(
                     thickness = 0.75.dp,
-                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.28f)
+                    color = scheme.outlineVariant.copy(alpha = 0.5f)
                 )
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(vertical = 12.dp)
-                        .alpha(0.8f),
+                        .alpha(0.85f),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Icon(
                         imageVector = MailxIcons.Info,
                         contentDescription = "Info",
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        tint = scheme.onSurfaceVariant,
                         modifier = Modifier.size(18.dp)
                     )
                     Spacer(modifier = Modifier.width(12.dp))
                     Text(
                         text = "${displayedRecipients.size} recipient addresses, ${customDomains.size} custom domains, and ${defaultsState.availableDomains.size} available domains configured.",
                         fontSize = 12.5.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = scheme.onSurfaceVariant
                     )
                 }
             }
@@ -1027,7 +1008,7 @@ fun RecipientsTab(
             title = "OpenPGP Public Key",
             subtitle = "Paste your public PGP key for ${rec.email} starting with '-----BEGIN PGP PUBLIC KEY BLOCK-----':",
             icon = MailxIcons.Key,
-            iconTint = MailxPalette.ForwardEmerald,
+            iconTint = semantics.forwarded,
             confirmText = "Save Key",
             onConfirm = {
                 val clean = pgpText.trim()
@@ -1048,7 +1029,7 @@ fun RecipientsTab(
                             onUpdateRecipientPgp(rec, "", false, false)
                         }
                     ) {
-                        Text("Remove", color = MailxPalette.BlockedRose, fontSize = 13.sp)
+                        Text("Remove", color = scheme.error, fontSize = 13.sp)
                     }
                 }
             } else null
@@ -1070,15 +1051,19 @@ fun RecipientsTab(
                 val validArmor = info.optBoolean("valid_armor", false)
                 val crcOk = info.optBoolean("crc24_verified", false)
                 val summary = info.optString("summary", "")
-                val statusColor = when {
-                    validArmor && crcOk -> MailxPalette.ForwardEmerald
-                    validArmor -> MailxPalette.PausedAmber
-                    else -> MailxPalette.BlockedRose
+                val statusContainer = when {
+                    validArmor && crcOk -> semantics.forwardedContainer
+                    validArmor -> semantics.pausedContainer
+                    else -> scheme.errorContainer
+                }
+                val statusContent = when {
+                    validArmor && crcOk -> semantics.onForwardedContainer
+                    validArmor -> semantics.onPausedContainer
+                    else -> scheme.onErrorContainer
                 }
                 Surface(
                     shape = RoundedCornerShape(11.dp),
-                    color = statusColor.copy(alpha = 0.12f),
-                    border = BorderStroke(1.dp, statusColor.copy(alpha = 0.35f)),
+                    color = statusContainer,
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(
@@ -1087,16 +1072,16 @@ fun RecipientsTab(
                     ) {
                         Text(
                             text = if (validArmor) "Rust RFC-4880 Inspector: Valid Armor" else "Invalid OpenPGP Armor Block",
-                            fontSize = 11.5.sp,
+                            fontSize = 12.sp,
                             fontWeight = FontWeight.Bold,
-                            color = statusColor
+                            color = statusContent
                         )
                         if (summary.isNotBlank()) {
                             Text(
                                 text = summary,
-                                fontSize = 11.sp,
+                                fontSize = 12.sp,
                                 fontFamily = FontFamily.Monospace,
-                                color = MaterialTheme.colorScheme.onSurface
+                                color = statusContent
                             )
                         }
                     }
@@ -1112,7 +1097,7 @@ fun RecipientsTab(
             title = "Delete Recipient",
             subtitle = "Are you sure you want to delete recipient ${rec.email}?",
             icon = MailxIcons.Trash,
-            iconTint = MailxPalette.BlockedRose,
+            iconTint = scheme.error,
             confirmText = "Delete",
             isDestructive = true,
             onConfirm = {
@@ -1126,7 +1111,7 @@ fun RecipientsTab(
                 Text(
                     text = "Fallback recipient for aliases currently using this address:",
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = scheme.onSurfaceVariant
                 )
                 OutlinedTextField(
                     value = fallbackEmail,
@@ -1174,8 +1159,8 @@ fun RecipientsTab(
             if (dnsConfig.verify.isNotBlank()) {
                 Surface(
                     shape = RoundedCornerShape(12.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.30f)),
+                    color = scheme.surfaceContainerLow,
+                    border = BorderStroke(0.75.dp, scheme.outlineVariant),
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(12.dp))
@@ -1187,14 +1172,14 @@ fun RecipientsTab(
                         modifier = Modifier.padding(12.dp),
                         verticalArrangement = Arrangement.spacedBy(3.dp)
                     ) {
-                        Text("Type: TXT • Host: @", fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
+                        Text("Type: TXT · Host: @", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = scheme.onSurface)
                         Text(
                             text = dnsConfig.verify,
-                            fontSize = 11.5.sp,
+                            fontSize = 12.sp,
                             fontFamily = FontFamily.Monospace,
-                            color = MaterialTheme.colorScheme.primary
+                            color = scheme.primary
                         )
-                        Text("Tap to copy record", fontSize = 10.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("Tap to copy record", fontSize = 12.sp, color = scheme.onSurfaceVariant)
                     }
                 }
             }
@@ -1265,7 +1250,7 @@ fun RecipientsTab(
                 )
 
                 if (checks.isNotEmpty()) {
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.30f))
+                    HorizontalDivider(color = scheme.outlineVariant.copy(alpha = 0.5f))
                     Text("Verification Status:", fontWeight = FontWeight.SemiBold, fontSize = 12.5.sp)
                     checks.forEach { chk ->
                         Row(
@@ -1275,7 +1260,7 @@ fun RecipientsTab(
                             Icon(
                                 imageVector = if (chk.passed) MailxIcons.CheckCircle else MailxIcons.Alert,
                                 contentDescription = null,
-                                tint = if (chk.passed) MailxPalette.ForwardEmerald else MailxPalette.BlockedRose,
+                                tint = if (chk.passed) semantics.forwarded else scheme.error,
                                 modifier = Modifier.size(15.dp)
                             )
                             Text(
@@ -1364,7 +1349,7 @@ private fun StatusPillBadge(text: String, color: Color) {
     ) {
         Text(
             text = text,
-            fontSize = 10.5.sp,
+            fontSize = 12.sp,
             fontWeight = FontWeight.SemiBold,
             color = color,
             modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
@@ -1382,7 +1367,7 @@ private fun DnsRecordCard(
     Surface(
         shape = RoundedCornerShape(11.dp),
         color = MaterialTheme.colorScheme.surfaceContainerLow,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f)),
+        border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.outlineVariant),
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(11.dp))
@@ -1393,14 +1378,14 @@ private fun DnsRecordCard(
             verticalArrangement = Arrangement.spacedBy(2.dp)
         ) {
             Text(
-                text = "$type • Host: $host",
-                fontSize = 11.5.sp,
+                text = "$type · Host: $host",
+                fontSize = 12.sp,
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onSurface
             )
             Text(
                 text = value,
-                fontSize = 11.sp,
+                fontSize = 12.sp,
                 fontFamily = FontFamily.Monospace,
                 color = MaterialTheme.colorScheme.primary
             )

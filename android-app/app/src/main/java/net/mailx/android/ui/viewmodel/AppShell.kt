@@ -5,20 +5,27 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import net.mailx.android.core.uniffi.AliasPage
 import net.mailx.android.core.uniffi.AliasQuery
+import net.mailx.android.core.uniffi.AliasRow
 import net.mailx.android.core.uniffi.ApiCallResult
 import net.mailx.android.core.uniffi.AppEvent
 import net.mailx.android.core.uniffi.AppState
 import net.mailx.android.core.uniffi.MailxCore
+import net.mailx.android.core.uniffi.OverviewSnapshot
 import net.mailx.android.core.uniffi.Route
 import net.mailx.android.core.uniffi.SecureStorePort
+import net.mailx.android.core.uniffi.SessionCapability
 import net.mailx.android.core.uniffi.SessionSnapshot
 import net.mailx.android.core.uniffi.Sheet
+import net.mailx.android.core.uniffi.TrackersReportResult
 import net.mailx.android.ui.model.ActiveSheet
 import net.mailx.android.ui.model.MainNavTab
 import org.json.JSONArray
 import org.json.JSONObject
 
-internal class AppShell(authenticated: Boolean) : AutoCloseable {
+internal class AppShell(
+    authenticated: Boolean,
+    capability: SessionCapability = SessionCapability.FULL_WEB
+) : AutoCloseable {
     private val core = MailxCore()
 
     var state: AppState = core.state()
@@ -27,6 +34,12 @@ internal class AppShell(authenticated: Boolean) : AutoCloseable {
     val tab: MainNavTab
         get() = state.route.toTab()
 
+    val capability: SessionCapability
+        get() = state.capability
+
+    val isCurrentRouteRestricted: Boolean
+        get() = state.isCurrentRouteRestricted
+
     val canGoBack: Boolean
         get() = state.canGoBack
 
@@ -34,7 +47,7 @@ internal class AppShell(authenticated: Boolean) : AutoCloseable {
         get() = state.sheet != null
 
     init {
-        if (authenticated) authenticate()
+        if (authenticated) authenticate(capability)
     }
 
     fun attachSecureStore(store: SecureStorePort) {
@@ -48,6 +61,31 @@ internal class AppShell(authenticated: Boolean) : AutoCloseable {
 
     fun aliasRows(query: AliasQuery, nowUnix: Long): AliasPage =
         core.aliasRows(query, nowUnix)
+
+    fun autofillSuggestions(hostOrPackage: String, nowUnix: Long): List<AliasRow> =
+        core.autofillSuggestions(hostOrPackage, nowUnix)
+
+    fun extractServiceLabel(rawHostOrPackage: String): String =
+        core.extractServiceLabel(rawHostOrPackage)
+
+    fun computeOverviewSnapshot(
+        rawStatsJson: String,
+        rawSubscriptionJson: String,
+        trackersBlocked: Boolean,
+        pgpActive: Boolean,
+        headerStripped: Boolean,
+        nowUnix: Long
+    ): OverviewSnapshot = core.computeOverviewSnapshot(
+        rawStatsJson = rawStatsJson,
+        rawSubscriptionJson = rawSubscriptionJson,
+        trackersBlocked = trackersBlocked,
+        pgpActive = pgpActive,
+        headerStripped = headerStripped,
+        nowUnix = nowUnix
+    )
+
+    fun decodeTrackersDeepLink(rawUrlOrFragment: String): TrackersReportResult =
+        core.decodeTrackersDeepLink(rawUrlOrFragment)
 
     fun clearCachedAliases() {
         core.clearCachedAliases()
@@ -125,6 +163,26 @@ internal class AppShell(authenticated: Boolean) : AutoCloseable {
         core.passkeyRegisterFinish(ceremonyCookie, credentialJson)
     }
 
+    suspend fun stepUpPassword(password: String): ApiCallResult = withContext(Dispatchers.IO) {
+        core.stepUpPassword(password)
+    }
+
+    suspend fun stepUpPasskeyBegin(): ApiCallResult = withContext(Dispatchers.IO) {
+        core.stepUpPasskeyBegin()
+    }
+
+    suspend fun stepUpPasskeyFinish(
+        ceremonyCookie: String,
+        credentialJson: String
+    ): ApiCallResult = withContext(Dispatchers.IO) {
+        core.stepUpPasskeyFinish(ceremonyCookie, credentialJson)
+    }
+
+    suspend fun executeControllerAction(action: String, paramsJson: String): ApiCallResult =
+        withContext(Dispatchers.IO) {
+            core.executeControllerAction(action, paramsJson)
+        }
+
     suspend fun apiRequest(
         method: String,
         path: String,
@@ -150,6 +208,15 @@ internal class AppShell(authenticated: Boolean) : AutoCloseable {
         core.fetchAliases(search, status, wildcard, page.coerceAtLeast(1).toUInt())
     }
 
+    suspend fun createQuickAlias(
+        domain: String,
+        recipient: String,
+        aliasFormat: String,
+        description: String = ""
+    ): ApiCallResult = withContext(Dispatchers.IO) {
+        core.createQuickAlias(domain, recipient, aliasFormat, description)
+    }
+
     suspend fun createAlias(requestJson: String): ApiCallResult = withContext(Dispatchers.IO) {
         core.createAlias(requestJson)
     }
@@ -172,7 +239,8 @@ internal class AppShell(authenticated: Boolean) : AutoCloseable {
         core.logoutSession().also { state = core.state() }
     }
 
-    fun authenticate(): Boolean = send(AppEvent.Authenticate)
+    fun authenticate(capability: SessionCapability = SessionCapability.FULL_WEB): Boolean =
+        send(AppEvent.Authenticate(capability))
 
     fun signOut(): Boolean = send(AppEvent.SignOut)
 
@@ -240,15 +308,14 @@ private fun ActiveSheet.toSheet(): Sheet? = when (this) {
     ActiveSheet.CreateAlias -> Sheet.CREATE_ALIAS
     ActiveSheet.FilterOptions -> Sheet.FILTER_OPTIONS
     ActiveSheet.ProfileMenu -> Sheet.PROFILE_MENU
-    ActiveSheet.AppearanceSheet -> Sheet.APPEARANCE
     ActiveSheet.DiagnosticsSheet -> Sheet.DIAGNOSTICS
     ActiveSheet.AccountSheet -> Sheet.ACCOUNT
     ActiveSheet.AnnouncementsSheet -> Sheet.ANNOUNCEMENTS
-    ActiveSheet.TrackersReportSheet -> Sheet.TRACKERS_REPORT
-    ActiveSheet.PrivacyLabSheet -> Sheet.PRIVACY_LAB
+    is ActiveSheet.TrackersReportSheet -> Sheet.TRACKERS_REPORT
     is ActiveSheet.ManageAlias -> Sheet.MANAGE_ALIAS
     is ActiveSheet.WildcardGen -> Sheet.WILDCARD_GEN
     is ActiveSheet.ReverseSend -> Sheet.REVERSE_SEND
+    is ActiveSheet.StepUpAuth -> Sheet.STEP_UP_AUTH
     is ActiveSheet.ConfirmDelete -> Sheet.CONFIRM_DELETE
     ActiveSheet.ConfirmLogout -> Sheet.CONFIRM_LOGOUT
 }

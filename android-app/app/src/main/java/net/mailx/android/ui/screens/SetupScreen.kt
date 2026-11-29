@@ -36,8 +36,8 @@ import net.mailx.android.ui.components.MailxSegmentedControl
 import net.mailx.android.ui.components.MailxTonalButton
 import net.mailx.android.ui.components.mailxTextFieldColors
 import net.mailx.android.ui.model.AuthUiState
+import net.mailx.android.ui.theme.LocalMailxSemanticColors
 import net.mailx.android.ui.theme.MailxIcons
-import net.mailx.android.ui.theme.MailxPalette
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -57,6 +57,8 @@ fun SetupScreen(
     onConfirmPasswordReset: (otpToken: String, newPassword: String) -> Unit = { _, _ -> }
 ) {
     val context = LocalContext.current
+    val scheme = MaterialTheme.colorScheme
+    val semantics = LocalMailxSemanticColors.current
     var showSecret by remember { mutableStateOf(false) }
     var showResetPasswordDialog by remember { mutableStateOf(false) }
 
@@ -69,7 +71,7 @@ fun SetupScreen(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(MaterialTheme.colorScheme.background)
+                .background(scheme.background)
                 .windowInsetsPadding(WindowInsets.safeDrawing)
         ) {
             Column(
@@ -81,11 +83,11 @@ fun SetupScreen(
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Surface(
-                    shape = RoundedCornerShape(24.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    shape = RoundedCornerShape(20.dp),
+                    color = scheme.surfaceContainerLow,
                     border = BorderStroke(
-                        width = 1.dp,
-                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)
+                        width = 0.75.dp,
+                        color = scheme.outlineVariant
                     ),
                     modifier = Modifier.fillMaxWidth()
                 ) {
@@ -95,7 +97,7 @@ fun SetupScreen(
                             .background(
                                 Brush.horizontalGradient(
                                     colors = listOf(
-                                        MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
+                                        scheme.primary.copy(alpha = 0.08f),
                                         Color.Transparent
                                     )
                                 )
@@ -105,19 +107,16 @@ fun SetupScreen(
                         horizontalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
                         Surface(
-                            shape = RoundedCornerShape(16.dp),
-                            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.20f),
-                            border = BorderStroke(
-                                width = 1.dp,
-                                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
-                            ),
-                            modifier = Modifier.size(50.dp)
+                            shape = RoundedCornerShape(14.dp),
+                            color = scheme.surfaceContainerHigh,
+                            border = BorderStroke(0.75.dp, scheme.outlineVariant),
+                            modifier = Modifier.size(48.dp)
                         ) {
                             Box(contentAlignment = Alignment.Center) {
                                 Image(
                                     painter = painterResource(id = net.mailx.android.R.drawable.ic_mailx_web_mark),
-                                    contentDescription = "Mailx web logo",
-                                    modifier = Modifier.size(34.dp)
+                                    contentDescription = "Mailx logo",
+                                    modifier = Modifier.size(30.dp)
                                 )
                             }
                         }
@@ -134,18 +133,17 @@ fun SetupScreen(
                                     text = "Mailx",
                                     style = MaterialTheme.typography.headlineSmall,
                                     fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.onSurface
+                                    color = scheme.onSurface
                                 )
                                 Surface(
-                                    shape = RoundedCornerShape(50),
-                                    color = MailxPalette.ReplySky.copy(alpha = 0.16f),
-                                    border = BorderStroke(0.75.dp, MailxPalette.ReplySky.copy(alpha = 0.38f))
+                                    shape = RoundedCornerShape(8.dp),
+                                    color = semantics.relayContainer
                                 ) {
                                     Text(
                                         text = "Rust Core",
-                                        fontSize = 10.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = MailxPalette.ReplySky,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = semantics.onRelayContainer,
                                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
                                     )
                                 }
@@ -153,24 +151,21 @@ fun SetupScreen(
                             Text(
                                 text = "Your inbox. Your privacy.",
                                 style = MaterialTheme.typography.titleSmall,
-                                color = MailxPalette.BrandPrimaryAccent
+                                color = scheme.onSurface
                             )
                             Text(
                                 text = "Private alias management, PGP forwarding & local tracker inspection",
                                 style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = scheme.onSurfaceVariant
                             )
                         }
                     }
                 }
 
                 Surface(
-                    shape = RoundedCornerShape(24.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    border = BorderStroke(
-                        width = 1.dp,
-                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
-                    ),
+                    shape = RoundedCornerShape(20.dp),
+                    color = scheme.surfaceContainerLow,
+                    border = BorderStroke(0.75.dp, scheme.outlineVariant),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(
@@ -187,8 +182,8 @@ fun SetupScreen(
                             Text(
                                 text = "Instance & Authentication",
                                 style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurface
+                                fontWeight = FontWeight.SemiBold,
+                                color = scheme.onSurface
                             )
                             Surface(
                                 onClick = {
@@ -199,26 +194,26 @@ fun SetupScreen(
                                     }
                                     onLoginModeChange("access_key")
                                 },
-                                shape = RoundedCornerShape(50),
-                                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.15f),
-                                border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f))
+                                shape = RoundedCornerShape(10.dp),
+                                color = scheme.surfaceContainerHigh,
+                                border = BorderStroke(0.75.dp, scheme.outlineVariant)
                             ) {
                                 Row(
-                                    modifier = Modifier.padding(horizontal = 11.dp, vertical = 5.5.dp),
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(5.dp)
                                 ) {
                                     Icon(
                                         imageVector = MailxIcons.ClipboardPaste,
                                         contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size(13.5.dp)
+                                        tint = scheme.primary,
+                                        modifier = Modifier.size(14.dp)
                                     )
                                     Text(
                                         text = "Paste Key",
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.primary
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = scheme.onSurface
                                     )
                                 }
                             }
@@ -383,7 +378,7 @@ fun SetupScreen(
                             MailxTonalButton(
                                 text = "Sign in with Passkey",
                                 icon = MailxIcons.Passkey,
-                                accentColor = MailxPalette.ReplySky,
+                                accentColor = semantics.relay,
                                 enabled = !authState.isLoading,
                                 onClick = { onConnectWithPasskey(context) },
                                 modifier = Modifier.fillMaxWidth(),
@@ -394,12 +389,9 @@ fun SetupScreen(
                 }
 
                 Surface(
-                    shape = RoundedCornerShape(20.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    border = BorderStroke(
-                        width = 1.dp,
-                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.50f)
-                    ),
+                    shape = RoundedCornerShape(16.dp),
+                    color = scheme.surfaceContainerLow,
+                    border = BorderStroke(0.75.dp, scheme.outlineVariant),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Row(
@@ -416,20 +408,20 @@ fun SetupScreen(
                             Icon(
                                 imageVector = MailxIcons.Globe,
                                 contentDescription = null,
-                                tint = MailxPalette.ReplySky,
+                                tint = semantics.relay,
                                 modifier = Modifier.size(16.dp)
                             )
                             Text(
                                 text = authState.baseUrl.ifBlank { "https://api.mailx.net" },
                                 fontSize = 12.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = scheme.onSurfaceVariant
                             )
                         }
                         Text(
                             text = "Zero-knowledge memory drop",
-                            fontSize = 11.sp,
+                            fontSize = 12.sp,
                             fontWeight = FontWeight.SemiBold,
-                            color = MailxPalette.ForwardedGreen
+                            color = semantics.forwarded
                         )
                     }
                 }

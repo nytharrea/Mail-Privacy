@@ -8,11 +8,14 @@
 |---|---|---|
 | `MailxCore` (object) | `MailxCore()` | process-scoped state owner; create one per ViewModel and `close()` it in `onCleared` |
 | `Route` (enum) | `enum class` | `HOME`, `ALIASES`, `RECIPIENTS`, `RULES`, `SETTINGS` |
-| `Sheet` (enum) | `enum class` | one entry per sheet kind |
-| `AppState` (record) | data class | `route`, `sheet`, `authenticated`, `canGoBack`, `revision` |
-| `AppEvent` (enum with data) | sealed class | `Authenticate`, `SignOut`, `Navigate(route)`, `OpenSheet(sheet)`, `CloseSheet`, `Back` |
-| `MailxCoreError` (error) | exception | `AuthenticationRequired`, `NothingToGoBack` |
-| `SecureStorePort` (foreign trait) | interface | implemented by Android; not wired yet |
+| `Sheet` (enum) | `enum class` | 13 typed sheet kinds including `STEP_UP_AUTH` |
+| `SessionCapability` (enum) | `enum class` | `FULL_WEB`, `ACCESS_KEY_LITE` |
+| `AppState` (record) | data class | `route`, `sheet`, `authenticated`, `sessionCapability`, `canGoBack`, `revision` |
+| `AppEvent` (enum with data) | sealed class | `Authenticate`, `SetSessionCapability`, `SignOut`, `Navigate(route)`, `OpenSheet(sheet)`, `CloseSheet`, `Back` |
+| `OverviewSnapshot` (record) | data class | unified telemetry, 7D/90D series, `SubscriptionBanner`, spotlight alias, capability flags |
+| `TrackersReportResult` (record) | data class | offline `#fragment` / deep-link decoder output |
+| `MailxCoreError` (error) | exception | `AuthenticationRequired`, `NothingToGoBack`, `WebSessionRequired` |
+| `SecureStorePort` (foreign trait) | interface | implemented by `AndroidSecureStoreAdapter` (Tink + Android Keystore) |
 
 `MailxCore.dispatch(event)` returns the next `AppState` or throws; a rejected event leaves the state untouched. `MailxCore.state()` returns the current snapshot.
 
@@ -28,7 +31,7 @@ Manual equivalent:
 
 ```bash
 cargo ndk -t arm64-v8a -o android-app/app/src/main/jniLibs \
-  build --release -p mailx-core --features "network,jni,uniffi"
+  build --release -p mailx-core --features "network,uniffi"
 uniffi-bindgen generate --library android-app/app/src/main/jniLibs/arm64-v8a/libmailx_core.so \
   --language kotlin --no-format --out-dir android-app/app/src/main/java
 ```

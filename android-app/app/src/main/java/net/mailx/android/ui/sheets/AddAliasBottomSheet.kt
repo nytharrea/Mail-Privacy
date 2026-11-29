@@ -1,31 +1,18 @@
 package net.mailx.android.ui.sheets
 
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -33,13 +20,15 @@ import androidx.compose.ui.unit.sp
 import net.mailx.android.core.MailxRustBridge
 import net.mailx.android.ui.components.MailxPrimaryButton
 import net.mailx.android.ui.components.MailxSegmentedControl
+import net.mailx.android.ui.components.MailxSheetScaffold
 import net.mailx.android.ui.components.mailxTextFieldColors
 import net.mailx.android.ui.model.DefaultsUiState
 import net.mailx.android.ui.model.UiCustomDomain
 import net.mailx.android.ui.model.UiWildcardDomainInfo
+import net.mailx.android.ui.model.formatAliasTypeLabel
+import net.mailx.android.ui.theme.LocalMailxSemanticColors
 import net.mailx.android.ui.theme.LocalReducedMotion
 import net.mailx.android.ui.theme.MailxIcons
-import net.mailx.android.ui.theme.MailxPalette
 import org.json.JSONObject
 import kotlin.random.Random
 
@@ -69,8 +58,9 @@ fun AddAliasBottomSheet(
     onDismiss: () -> Unit,
     onCreateAlias: (requestJson: String) -> Unit
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val reducedMotion = LocalReducedMotion.current
+    val scheme = MaterialTheme.colorScheme
+    val semantics = LocalMailxSemanticColors.current
 
     var selectedDomain by remember { mutableStateOf(defaultsState.defaultDomain.ifEmpty { "mailx.net" }) }
     var selectedFormat by remember { mutableStateOf(defaultsState.defaultFormat.ifEmpty { "words" }) }
@@ -89,29 +79,6 @@ fun AddAliasBottomSheet(
         )
     }
     var isSubmitting by remember { mutableStateOf(false) }
-    var previewSeed by remember { mutableIntStateOf(0) }
-
-    val spinAngle by animateFloatAsState(
-        targetValue = previewSeed * 180f,
-        animationSpec = if (reducedMotion) snap() else spring(
-            dampingRatio = Spring.DampingRatioLowBouncy,
-            stiffness = Spring.StiffnessMediumLow
-        ),
-        label = "preview_spin"
-    )
-
-    val rustCandidatePreview = remember(selectedDomain, selectedFormat, previewSeed) {
-        if (selectedFormat in listOf("words", "random", "uuid")) {
-            runCatching {
-                val res = JSONObject(
-                    MailxRustBridge.nativeGeneratePassphraseAndCandidate(selectedFormat, selectedDomain, 4)
-                )
-                res.optJSONObject("data")?.optJSONObject("alias_candidate")
-            }.getOrNull()
-        } else {
-            null
-        }
-    }
 
     val matchingCustomDomain = remember(selectedDomain, customDomains) {
         customDomains.find { it.name.equals(selectedDomain, ignoreCase = true) }
@@ -139,96 +106,59 @@ fun AddAliasBottomSheet(
 
     val fieldColors = mailxTextFieldColors()
 
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-        containerColor = MaterialTheme.colorScheme.surface,
-        dragHandle = { BottomSheetDefaults.DragHandle() }
+    MailxSheetScaffold(
+        title = "Create New Alias",
+        subtitle = "Select domain, generation format, and forwarding destination",
+        onDismiss = onDismiss
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 18.dp)
-                .padding(bottom = 28.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
-        ) {
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(
-                    text = "Create New Alias",
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-                Text(
-                    text = "Select domain, generation format, and routing destination",
-                    fontSize = 12.5.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-
+        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(
-                    text = "DOMAIN",
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 0.75.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    text = "Domain",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = scheme.onSurfaceVariant
                 )
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(7.dp)
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     val domains = defaultsState.availableDomains.ifEmpty { listOf("mailx.net") }
                     domains.forEach { dom ->
                         val isSelected = selectedDomain.equals(dom, ignoreCase = true)
                         val pillBg by animateColorAsState(
-                            targetValue = if (isSelected) {
-                                MailxPalette.ReplySky.copy(alpha = 0.18f)
-                            } else {
-                                MaterialTheme.colorScheme.surfaceContainerLow
-                            },
-                            animationSpec = tween(150),
+                            targetValue = if (isSelected) semantics.relayContainer else scheme.surfaceContainer,
+                            animationSpec = if (reducedMotion) snap() else tween(150),
                             label = "dom_bg_$dom"
                         )
                         Surface(
                             onClick = { selectedDomain = dom },
-                            shape = RoundedCornerShape(50),
+                            shape = RoundedCornerShape(12.dp),
                             color = pillBg,
                             border = BorderStroke(
-                                width = 1.dp,
-                                color = if (isSelected) {
-                                    MailxPalette.ReplySky.copy(alpha = 0.65f)
-                                } else {
-                                    MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
-                                }
+                                width = 0.75.dp,
+                                color = if (isSelected) semantics.relay else scheme.outlineVariant
                             )
                         ) {
                             Row(
-                                modifier = Modifier.padding(horizontal = 13.dp, vertical = 8.dp),
+                                modifier = Modifier.padding(horizontal = 13.dp, vertical = 9.dp),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
                                 Text(
                                     text = "@$dom",
-                                    fontSize = 12.5.sp,
+                                    fontSize = 13.sp,
                                     fontFamily = FontFamily.Monospace,
-                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                    color = if (isSelected) {
-                                        MailxPalette.ReplySky
-                                    } else {
-                                        MaterialTheme.colorScheme.onSurface
-                                    }
+                                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                                    color = if (isSelected) semantics.onRelayContainer else scheme.onSurface
                                 )
                                 if (isSelected) {
                                     Icon(
                                         imageVector = MailxIcons.Check,
                                         contentDescription = null,
-                                        tint = MailxPalette.ReplySky,
-                                        modifier = Modifier.size(13.dp)
+                                        tint = semantics.onRelayContainer,
+                                        modifier = Modifier.size(14.dp)
                                     )
                                 }
                             }
@@ -239,153 +169,104 @@ fun AddAliasBottomSheet(
 
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(
-                    text = "GENERATION FORMAT",
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 0.75.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    text = "Generation Format",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = scheme.onSurfaceVariant
                 )
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(7.dp)
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     formats.forEach { (fmtKey, fmtLabel) ->
                         val isSelected = selectedFormat == fmtKey
                         val chipBg by animateColorAsState(
-                            targetValue = if (isSelected) {
-                                MaterialTheme.colorScheme.primary
-                            } else {
-                                MaterialTheme.colorScheme.surfaceContainerLow
-                            },
-                            animationSpec = tween(150),
+                            targetValue = if (isSelected) scheme.primary else scheme.surfaceContainer,
+                            animationSpec = if (reducedMotion) snap() else tween(150),
                             label = "fmt_bg_$fmtKey"
                         )
                         Surface(
                             onClick = { selectedFormat = fmtKey },
-                            shape = RoundedCornerShape(50),
+                            shape = RoundedCornerShape(12.dp),
                             color = chipBg,
                             border = BorderStroke(
-                                width = 1.dp,
-                                color = if (isSelected) {
-                                    MaterialTheme.colorScheme.primary
-                                } else {
-                                    MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
-                                }
+                                width = 0.75.dp,
+                                color = if (isSelected) scheme.primary else scheme.outlineVariant
                             )
                         ) {
                             Text(
                                 text = fmtLabel,
-                                fontSize = 12.5.sp,
-                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                color = if (isSelected) {
-                                    Color.White
-                                } else {
-                                    MaterialTheme.colorScheme.onSurface
-                                },
-                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
+                                fontSize = 13.sp,
+                                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                                color = if (isSelected) scheme.onPrimary else scheme.onSurface,
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp)
                             )
                         }
                     }
                 }
             }
 
-            AnimatedVisibility(visible = rustCandidatePreview != null) {
-                rustCandidatePreview?.let { cand ->
-                    val sampleAddress = cand.optString("address")
-                    val entropyBits = cand.optDouble("entropy_bits", 0.0)
-                    Surface(
-                        shape = RoundedCornerShape(18.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainerLow,
-                        border = BorderStroke(
-                            width = 1.dp,
-                            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)
-                        ),
-                        modifier = Modifier.fillMaxWidth()
+            AnimatedVisibility(visible = selectedFormat in listOf("words", "random", "uuid")) {
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = scheme.surfaceContainer,
+                    border = BorderStroke(0.75.dp, scheme.outlineVariant),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 14.dp, vertical = 11.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column(
-                                modifier = Modifier.weight(1f),
-                                verticalArrangement = Arrangement.spacedBy(2.dp)
-                            ) {
-                                Text(
-                                    text = "RUST SAMPLE (${"%.0f".format(entropyBits)} BITS ENTROPY)",
-                                    fontSize = 9.5.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    letterSpacing = 0.5.sp,
-                                    color = MaterialTheme.colorScheme.primary
-                                )
-                                AnimatedContent(
-                                    targetState = sampleAddress,
-                                    transitionSpec = {
-                                        (fadeIn(tween(140)) + slideInVertically { it / 3 })
-                                            .togetherWith(fadeOut(tween(100)) + slideOutVertically { -it / 3 })
-                                    },
-                                    label = "sample_addr_anim"
-                                ) { addr ->
-                                    Text(
-                                        text = addr,
-                                        fontSize = 12.5.sp,
-                                        fontFamily = FontFamily.Monospace,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = MaterialTheme.colorScheme.onSurface
-                                    )
-                                }
-                            }
-                            Surface(
-                                onClick = { previewSeed++ },
-                                shape = CircleShape,
-                                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f),
-                                border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.38f)),
-                                modifier = Modifier.size(34.dp)
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Icon(
-                                        imageVector = MailxIcons.RefreshCw,
-                                        contentDescription = "Sample another candidate",
-                                        tint = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier
-                                            .size(15.dp)
-                                            .graphicsLayer { rotationZ = spinAngle }
-                                    )
-                                }
-                            }
+                        Icon(
+                            imageVector = MailxIcons.Server,
+                            contentDescription = null,
+                            tint = scheme.primary,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(
+                                text = "Server-Generated ${formatAliasTypeLabel(selectedFormat)}",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = scheme.onSurface
+                            )
+                            Text(
+                                text = "The Mailx server assigns the exact unique address on @$selectedDomain when created.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = scheme.onSurfaceVariant
+                            )
                         }
                     }
                 }
             }
 
             AnimatedVisibility(visible = selectedFormat == "custom") {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     OutlinedTextField(
                         value = customLocalPart,
                         onValueChange = { customLocalPart = it.trim() },
                         label = { Text("Custom Local Part (1-64 chars)") },
                         suffix = { Text("@$selectedDomain") },
                         singleLine = true,
-                        shape = RoundedCornerShape(16.dp),
+                        shape = RoundedCornerShape(14.dp),
                         colors = fieldColors,
                         modifier = Modifier.fillMaxWidth()
                     )
                     if (matchingCustomDomain == null) {
                         Text(
                             text = "Custom local parts require a verified custom domain.",
-                            fontSize = 11.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            style = MaterialTheme.typography.bodySmall,
+                            color = scheme.onSurfaceVariant
                         )
                     }
                 }
             }
 
             AnimatedVisibility(visible = selectedFormat == "wildcard") {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -405,7 +286,10 @@ fun AddAliasBottomSheet(
                             },
                             label = { Text("Suffix (6-12 chars)") },
                             trailingIcon = {
-                                IconButton(onClick = { wildcardLocalPart = randomAlphanumeric(8) }) {
+                                IconButton(
+                                    onClick = { wildcardLocalPart = randomAlphanumeric(8) },
+                                    modifier = Modifier.size(48.dp)
+                                ) {
                                     Icon(
                                         MailxIcons.RefreshCw,
                                         contentDescription = "Random Suffix",
@@ -414,19 +298,16 @@ fun AddAliasBottomSheet(
                                 }
                             },
                             singleLine = true,
-                            shape = RoundedCornerShape(16.dp),
+                            shape = RoundedCornerShape(14.dp),
                             colors = fieldColors,
                             modifier = Modifier.weight(1f)
                         )
                     }
                     Text(
-                        text = "Preview: *${wildcardDelimiter}${wildcardLocalPart}@$selectedDomain (${wildcardDomainInfo.count}/${wildcardDomainInfo.limit} used)",
-                        fontSize = 11.5.sp,
-                        color = if (wildcardDomainInfo.isAtLimit) {
-                            MaterialTheme.colorScheme.error
-                        } else {
-                            MaterialTheme.colorScheme.primary
-                        }
+                        text = "Pattern: *${wildcardDelimiter}${wildcardLocalPart}@$selectedDomain (${wildcardDomainInfo.count}/${wildcardDomainInfo.limit} used)",
+                        style = MaterialTheme.typography.bodySmall,
+                        fontFamily = FontFamily.Monospace,
+                        color = if (wildcardDomainInfo.isAtLimit) scheme.error else semantics.relay
                     )
                 }
             }
@@ -436,7 +317,7 @@ fun AddAliasBottomSheet(
                 onValueChange = { description = it },
                 label = { Text("Description / Service Note (Optional)") },
                 singleLine = true,
-                shape = RoundedCornerShape(16.dp),
+                shape = RoundedCornerShape(14.dp),
                 colors = fieldColors,
                 modifier = Modifier.fillMaxWidth()
             )
@@ -446,7 +327,7 @@ fun AddAliasBottomSheet(
                 onValueChange = { fromName = it },
                 label = { Text("Sender Display Name (Optional)") },
                 singleLine = true,
-                shape = RoundedCornerShape(16.dp),
+                shape = RoundedCornerShape(14.dp),
                 colors = fieldColors,
                 modifier = Modifier.fillMaxWidth()
             )
@@ -454,17 +335,15 @@ fun AddAliasBottomSheet(
             if (defaultsState.availableRecipients.isNotEmpty()) {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(
-                        text = "FORWARDING RECIPIENT(S)",
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = 0.75.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        text = "Forwarding Recipients",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = scheme.onSurfaceVariant
                     )
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(7.dp)
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         defaultsState.availableRecipients.forEach { rec ->
                             val isChecked = selectedRecipients.contains(rec)
@@ -478,23 +357,15 @@ fun AddAliasBottomSheet(
                                     }
                                     selectedRecipients = next
                                 },
-                                shape = RoundedCornerShape(50),
-                                color = if (isChecked) {
-                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
-                                } else {
-                                    MaterialTheme.colorScheme.surfaceContainerLow
-                                },
+                                shape = RoundedCornerShape(12.dp),
+                                color = if (isChecked) scheme.primaryContainer else scheme.surfaceContainer,
                                 border = BorderStroke(
-                                    width = 1.dp,
-                                    color = if (isChecked) {
-                                        MaterialTheme.colorScheme.primary.copy(alpha = 0.60f)
-                                    } else {
-                                        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
-                                    }
+                                    width = 0.75.dp,
+                                    color = if (isChecked) scheme.primary else scheme.outlineVariant
                                 )
                             ) {
                                 Row(
-                                    modifier = Modifier.padding(horizontal = 13.dp, vertical = 8.dp),
+                                    modifier = Modifier.padding(horizontal = 13.dp, vertical = 9.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
@@ -502,19 +373,15 @@ fun AddAliasBottomSheet(
                                         Icon(
                                             imageVector = MailxIcons.Check,
                                             contentDescription = null,
-                                            tint = MaterialTheme.colorScheme.primary,
-                                            modifier = Modifier.size(13.dp)
+                                            tint = scheme.onPrimaryContainer,
+                                            modifier = Modifier.size(14.dp)
                                         )
                                     }
                                     Text(
                                         text = rec,
                                         fontSize = 12.sp,
-                                        fontWeight = if (isChecked) FontWeight.Bold else FontWeight.Medium,
-                                        color = if (isChecked) {
-                                            MaterialTheme.colorScheme.primary
-                                        } else {
-                                            MaterialTheme.colorScheme.onSurface
-                                        }
+                                        fontWeight = if (isChecked) FontWeight.SemiBold else FontWeight.Medium,
+                                        color = if (isChecked) scheme.onPrimaryContainer else scheme.onSurface
                                     )
                                 }
                             }
@@ -523,26 +390,8 @@ fun AddAliasBottomSheet(
                 }
             }
 
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.padding(horizontal = 4.dp)
-            ) {
-                Icon(
-                    imageVector = MailxIcons.Server,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(16.dp)
-                )
-                Text(
-                    text = "Created on $selectedDomain when you tap Create",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-
             MailxPrimaryButton(
-                text = if (isSubmitting) "Creating..." else "Create & copy",
+                text = if (isSubmitting) "Creating..." else "Create & Copy",
                 icon = MailxIcons.Copy,
                 enabled = !isSubmitting &&
                     (selectedFormat != "custom" || customLocalPart.isNotBlank()) &&

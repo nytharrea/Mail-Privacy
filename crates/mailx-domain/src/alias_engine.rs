@@ -59,6 +59,8 @@ pub struct AliasDashboardMetrics {
     pub deleted_count: usize,
     pub custom_domain_count: usize,
     pub paused_count: usize,
+    pub high_spam_count: usize,
+    pub broken_domain_count: usize,
     pub total_forwards: i64,
     pub total_blocks: i64,
     pub total_replies: i64,
@@ -78,6 +80,19 @@ pub fn is_alias_deleted(alias: &Alias) -> bool {
     }
 }
 
+pub fn is_alias_high_spam(alias: &Alias) -> bool {
+    !is_alias_deleted(alias)
+        && alias.stats.blocks >= 3
+        && alias.stats.blocks >= alias.stats.forwards
+}
+
+/// True when a custom-domain alias belongs to a disabled or unverified custom domain.
+pub fn is_alias_domain_broken(alias: &Alias) -> bool {
+    !is_alias_deleted(alias)
+        && alias.is_custom_domain
+        && (!alias.is_domain_enabled || alias.is_domain_verified == Some(false))
+}
+
 pub fn alias_total_activity(alias: &Alias) -> i64 {
     alias
         .stats
@@ -91,7 +106,10 @@ pub fn matches_chip_filter(alias: &Alias, chip_key: &str) -> bool {
     let deleted = is_alias_deleted(alias);
     match chip_key.trim() {
         "pinned_only" => alias.pinned && !deleted,
+        "high_spam" => is_alias_high_spam(alias),
         "wildcard_only" => alias.wildcard && !deleted,
+        "catch_all" => alias.origin == 1 && !deleted,
+        "broken_domain" => is_alias_domain_broken(alias),
         "active" => alias.enabled && !deleted,
         "inactive" => !alias.enabled && !deleted,
         "deleted" => deleted,
@@ -212,6 +230,12 @@ pub fn compute_dashboard_metrics(aliases: &[Alias]) -> AliasDashboardMetrics {
             if alias.is_paused() {
                 metrics.paused_count += 1;
             }
+            if is_alias_high_spam(alias) {
+                metrics.high_spam_count += 1;
+            }
+            if is_alias_domain_broken(alias) {
+                metrics.broken_domain_count += 1;
+            }
         }
     }
 
@@ -222,7 +246,7 @@ pub fn compute_dashboard_metrics(aliases: &[Alias]) -> AliasDashboardMetrics {
 
     metrics.spotlight_ids = non_deleted
         .into_iter()
-        .take(4)
+        .take(5)
         .map(|a| a.id.clone())
         .collect();
 
@@ -239,8 +263,28 @@ pub fn merge_alias_collections(primary: &[Alias], secondary: &[Alias]) -> Vec<Al
     out
 }
 
+/// Official `ivpn/mailx` alias origin (`api/internal/model/alias.go`):
+/// 0 = Manual, 1 = Inbound (Catch-all), 2 = Import.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum AliasOrigin {
+    Manual,
+    Inbound,
+    Import,
+}
+
+impl AliasOrigin {
+    pub fn from_api_code(code: i32) -> Self {
+        match code {
+            1 => Self::Inbound,
+            2 => Self::Import,
+            _ => Self::Manual,
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum AliasChip {
+    BrokenDomain,
     HighSpam,
     Paused { days_left: u32 },
     Disabled,
@@ -260,6 +304,10 @@ pub struct AliasRow {
     pub domain: String,
     pub description: String,
     pub kind: AliasKind,
+    pub origin: AliasOrigin,
+    pub domain_broken: bool,
+    pub enabled: bool,
+    pub deleted: bool,
     pub chip: Option<AliasChip>,
     pub pinned: bool,
     pub tint: u8,
@@ -368,8 +416,10 @@ pub fn paused_days_left(alias: &Alias, now_unix: i64) -> Option<u32> {
 }
 
 pub fn chip_for(alias: &Alias, now_unix: i64) -> Option<AliasChip> {
-    let stats = &alias.stats;
-    if !is_alias_deleted(alias) && stats.blocks >= 3 && stats.blocks >= stats.forwards {
+    if is_alias_domain_broken(alias) {
+        return Some(AliasChip::BrokenDomain);
+    }
+    if is_alias_high_spam(alias) {
         return Some(AliasChip::HighSpam);
     }
     if let Some(days_left) = paused_days_left(alias, now_unix) {
@@ -397,6 +447,10 @@ pub fn row_for(alias: &Alias, now_unix: i64) -> AliasRow {
         domain,
         description: alias.description.clone(),
         kind,
+        origin: AliasOrigin::from_api_code(alias.origin),
+        domain_broken: is_alias_domain_broken(alias),
+        enabled: alias.enabled,
+        deleted: is_alias_deleted(alias),
         chip: chip_for(alias, now_unix),
         pinned: alias.pinned,
         tint: tint_for(&alias.name),
@@ -412,6 +466,122 @@ pub fn build_alias_page(aliases: &[Alias], spec: &AliasQuerySpec, now_unix: i64)
     let rows: Vec<AliasRow> = filtered.iter().map(|a| row_for(a, now_unix)).collect();
     let total = rows.len().min(u32::MAX as usize) as u32;
     AliasPage { rows, total }
+}
+
+/// Normalizes a web host (`https://login.github.com/auth`) or Android package name
+/// (`com.github.android`) into a concise service label (`github`) for Autofill
+/// matching and quick-alias descriptions.
+pub fn extract_service_label(raw_host_or_package: &str) -> String {
+    let trimmed = raw_host_or_package.trim().to_ascii_lowercase();
+    if trimmed.is_empty() {
+        return String::new();
+    }
+    let without_scheme = trimmed
+        .strip_prefix("https://")
+        .or_else(|| trimmed.strip_prefix("http://"))
+        .unwrap_or(&trimmed);
+    let host_or_pkg = without_scheme
+        .split(['/', '?', '#'])
+        .next()
+        .unwrap_or(without_scheme);
+    let host_only = host_or_pkg.split(':').next().unwrap_or(host_or_pkg);
+
+    let segments: Vec<&str> = host_only.split('.').filter(|s| !s.is_empty()).collect();
+
+    const GENERIC_PREFIXES: &[&str] = &[
+        "com", "org", "net", "io", "app", "co", "de", "uk", "fr", "tr", "me", "dev", "www", "m",
+        "mobile", "auth", "login", "accounts", "account", "id", "sso", "signin", "signup",
+        "checkout", "my",
+    ];
+    const GENERIC_SUFFIXES: &[&str] = &[
+        "android", "mobile", "app", "client", "lite", "beta", "nightly", "release", "com", "org",
+        "net", "io", "co", "gov", "edu", "uk", "de", "fr", "tr",
+    ];
+
+    let candidate = if segments.len() >= 2 && GENERIC_PREFIXES.contains(&segments[0]) {
+        // Android package style (`com.github.android`) or prefixed host (`login.stripe.com`)
+        segments
+            .iter()
+            .copied()
+            .find(|s| !GENERIC_PREFIXES.contains(s) && !GENERIC_SUFFIXES.contains(s))
+            .or_else(|| segments.get(1).copied())
+            .unwrap_or(host_only)
+    } else if segments.len() >= 2 {
+        // Regular domain (`stripe.com`, `news.ycombinator.com`)
+        segments
+            .iter()
+            .rev()
+            .copied()
+            .find(|s| !GENERIC_SUFFIXES.contains(s) && !GENERIC_PREFIXES.contains(s))
+            .or_else(|| segments.first().copied())
+            .unwrap_or(host_only)
+    } else {
+        segments.first().copied().unwrap_or(host_only)
+    };
+
+    candidate
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric() || *c == '-' || *c == '_')
+        .take(32)
+        .collect()
+}
+
+/// Resolves up to `max_results` active, non-deleted aliases that match a target
+/// website domain or Android app package name for `AutofillService`.
+pub fn resolve_autofill_suggestions(
+    aliases: &[Alias],
+    query_host_or_package: &str,
+    now_unix: i64,
+    max_results: usize,
+) -> Vec<AliasRow> {
+    let limit = max_results.clamp(1, 10);
+    let label = extract_service_label(query_host_or_package);
+    let raw_lower = query_host_or_package.trim().to_ascii_lowercase();
+
+    let mut scored: Vec<(u8, bool, i64, &Alias)> = Vec::new();
+    for alias in aliases {
+        if is_alias_deleted(alias) || !alias.enabled || alias.wildcard {
+            continue;
+        }
+        let desc_lower = alias.description.to_ascii_lowercase();
+        let name_lower = alias.name.to_ascii_lowercase();
+        let from_lower = alias.from_name.to_ascii_lowercase();
+
+        let score = if !label.is_empty() && desc_lower == label {
+            4
+        } else if !label.is_empty()
+            && (desc_lower.contains(&label)
+                || name_lower.contains(&label)
+                || from_lower.contains(&label))
+        {
+            3
+        } else if !raw_lower.is_empty()
+            && (desc_lower.contains(&raw_lower) || name_lower.contains(&raw_lower))
+        {
+            2
+        } else if label.is_empty() && alias.pinned {
+            1
+        } else {
+            0
+        };
+
+        if score > 0 {
+            scored.push((score, alias.pinned, alias.stats.forwards, alias));
+        }
+    }
+
+    scored.sort_by(|a, b| {
+        b.0.cmp(&a.0)
+            .then_with(|| b.1.cmp(&a.1))
+            .then_with(|| b.2.cmp(&a.2))
+            .then_with(|| a.3.id.cmp(&b.3.id))
+    });
+
+    scored
+        .into_iter()
+        .take(limit)
+        .map(|(_, _, _, alias)| row_for(alias, now_unix))
+        .collect()
 }
 
 #[cfg(test)]
@@ -485,16 +655,24 @@ mod tests {
     }
 
     #[test]
-    fn test_chip_priority_order_and_active_silent() {
+    fn test_chip_priority_order_including_broken_domain_and_origin() {
         let now = parse_iso_utc_unix("2026-11-27T00:00:00Z").unwrap();
         let active = sample_alias("1", "quiet.haze16@mailx.net", true, true, 12);
         assert_eq!(chip_for(&active, now), None);
+
+        let mut broken = sample_alias("0", "shop@custom.example", true, false, 1);
+        broken.is_custom_domain = true;
+        broken.is_domain_verified = Some(false);
+        broken.stats.blocks = 9;
+        assert_eq!(chip_for(&broken, now), Some(AliasChip::BrokenDomain));
+        assert!(matches_chip_filter(&broken, "broken_domain"));
 
         let mut high_spam = sample_alias("2", "river.moss88@mailx.net", false, false, 3);
         high_spam.wildcard = true;
         high_spam.paused_until = Some("2026-12-01T00:00:00Z".to_string());
         high_spam.stats.blocks = 5;
         assert_eq!(chip_for(&high_spam, now), Some(AliasChip::HighSpam));
+        assert!(matches_chip_filter(&high_spam, "high_spam"));
 
         let mut paused = sample_alias("3", "sand.drift52@mailx.net", false, false, 7);
         paused.wildcard = true;
@@ -508,7 +686,12 @@ mod tests {
         disabled.wildcard = true;
         assert_eq!(chip_for(&disabled, now), Some(AliasChip::Disabled));
 
-        let wild = sample_alias("5", "*+wild@mailx.net", true, false, 0);
+        let mut catch_all = sample_alias("5", "billing@custom.example", true, false, 4);
+        catch_all.origin = 1;
+        assert!(matches_chip_filter(&catch_all, "catch_all"));
+        assert_eq!(row_for(&catch_all, now).origin, AliasOrigin::Inbound);
+
+        let wild = sample_alias("6", "*+wild@mailx.net", true, false, 0);
         assert_eq!(chip_for(&wild, now), Some(AliasChip::Wildcard));
     }
 
@@ -543,6 +726,29 @@ mod tests {
         let t2 = tint_for("quiet.haze16@mailx.net");
         assert_eq!(t1, t2);
         assert!(t1 < 8);
+    }
+
+    #[test]
+    fn test_extract_service_label_and_autofill_suggestions() {
+        assert_eq!(
+            extract_service_label("https://login.github.com/session"),
+            "github"
+        );
+        assert_eq!(extract_service_label("com.stripe.android"), "stripe");
+        assert_eq!(extract_service_label("www.proton.me"), "proton");
+
+        let now = parse_iso_utc_unix("2026-11-27T00:00:00Z").unwrap();
+        let mut gh = sample_alias("1", "quiet.haze16@mailx.net", true, true, 128);
+        gh.description = "GitHub".to_string();
+        let mut other = sample_alias("2", "moss.pine@mailx.net", true, false, 10);
+        other.description = "News".to_string();
+        let mut disabled_gh = sample_alias("3", "old.gh@mailx.net", false, false, 4);
+        disabled_gh.description = "GitHub old".to_string();
+
+        let matches =
+            resolve_autofill_suggestions(&[other, disabled_gh, gh], "com.github.android", now, 5);
+        assert_eq!(matches.len(), 1);
+        assert_eq!(matches[0].id, "1");
     }
 
     #[test]

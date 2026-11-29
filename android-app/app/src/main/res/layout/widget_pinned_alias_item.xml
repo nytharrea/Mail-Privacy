@@ -20,9 +20,10 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:ellipsize="end"
+            android:fontFamily="monospace"
             android:maxLines="1"
             android:text="alias@mailx.net"
-            android:textColor="#DEE4E3"
+            android:textColor="@color/widget_text_primary"
             android:textSize="12sp"
             android:textStyle="bold" />
 
@@ -33,8 +34,8 @@
             android:ellipsize="end"
             android:maxLines="1"
             android:text="0 forwarded"
-            android:textColor="#BEC9C6"
-            android:textSize="10sp" />
+            android:textColor="@color/widget_text_secondary"
+            android:textSize="12sp" />
     </LinearLayout>
 
     <ImageView

@@ -4,14 +4,13 @@
 
 These capabilities already exist in the Android source and Rust/JNI runtime; the redesign keeps their existing behavior:
 
-- Alias lifecycle: create, search, filter, pin, pause, restore, delete and bulk actions.
-- Recipients and custom domains, including DNS checks.
-- Rules and blocklist management.
+- Alias lifecycle: create (including 1-tap Quick Create & Copy), search, filter (including High Spam & Catch-all), pin, pause, restore, delete, and bulk actions.
+- Recipients and custom domains, including OpenPGP key inspection (RFC-4880) and DNS checks.
+- Rules (with offline Rust rule simulator) and blocklist management.
 - Reverse-alias sending and wildcard generation.
-- Account, subscription, access keys, TOTP and passkeys.
-- CSV import/export and offline alias hygiene tools.
-- Tracker report inspection, URL sanitization, phishing/header/MIME/PGP tools and MTA diagnostics.
-- Android quick settings tile and home-screen widgets.
+- Account, subscription banners, access keys (with strict Access Key Lite route gating), TOTP (RFC-6238), Passkeys, and Step-Up Authentication (`80001`).
+- CSV import/export, offline trackers-report `#fragment` deep-link decoding, and MTA bounce diagnostics (RFC-3463).
+- Native Android integration: `MailxAutofillService`, Quick Settings tile, Launcher shortcut, and Carbon Slate v3 home-screen widgets.
 
 ## Do not add as if supported
 

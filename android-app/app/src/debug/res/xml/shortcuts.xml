@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="quick_create_alias"
+        android:enabled="true"
+        android:icon="@drawable/ic_mx_add"
+        android:shortcutShortLabel="@string/shortcut_quick_create_short"
+        android:shortcutLongLabel="@string/shortcut_quick_create_long">
+        <intent
+            android:action="net.mailx.android.action.QUICK_CREATE_ALIAS"
+            android:targetPackage="net.mailx.android.debug"
+            android:targetClass="net.mailx.android.ui.MainActivity" />
+    </shortcut>
+</shortcuts>

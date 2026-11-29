@@ -43,10 +43,15 @@ class ThemeContrastUnitTest {
             Triple("error/surface", scheme.error to scheme.surface, 4.5),
             Triple("onError/error", scheme.onError to scheme.error, 4.5),
             Triple("onErrorContainer/errorContainer", scheme.onErrorContainer to scheme.errorContainer, 4.5),
+            Triple("forwarded/surface", semantic.forwarded to scheme.surface, 4.5),
+            Triple("onForwarded/forwarded", semantic.onForwarded to semantic.forwarded, 4.5),
+            Triple("onForwardedContainer/forwardedContainer", semantic.onForwardedContainer to semantic.forwardedContainer, 4.5),
             Triple("paused/surface", semantic.paused to scheme.surface, 4.5),
             Triple("onPausedContainer/pausedContainer", semantic.onPausedContainer to semantic.pausedContainer, 4.5),
             Triple("relay/surface", semantic.relay to scheme.surface, 4.5),
             Triple("onRelayContainer/relayContainer", semantic.onRelayContainer to semantic.relayContainer, 4.5),
+            Triple("lab/surface", semantic.lab to scheme.surface, 4.5),
+            Triple("onLabContainer/labContainer", semantic.onLabContainer to semantic.labContainer, 4.5),
             Triple("outline/surface", scheme.outline to scheme.surface, 3.0),
             Triple("outline/containerHigh", scheme.outline to scheme.surfaceContainerHigh, 3.0)
         )
@@ -60,18 +65,36 @@ class ThemeContrastUnitTest {
     }
 
     @Test
-    fun darkSchemeMeetsAllSeventeenWcagContrastTargets() {
-        verifyAllPairs("Dark", graphiteMintDarkColorScheme(), graphiteMintDarkSemanticColors())
+    fun allDarkAccentSchemesMeetEveryWcagContrastTarget() {
+        for (accent in MailxAccentPalette.entries) {
+            verifyAllPairs(
+                "Dark/${accent.key}",
+                carbonSlateDarkColorScheme(accent),
+                carbonSlateDarkSemanticColors()
+            )
+        }
     }
 
     @Test
-    fun lightSchemeMeetsAllSeventeenWcagContrastTargets() {
-        verifyAllPairs("Light", graphiteMintLightColorScheme(), graphiteMintLightSemanticColors())
+    fun allLightAccentSchemesMeetEveryWcagContrastTarget() {
+        for (accent in MailxAccentPalette.entries) {
+            verifyAllPairs(
+                "Light/${accent.key}",
+                carbonSlateLightColorScheme(accent),
+                carbonSlateLightSemanticColors()
+            )
+        }
     }
 
     @Test
-    fun amoledSchemeMeetsAllSeventeenWcagContrastTargets() {
-        verifyAllPairs("AMOLED", graphiteMintAmoledColorScheme(), graphiteMintDarkSemanticColors())
+    fun allAmoledAccentSchemesMeetEveryWcagContrastTarget() {
+        for (accent in MailxAccentPalette.entries) {
+            verifyAllPairs(
+                "AMOLED/${accent.key}",
+                carbonSlateAmoledColorScheme(carbonSlateDarkColorScheme(accent)),
+                carbonSlateDarkSemanticColors()
+            )
+        }
     }
 
     @Test
@@ -83,7 +106,8 @@ class ThemeContrastUnitTest {
             MailxTypography.labelLarge,
             MailxTypography.labelMedium,
             MailxTypography.labelSmall,
-            MailxAddressStyle
+            MailxAddressStyle,
+            MailxMonoCounterStyle
         )
         for (style in styles) {
             assertTrue("Font size ${style.fontSize} below 12sp", style.fontSize.value >= 12f)

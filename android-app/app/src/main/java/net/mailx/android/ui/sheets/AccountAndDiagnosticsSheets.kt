@@ -42,10 +42,11 @@ import net.mailx.android.ui.components.MailxOptionPickerDialog
 import net.mailx.android.ui.components.MailxSectionHeader
 import net.mailx.android.ui.components.MailxSectionRow
 import net.mailx.android.ui.components.MailxSettingsGroupCard
+import net.mailx.android.ui.components.MailxSheetScaffold
 import net.mailx.android.ui.components.mailxTextFieldColors
 import net.mailx.android.ui.model.*
+import net.mailx.android.ui.theme.LocalMailxSemanticColors
 import net.mailx.android.ui.theme.MailxIcons
-import net.mailx.android.ui.theme.MailxPalette
 import org.json.JSONObject
 import java.net.URLEncoder
 
@@ -75,7 +76,8 @@ fun AccountBottomSheet(
     onConfirmDeleteAccount: (otp: String) -> Unit = {}
 ) {
     val context = LocalContext.current
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val scheme = MaterialTheme.colorScheme
+    val semantics = LocalMailxSemanticColors.current
 
     var showChangePasswordDialog by remember { mutableStateOf(false) }
     var showChangeEmailDialog by remember { mutableStateOf(false) }
@@ -119,41 +121,16 @@ fun AccountBottomSheet(
         }
     }
 
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        shape = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp),
-        containerColor = MaterialTheme.colorScheme.surface,
-        dragHandle = { BottomSheetDefaults.DragHandle() }
+    MailxSheetScaffold(
+        title = "Account & Security",
+        subtitle = userAccount.email.ifBlank { "Subscription, 2FA, passkeys & CSV" },
+        onDismiss = onDismiss
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp)
-                .padding(bottom = 28.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Text(
-                text = "Account, Subscription & Security",
-                fontSize = 17.sp,
-                fontWeight = FontWeight.SemiBold,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.fillMaxWidth()
-            )
-
-            HorizontalDivider(
-                thickness = 0.75.dp,
-                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.30f)
-            )
-
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Surface(
                 shape = RoundedCornerShape(16.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerLow,
-                border = BorderStroke(
-                    width = 1.dp,
-                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.28f)
-                ),
+                color = scheme.surfaceContainer,
+                border = BorderStroke(0.75.dp, scheme.outlineVariant),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(
@@ -165,16 +142,16 @@ fun AccountBottomSheet(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text("Subscription Status", fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                        Text("Subscription Status", fontWeight = FontWeight.SemiBold, fontSize = 15.sp, color = scheme.onSurface)
                         Surface(
                             shape = RoundedCornerShape(8.dp),
-                            color = MailxPalette.ForwardEmerald.copy(alpha = 0.16f)
+                            color = semantics.forwardedContainer
                         ) {
                             Text(
                                 text = userAccount.subStatus.ifBlank { "Active" },
-                                fontSize = 11.5.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = MailxPalette.ForwardEmerald,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = semantics.onForwardedContainer,
                                 modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
                             )
                         }
@@ -184,7 +161,7 @@ fun AccountBottomSheet(
                         Text(
                             text = "Valid Until: ${formatIsoDateShort(userAccount.subActiveUntil)}",
                             fontSize = 12.5.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = scheme.onSurfaceVariant
                         )
                     }
 
@@ -192,7 +169,7 @@ fun AccountBottomSheet(
                         Text(
                             text = "Primary Email: ${userAccount.email} (${if (userAccount.isActive) "Verified" else "Unverified"})",
                             fontSize = 12.5.sp,
-                            color = MaterialTheme.colorScheme.onSurface
+                            color = scheme.onSurface
                         )
                     }
 
@@ -200,9 +177,9 @@ fun AccountBottomSheet(
                         SelectionContainer {
                             Text(
                                 text = "Mailx ID: ${userAccount.id}",
-                                fontSize = 11.5.sp,
+                                fontSize = 12.sp,
                                 fontFamily = FontFamily.Monospace,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = scheme.onSurfaceVariant
                             )
                         }
                     }
@@ -212,7 +189,7 @@ fun AccountBottomSheet(
             if (!userAccount.isActive) {
                 Surface(
                     shape = RoundedCornerShape(14.dp),
-                    color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.65f),
+                    color = scheme.errorContainer,
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(
@@ -223,12 +200,12 @@ fun AccountBottomSheet(
                             text = "Verify Your Primary Email Address",
                             fontWeight = FontWeight.Bold,
                             fontSize = 14.sp,
-                            color = MaterialTheme.colorScheme.onErrorContainer
+                            color = scheme.onErrorContainer
                         )
                         Text(
                             text = "Enter the 6-digit OTP code sent to your primary email address to activate email forwarding:",
                             fontSize = 12.sp,
-                            color = MaterialTheme.colorScheme.onErrorContainer
+                            color = scheme.onErrorContainer
                         )
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -264,7 +241,7 @@ fun AccountBottomSheet(
                     title = "Change Primary Email",
                     description = userAccount.email.ifBlank { "Update account email address" },
                     startIcon = MailxIcons.Mail,
-                    iconTint = MailxPalette.ReplySky,
+                    iconTint = semantics.relay,
                     endIcon = MailxIcons.Edit,
                     grouped = true,
                     onClick = { showChangeEmailDialog = true }
@@ -274,7 +251,7 @@ fun AccountBottomSheet(
                     title = "Change Password",
                     description = "Update your account login password",
                     startIcon = MailxIcons.Lock,
-                    iconTint = MailxPalette.SentSlate,
+                    iconTint = scheme.secondary,
                     endIcon = MailxIcons.Edit,
                     grouped = true,
                     onClick = { showChangePasswordDialog = true }
@@ -283,8 +260,8 @@ fun AccountBottomSheet(
 
             Surface(
                 shape = RoundedCornerShape(16.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerLow,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.28f)),
+                color = scheme.surfaceContainer,
+                border = BorderStroke(0.75.dp, scheme.outlineVariant),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(
@@ -301,14 +278,10 @@ fun AccountBottomSheet(
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                             modifier = Modifier.weight(1f)
                         ) {
-                            val totpColor = if (userAccount.totpEnabled) {
-                                MailxPalette.ForwardEmerald
-                            } else {
-                                MaterialTheme.colorScheme.primary
-                            }
+                            val totpColor = if (userAccount.totpEnabled) semantics.forwarded else scheme.primary
                             Surface(
                                 shape = RoundedCornerShape(10.dp),
-                                color = totpColor.copy(alpha = 0.14f),
+                                color = scheme.surfaceContainerHigh,
                                 modifier = Modifier.size(36.dp)
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
@@ -323,7 +296,7 @@ fun AccountBottomSheet(
 
                             Column(
                                 modifier = Modifier.weight(1f),
-                                verticalArrangement = Arrangement.spacedBy(1.dp)
+                                verticalArrangement = Arrangement.spacedBy(2.dp)
                             ) {
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
@@ -333,19 +306,19 @@ fun AccountBottomSheet(
                                         text = "2FA Authenticator",
                                         fontWeight = FontWeight.SemiBold,
                                         fontSize = 14.5.sp,
-                                        color = MaterialTheme.colorScheme.onSurface,
+                                        color = scheme.onSurface,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
                                     Surface(
                                         shape = RoundedCornerShape(6.dp),
-                                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
+                                        color = scheme.surfaceContainerHigh
                                     ) {
                                         Text(
                                             text = "TOTP",
-                                            fontSize = 9.5.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = MaterialTheme.colorScheme.primary,
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = scheme.onSurfaceVariant,
                                             modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp)
                                         )
                                     }
@@ -356,25 +329,17 @@ fun AccountBottomSheet(
                                 ) {
                                     Box(
                                         modifier = Modifier
-                                            .size(6.dp)
+                                            .size(7.dp)
                                             .clip(CircleShape)
                                             .background(
-                                                if (userAccount.totpEnabled) {
-                                                    MailxPalette.ForwardEmerald
-                                                } else {
-                                                    MailxPalette.Slate500
-                                                }
+                                                if (userAccount.totpEnabled) semantics.forwarded else scheme.outline
                                             )
                                     )
                                     Text(
                                         text = if (userAccount.totpEnabled) "Enabled" else "Disabled",
                                         fontSize = 12.sp,
                                         fontWeight = FontWeight.Medium,
-                                        color = if (userAccount.totpEnabled) {
-                                            MailxPalette.ForwardEmerald
-                                        } else {
-                                            MaterialTheme.colorScheme.onSurfaceVariant
-                                        },
+                                        color = if (userAccount.totpEnabled) semantics.forwarded else scheme.onSurfaceVariant,
                                         maxLines = 1
                                     )
                                 }
@@ -387,15 +352,15 @@ fun AccountBottomSheet(
                             OutlinedButton(
                                 onClick = { showDisableTotpDialog = true },
                                 shape = RoundedCornerShape(10.dp),
-                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
-                                border = BorderStroke(1.dp, MailxPalette.BlockedRose.copy(alpha = 0.5f)),
-                                modifier = Modifier.height(32.dp)
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                border = BorderStroke(0.75.dp, scheme.error),
+                                modifier = Modifier.heightIn(min = 36.dp)
                             ) {
                                 Text(
                                     text = "Disable",
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.SemiBold,
-                                    color = MailxPalette.BlockedRose
+                                    color = scheme.error
                                 )
                             }
                         } else {
@@ -403,11 +368,11 @@ fun AccountBottomSheet(
                                 onClick = onInitiateTotp,
                                 shape = RoundedCornerShape(10.dp),
                                 colors = ButtonDefaults.filledTonalButtonColors(
-                                    containerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
-                                    contentColor = MaterialTheme.colorScheme.primary
+                                    containerColor = scheme.primaryContainer,
+                                    contentColor = scheme.onPrimaryContainer
                                 ),
-                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
-                                modifier = Modifier.height(32.dp)
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                modifier = Modifier.heightIn(min = 36.dp)
                             ) {
                                 Text(
                                     text = "Enable",
@@ -522,8 +487,7 @@ fun AccountBottomSheet(
                             val remSecs = rustTotpPreview.optInt("remaining_seconds", 30)
                             Surface(
                                 shape = RoundedCornerShape(10.dp),
-                                color = MailxPalette.ForwardedGreen.copy(alpha = 0.10f),
-                                border = BorderStroke(0.75.dp, MailxPalette.ForwardedGreen.copy(alpha = 0.28f)),
+                                color = semantics.forwardedContainer,
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Row(
@@ -535,27 +499,27 @@ fun AccountBottomSheet(
                                 ) {
                                     Column {
                                         Text(
-                                            text = "RUST RFC-6238 LIVE CODE (${remSecs}s)",
-                                            fontSize = 9.5.sp,
-                                            fontWeight = FontWeight.ExtraBold,
-                                            color = MailxPalette.ForwardedGreen
+                                            text = "Rust RFC-6238 Live Code (${remSecs}s)",
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = semantics.onForwardedContainer
                                         )
                                         Text(
                                             text = liveCode,
-                                            fontSize = 15.sp,
+                                            fontSize = 16.sp,
                                             fontFamily = FontFamily.Monospace,
-                                            fontWeight = FontWeight.ExtraBold,
+                                            fontWeight = FontWeight.Bold,
                                             letterSpacing = 2.sp,
-                                            color = MaterialTheme.colorScheme.onSurface
+                                            color = semantics.onForwardedContainer
                                         )
                                     }
                                     FilledTonalButton(
                                         onClick = { totpConfirmInput = liveCode },
-                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                                        modifier = Modifier.height(30.dp),
+                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                        modifier = Modifier.heightIn(min = 36.dp),
                                         shape = RoundedCornerShape(8.dp)
                                     ) {
-                                        Text("Fill Code", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                        Text("Fill Code", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                                     }
                                 }
                             }
@@ -587,7 +551,7 @@ fun AccountBottomSheet(
                     if (userAccount.totpBackupCodes.isNotBlank()) {
                         Surface(
                             shape = RoundedCornerShape(12.dp),
-                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            color = scheme.surfaceContainerHigh,
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Column(
@@ -604,7 +568,7 @@ fun AccountBottomSheet(
                                         text = userAccount.totpBackupCodes,
                                         fontFamily = FontFamily.Monospace,
                                         fontSize = 12.sp,
-                                        color = MaterialTheme.colorScheme.primary
+                                        color = scheme.primary
                                     )
                                 }
                                 Row(
@@ -663,8 +627,8 @@ fun AccountBottomSheet(
             if (passkeys.isEmpty()) {
                 Surface(
                     shape = RoundedCornerShape(15.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.28f)),
+                    color = scheme.surfaceContainer,
+                    border = BorderStroke(0.75.dp, scheme.outlineVariant),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Row(
@@ -676,14 +640,14 @@ fun AccountBottomSheet(
                     ) {
                         Surface(
                             shape = RoundedCornerShape(10.dp),
-                            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
+                            color = scheme.surfaceContainerHigh,
                             modifier = Modifier.size(36.dp)
                         ) {
                             Box(contentAlignment = Alignment.Center) {
                                 Icon(
                                     imageVector = MailxIcons.Passkey,
                                     contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary,
+                                    tint = scheme.primary,
                                     modifier = Modifier.size(18.dp)
                                 )
                             }
@@ -693,12 +657,12 @@ fun AccountBottomSheet(
                                 text = "Passwordless Sign-In",
                                 fontWeight = FontWeight.SemiBold,
                                 fontSize = 14.sp,
-                                color = MaterialTheme.colorScheme.onSurface
+                                color = scheme.onSurface
                             )
                             Text(
                                 text = "Register a device passkey via Android Credential Manager for biometric sign-in.",
                                 fontSize = 12.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = scheme.onSurfaceVariant
                             )
                         }
                     }
@@ -707,8 +671,8 @@ fun AccountBottomSheet(
                 passkeys.forEach { pk ->
                     Surface(
                         shape = RoundedCornerShape(15.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainerLow,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.28f)),
+                        color = scheme.surfaceContainer,
+                        border = BorderStroke(0.75.dp, scheme.outlineVariant),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Row(
@@ -719,24 +683,27 @@ fun AccountBottomSheet(
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
-                                Text("Passkey Credential", fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                                Text("Passkey Credential", fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = scheme.onSurface)
                                 Text(
                                     text = "ID: ${pk.id}",
-                                    fontSize = 11.sp,
+                                    fontSize = 12.sp,
                                     fontFamily = FontFamily.Monospace,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    color = scheme.onSurfaceVariant
                                 )
                                 Text(
                                     text = "Created: ${formatIsoDateShort(pk.createdAt)}",
                                     fontSize = 12.sp,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    color = scheme.onSurfaceVariant
                                 )
                             }
-                            IconButton(onClick = { deletingPasskey = pk }) {
+                            IconButton(
+                                onClick = { deletingPasskey = pk },
+                                modifier = Modifier.size(48.dp)
+                            ) {
                                 Icon(
                                     imageVector = MailxIcons.Trash,
                                     contentDescription = "Delete Passkey",
-                                    tint = MailxPalette.BlockedRose
+                                    tint = scheme.error
                                 )
                             }
                         }
@@ -754,8 +721,7 @@ fun AccountBottomSheet(
             if (userAccount.newlyCreatedAccessKeyToken.isNotBlank()) {
                 Surface(
                     shape = RoundedCornerShape(15.dp),
-                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.40f)),
+                    color = scheme.primaryContainer,
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(
@@ -766,14 +732,14 @@ fun AccountBottomSheet(
                             text = "New Access Key (Shown only once):",
                             fontWeight = FontWeight.Bold,
                             fontSize = 13.sp,
-                            color = MaterialTheme.colorScheme.primary
+                            color = scheme.onPrimaryContainer
                         )
                         SelectionContainer {
                             Text(
                                 text = userAccount.newlyCreatedAccessKeyToken,
                                 fontFamily = FontFamily.Monospace,
                                 fontSize = 12.sp,
-                                color = MaterialTheme.colorScheme.onSurface
+                                color = scheme.onPrimaryContainer
                             )
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -783,7 +749,7 @@ fun AccountBottomSheet(
                                         context,
                                         "Mailx Access Key",
                                         userAccount.newlyCreatedAccessKeyToken,
-                                        "85-character access key copied"
+                                        "Access key copied"
                                     )
                                 },
                                 shape = RoundedCornerShape(10.dp)
@@ -801,8 +767,8 @@ fun AccountBottomSheet(
             accessKeys.forEach { keyItem ->
                 Surface(
                     shape = RoundedCornerShape(15.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.28f)),
+                    color = scheme.surfaceContainer,
+                    border = BorderStroke(0.75.dp, scheme.outlineVariant),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Row(
@@ -813,28 +779,31 @@ fun AccountBottomSheet(
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
-                            Text(keyItem.name, fontWeight = FontWeight.SemiBold, fontSize = 14.5.sp)
+                            Text(keyItem.name, fontWeight = FontWeight.SemiBold, fontSize = 14.5.sp, color = scheme.onSurface)
                             Text(
                                 text = "ID: ${keyItem.id}",
-                                fontSize = 11.sp,
+                                fontSize = 12.sp,
                                 fontFamily = FontFamily.Monospace,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = scheme.onSurfaceVariant
                             )
                             Text(
                                 text = if (keyItem.expiresAt.isNotBlank()) {
                                     "Expires: ${formatIsoDateShort(keyItem.expiresAt)}"
                                 } else {
-                                    "No expiration • Created: ${formatIsoDateShort(keyItem.createdAt)}"
+                                    "No expiration · Created: ${formatIsoDateShort(keyItem.createdAt)}"
                                 },
                                 fontSize = 12.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = scheme.onSurfaceVariant
                             )
                         }
-                        IconButton(onClick = { deletingAccessKey = keyItem }) {
+                        IconButton(
+                            onClick = { deletingAccessKey = keyItem },
+                            modifier = Modifier.size(48.dp)
+                        ) {
                             Icon(
                                 imageVector = MailxIcons.Trash,
                                 contentDescription = "Delete Key",
-                                tint = MailxPalette.BlockedRose
+                                tint = scheme.error
                             )
                         }
                     }
@@ -848,7 +817,7 @@ fun AccountBottomSheet(
                     title = "Export All Aliases as CSV",
                     description = "Export $aliasCount aliases with status, recipients, and descriptions",
                     startIcon = MailxIcons.Download,
-                    iconTint = MailxPalette.BrandAccentTeal,
+                    iconTint = semantics.forwarded,
                     endIcon = MailxIcons.ChevronRight,
                     grouped = true,
                     onClick = {
@@ -862,7 +831,7 @@ fun AccountBottomSheet(
                     title = "Import Aliases from CSV",
                     description = "Import custom-domain aliases using CSV rows (alias,description,enabled,recipients)",
                     startIcon = MailxIcons.Upload,
-                    iconTint = MailxPalette.ReplySky,
+                    iconTint = semantics.relay,
                     endIcon = MailxIcons.ChevronRight,
                     grouped = true,
                     onClick = { showImportCsvDialog = true }
@@ -875,7 +844,7 @@ fun AccountBottomSheet(
                 title = "Delete Account Permanently",
                 description = "Permanently delete your Mailx account and all associated aliases",
                 startIcon = MailxIcons.Trash,
-                accentColor = MailxPalette.BlockedRose,
+                accentColor = scheme.error,
                 onClick = { showDeleteAccountDialog = true }
             )
         }
@@ -924,7 +893,11 @@ fun AccountBottomSheet(
         var curPw by remember { mutableStateOf("") }
         MailxModernDialog(
             title = "Change Primary Email",
-            subtitle = "Update the primary email address associated with your account.",
+            subtitle = if (userAccount.hasPassword) {
+                "Update the primary email address associated with your account."
+            } else {
+                "Enter your new primary email. You will be prompted to verify with your Passkey if step-up auth is required."
+            },
             icon = MailxIcons.Mail,
             confirmText = "Update",
             confirmEnabled = newEm.contains("@"),
@@ -943,16 +916,18 @@ fun AccountBottomSheet(
                 colors = mailxTextFieldColors(),
                 modifier = Modifier.fillMaxWidth()
             )
-            OutlinedTextField(
-                value = curPw,
-                onValueChange = { curPw = it },
-                label = { Text("Current Password for Verification") },
-                visualTransformation = PasswordVisualTransformation(),
-                singleLine = true,
-                shape = RoundedCornerShape(12.dp),
-                colors = mailxTextFieldColors(),
-                modifier = Modifier.fillMaxWidth()
-            )
+            if (userAccount.hasPassword) {
+                OutlinedTextField(
+                    value = curPw,
+                    onValueChange = { curPw = it },
+                    label = { Text("Current Password (optional if Passkey verified)") },
+                    visualTransformation = PasswordVisualTransformation(),
+                    singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
+                    colors = mailxTextFieldColors(),
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
         }
     }
 
@@ -1005,8 +980,8 @@ fun AccountBottomSheet(
                 if (nameError) {
                     Text(
                         text = "Key name is required",
-                        fontSize = 11.sp,
-                        color = MaterialTheme.colorScheme.error
+                        fontSize = 12.sp,
+                        color = scheme.error
                     )
                 }
             }
@@ -1018,16 +993,14 @@ fun AccountBottomSheet(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "EXPIRES AFTER",
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = 0.65.sp,
-                        color = MaterialTheme.colorScheme.primary
+                        text = "Expires After",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = scheme.onSurface
                     )
                     Text(
                         text = "Max 1 year",
-                        fontSize = 11.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        fontSize = 12.sp,
+                        color = scheme.onSurfaceVariant
                     )
                 }
 
@@ -1046,7 +1019,7 @@ fun AccountBottomSheet(
                             label = {
                                 Text(
                                     text = label,
-                                    fontSize = 11.5.sp,
+                                    fontSize = 12.sp,
                                     fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal
                                 )
                             }
@@ -1057,11 +1030,8 @@ fun AccountBottomSheet(
                 Surface(
                     onClick = { showExpiryPickerDialog = true },
                     shape = RoundedCornerShape(12.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    border = BorderStroke(
-                        width = 1.dp,
-                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.38f)
-                    ),
+                    color = scheme.surfaceContainerLow,
+                    border = BorderStroke(0.75.dp, scheme.outlineVariant),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Row(
@@ -1075,12 +1045,12 @@ fun AccountBottomSheet(
                             text = "Selected duration: $selectedExpiryLabel",
                             fontSize = 13.sp,
                             fontWeight = FontWeight.Medium,
-                            color = MaterialTheme.colorScheme.onSurface
+                            color = scheme.onSurface
                         )
                         Icon(
                             imageVector = MailxIcons.ChevronDown,
                             contentDescription = "Select Expiration",
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            tint = scheme.onSurfaceVariant
                         )
                     }
                 }
@@ -1107,7 +1077,7 @@ fun AccountBottomSheet(
             title = "Delete Access Key",
             subtitle = "Are you sure you want to delete Access Key \"${keyToDelete.name.ifBlank { keyToDelete.id }}\"? Active sessions using this key will be terminated immediately.",
             icon = MailxIcons.Trash2,
-            iconTint = MailxPalette.BlockedRose,
+            iconTint = scheme.error,
             confirmText = "Delete",
             isDestructive = true,
             onConfirm = {
@@ -1124,7 +1094,7 @@ fun AccountBottomSheet(
             title = "Delete Passkey",
             subtitle = "Are you sure you want to remove passkey credential (${pkToDelete.id}) from your account?",
             icon = MailxIcons.Trash2,
-            iconTint = MailxPalette.BlockedRose,
+            iconTint = scheme.error,
             confirmText = "Delete",
             isDestructive = true,
             onConfirm = {
@@ -1142,7 +1112,7 @@ fun AccountBottomSheet(
             title = "Disable 2FA",
             subtitle = "Enter your current 6-digit authenticator code to disable TOTP.",
             icon = MailxIcons.ShieldCheck,
-            iconTint = MailxPalette.BlockedRose,
+            iconTint = scheme.error,
             confirmText = "Disable",
             confirmEnabled = otp.length == 6,
             isDestructive = true,
@@ -1179,7 +1149,7 @@ fun AccountBottomSheet(
         ) {
             Surface(
                 shape = RoundedCornerShape(11.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                color = scheme.surfaceContainerLow,
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(max = 260.dp)
@@ -1194,7 +1164,7 @@ fun AccountBottomSheet(
                         Text(
                             text = csv,
                             fontFamily = FontFamily.Monospace,
-                            fontSize = 11.sp
+                            fontSize = 12.sp
                         )
                     }
                 }
@@ -1221,7 +1191,7 @@ fun AccountBottomSheet(
                 value = csvInput,
                 onValueChange = { csvInput = it },
                 placeholder = {
-                    Text("alias,description,enabled,recipients\nshop@mydomain.com,Shopping,true,me@proton.me", fontSize = 11.5.sp)
+                    Text("alias,description,enabled,recipients\nshop@mydomain.com,Shopping,true,me@proton.me", fontSize = 12.sp)
                 },
                 minLines = 5,
                 maxLines = 9,
@@ -1241,9 +1211,9 @@ fun AccountBottomSheet(
             title = "Delete Account",
             subtitle = "WARNING: This operation cannot be undone. Deleting your account permanently removes all your aliases and data.",
             icon = MailxIcons.Trash,
-            iconTint = MailxPalette.BlockedRose,
+            iconTint = scheme.error,
             confirmText = if (expectedCode.isBlank()) "Request Code" else "Permanently Delete",
-            confirmEnabled = if (expectedCode.isBlank()) stepPassword.isNotEmpty() else confirmCode.trim().length == 8,
+            confirmEnabled = if (expectedCode.isBlank()) (!userAccount.hasPassword || stepPassword.isNotEmpty()) else confirmCode.trim().length == 8,
             isDestructive = true,
             onConfirm = {
                 if (expectedCode.isBlank()) {
@@ -1256,22 +1226,30 @@ fun AccountBottomSheet(
             onDismiss = { showDeleteAccountDialog = false }
         ) {
             if (expectedCode.isBlank()) {
-                OutlinedTextField(
-                    value = stepPassword,
-                    onValueChange = { stepPassword = it },
-                    label = { Text("Enter Current Password") },
-                    visualTransformation = PasswordVisualTransformation(),
-                    singleLine = true,
-                    shape = RoundedCornerShape(12.dp),
-                    colors = mailxTextFieldColors(),
-                    modifier = Modifier.fillMaxWidth()
-                )
+                if (userAccount.hasPassword) {
+                    OutlinedTextField(
+                        value = stepPassword,
+                        onValueChange = { stepPassword = it },
+                        label = { Text("Enter Current Password") },
+                        visualTransformation = PasswordVisualTransformation(),
+                        singleLine = true,
+                        shape = RoundedCornerShape(12.dp),
+                        colors = mailxTextFieldColors(),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                } else {
+                    Text(
+                        text = "Tap Request Code to verify via your Passkey and generate a confirmation code.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = scheme.onSurfaceVariant
+                    )
+                }
             } else {
                 Text(
                     text = "Enter confirmation code: $expectedCode",
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Bold,
-                    color = MailxPalette.BlockedRose
+                    color = scheme.error
                 )
                 OutlinedTextField(
                     value = confirmCode,
@@ -1300,50 +1278,29 @@ fun DiagnosticsBottomSheet(
     onRefreshLogs: () -> Unit,
     onDismiss: () -> Unit
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val scheme = MaterialTheme.colorScheme
+    val semantics = LocalMailxSemanticColors.current
     var viewingRawBounceText by remember { mutableStateOf<String?>(null) }
 
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        shape = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp),
-        containerColor = MaterialTheme.colorScheme.surface,
-        dragHandle = { BottomSheetDefaults.DragHandle() }
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp)
-                .padding(bottom = 28.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+    MailxSheetScaffold(
+        title = "Diagnostics & Delivery Logs",
+        onDismiss = onDismiss,
+        trailingHeaderContent = {
+            IconButton(
+                onClick = onRefreshLogs,
+                modifier = Modifier.size(48.dp)
             ) {
-                Text(
-                    text = "Diagnostics & Delivery Logs",
-                    fontSize = 17.sp,
-                    fontWeight = FontWeight.SemiBold
-                )
-                IconButton(onClick = onRefreshLogs) {
-                    Icon(MailxIcons.Refresh, contentDescription = "Refresh")
-                }
+                Icon(MailxIcons.Refresh, contentDescription = "Refresh", tint = scheme.onSurfaceVariant)
             }
-
-            HorizontalDivider(
-                thickness = 0.75.dp,
-                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.30f)
-            )
-
+        }
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             MailxSettingsGroupCard {
                 MailxSectionRow(
                     title = "Server Health Check (/livez & /readyz)",
                     description = serverHealthStatus.ifBlank { "Tap to verify live connectivity with the Mailx API server" },
                     startIcon = MailxIcons.Server,
-                    iconTint = MailxPalette.ReplySky,
+                    iconTint = semantics.relay,
                     grouped = true,
                     onClick = onCheckServerHealth
                 )
@@ -1352,7 +1309,7 @@ fun DiagnosticsBottomSheet(
                     title = "Enable Diagnostics Logging",
                     description = "Record delivery errors, bounced messages, and rule-blocked emails",
                     startIcon = MailxIcons.Bug,
-                    iconTint = MailxPalette.PausedAmber,
+                    iconTint = semantics.paused,
                     showSwitch = true,
                     switchChecked = logIssuesEnabled,
                     onSwitchChange = onToggleLogIssues,
@@ -1364,8 +1321,8 @@ fun DiagnosticsBottomSheet(
                 Button(
                     onClick = onDeleteAllLogs,
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = MailxPalette.BlockedRose,
-                        contentColor = Color.White
+                        containerColor = scheme.error,
+                        contentColor = scheme.onError
                     ),
                     shape = RoundedCornerShape(12.dp),
                     modifier = Modifier.fillMaxWidth()
@@ -1400,8 +1357,8 @@ fun DiagnosticsBottomSheet(
                     }
                     Surface(
                         shape = RoundedCornerShape(14.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainerLow,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.28f)),
+                        color = scheme.surfaceContainer,
+                        border = BorderStroke(0.75.dp, scheme.outlineVariant),
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(14.dp))
@@ -1428,20 +1385,21 @@ fun DiagnosticsBottomSheet(
                                         text = log.logType.uppercase(),
                                         fontSize = 12.sp,
                                         fontWeight = FontWeight.Bold,
-                                        color = MailxPalette.PausedAmber
+                                        color = semantics.paused
                                     )
                                     bounceReport?.let { rep ->
                                         val isPerm = rep.optBoolean("is_permanent_failure", false)
-                                        val catColor = if (isPerm) MailxPalette.BlockedRose else MailxPalette.CryptoCyan
+                                        val catBg = if (isPerm) scheme.errorContainer else semantics.relayContainer
+                                        val catFg = if (isPerm) scheme.onErrorContainer else semantics.onRelayContainer
                                         Surface(
                                             shape = RoundedCornerShape(6.dp),
-                                            color = catColor.copy(alpha = 0.14f)
+                                            color = catBg
                                         ) {
                                             Text(
                                                 text = rep.optString("category", "Diagnostic"),
-                                                fontSize = 9.5.sp,
-                                                fontWeight = FontWeight.ExtraBold,
-                                                color = catColor,
+                                                fontSize = 12.sp,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = catFg,
                                                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                                             )
                                         }
@@ -1449,30 +1407,31 @@ fun DiagnosticsBottomSheet(
                                 }
                                 Text(
                                     text = formatIsoDateShort(log.attemptedAt.ifBlank { log.createdAt }),
-                                    fontSize = 11.sp,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    fontSize = 12.sp,
+                                    color = scheme.onSurfaceVariant
                                 )
                             }
                             if (log.from.isNotBlank() || log.destination.isNotBlank()) {
                                 Text(
                                     text = "${log.from} → ${log.destination}",
                                     fontSize = 13.sp,
-                                    fontWeight = FontWeight.Medium
+                                    fontWeight = FontWeight.Medium,
+                                    color = scheme.onSurface
                                 )
                             }
                             if (log.message.isNotBlank()) {
                                 Text(
                                     text = log.message,
                                     fontSize = 12.sp,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    color = scheme.onSurfaceVariant
                                 )
                             }
                             if (log.remoteMta.isNotBlank() || log.status.isNotBlank()) {
                                 Text(
-                                    text = "Status: ${log.status} • MTA: ${log.remoteMta}",
-                                    fontSize = 11.sp,
+                                    text = "Status: ${log.status} · MTA: ${log.remoteMta}",
+                                    fontSize = 12.sp,
                                     fontFamily = FontFamily.Monospace,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    color = scheme.onSurfaceVariant
                                 )
                             }
                             bounceReport?.let { rep ->
@@ -1481,7 +1440,7 @@ fun DiagnosticsBottomSheet(
                                 if (recAction.isNotBlank()) {
                                     Surface(
                                         shape = RoundedCornerShape(8.dp),
-                                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                        color = scheme.surfaceContainerHigh,
                                         modifier = Modifier.fillMaxWidth()
                                     ) {
                                         Text(
@@ -1489,8 +1448,8 @@ fun DiagnosticsBottomSheet(
                                                 if (enhCode.isNotBlank()) append("RFC-3463 [$enhCode]: ")
                                                 append(recAction)
                                             },
-                                            fontSize = 11.sp,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            fontSize = 12.sp,
+                                            color = scheme.onSurfaceVariant,
                                             modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp)
                                         )
                                     }
@@ -1520,8 +1479,7 @@ fun DiagnosticsBottomSheet(
                 rawAudit?.let { rep ->
                     Surface(
                         shape = RoundedCornerShape(10.dp),
-                        color = MailxPalette.CryptoCyan.copy(alpha = 0.11f),
-                        border = BorderStroke(0.75.dp, MailxPalette.CryptoCyan.copy(alpha = 0.30f)),
+                        color = semantics.relayContainer,
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(
@@ -1529,22 +1487,22 @@ fun DiagnosticsBottomSheet(
                             verticalArrangement = Arrangement.spacedBy(3.dp)
                         ) {
                             Text(
-                                text = "${rep.optString("category")} • ${rep.optString("enhanced_code").ifBlank { "SMTP" }}",
-                                fontSize = 11.5.sp,
+                                text = "${rep.optString("category")} · ${rep.optString("enhanced_code").ifBlank { "SMTP" }}",
+                                fontSize = 12.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = MailxPalette.CryptoCyan
+                                color = semantics.onRelayContainer
                             )
                             Text(
                                 text = rep.optString("recommended_action"),
-                                fontSize = 11.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                fontSize = 12.sp,
+                                color = semantics.onRelayContainer
                             )
                         }
                     }
                 }
                 Surface(
                     shape = RoundedCornerShape(11.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    color = scheme.surfaceContainerLow,
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(max = 260.dp)
@@ -1555,7 +1513,7 @@ fun DiagnosticsBottomSheet(
                             .padding(12.dp)
                     ) {
                         SelectionContainer {
-                            Text(raw, fontFamily = FontFamily.Monospace, fontSize = 11.sp)
+                            Text(raw, fontFamily = FontFamily.Monospace, fontSize = 12.sp)
                         }
                     }
                 }
@@ -1570,34 +1528,12 @@ fun AnnouncementsBottomSheet(
     announcements: List<UiAnnouncement>,
     onDismiss: () -> Unit
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        shape = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp),
-        containerColor = MaterialTheme.colorScheme.surface,
-        dragHandle = { BottomSheetDefaults.DragHandle() }
+    val scheme = MaterialTheme.colorScheme
+    MailxSheetScaffold(
+        title = "Service Announcements",
+        onDismiss = onDismiss
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp)
-                .padding(bottom = 28.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Text(
-                text = "Service Announcements",
-                fontSize = 17.sp,
-                fontWeight = FontWeight.SemiBold,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.fillMaxWidth()
-            )
-            HorizontalDivider(
-                thickness = 0.75.dp,
-                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.30f)
-            )
-
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             if (announcements.isEmpty()) {
                 EmptyStateBox(
                     icon = MailxIcons.Megaphone,
@@ -1608,23 +1544,23 @@ fun AnnouncementsBottomSheet(
                 announcements.forEach { ann ->
                     Surface(
                         shape = RoundedCornerShape(15.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainerLow,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.28f)),
+                        color = scheme.surfaceContainer,
+                        border = BorderStroke(0.75.dp, scheme.outlineVariant),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(
                             modifier = Modifier.padding(16.dp),
                             verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            Text(ann.title, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
-                            Text(ann.body, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(ann.title, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, color = scheme.onSurface)
+                            Text(ann.body, fontSize = 13.sp, color = scheme.onSurfaceVariant)
                             if (ann.link.isNotBlank()) {
                                 SelectionContainer {
                                     Text(
                                         text = ann.link,
                                         fontSize = 12.sp,
                                         fontFamily = FontFamily.Monospace,
-                                        color = MaterialTheme.colorScheme.primary
+                                        color = scheme.primary
                                     )
                                 }
                             }
@@ -1639,11 +1575,14 @@ fun AnnouncementsBottomSheet(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TrackersReportBottomSheet(
+    initialUrl: String = "",
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    var inputUrlOrHash by remember { mutableStateOf("") }
+    val scheme = MaterialTheme.colorScheme
+    val semantics = LocalMailxSemanticColors.current
+
+    var inputUrlOrHash by remember(initialUrl) { mutableStateOf(initialUrl) }
     var decodedReport by remember { mutableStateOf<UiTrackersReport?>(null) }
     var decodeError by remember { mutableStateOf<String?>(null) }
 
@@ -1663,37 +1602,22 @@ fun TrackersReportBottomSheet(
         }
     }
 
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        shape = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp),
-        containerColor = MaterialTheme.colorScheme.surface,
-        dragHandle = { BottomSheetDefaults.DragHandle() }
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp)
-                .padding(bottom = 28.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Text(
-                text = "Trackers Report Inspector",
-                fontSize = 17.sp,
-                fontWeight = FontWeight.SemiBold,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.fillMaxWidth()
-            )
-            HorizontalDivider(
-                thickness = 0.75.dp,
-                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.30f)
-            )
+    LaunchedEffect(initialUrl) {
+        if (initialUrl.isNotBlank()) {
+            decodeInput(initialUrl)
+        }
+    }
 
+    MailxSheetScaffold(
+        title = "Trackers Report Inspector",
+        subtitle = "100% offline Rust decoder — never contacts any server",
+        onDismiss = onDismiss
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(
-                text = "Paste a 'View report' link (or its #fragment) from any forwarded email. The report is decoded locally on your device using Rust and never contacts any server.",
+                text = "Paste a 'View report' link (or its #fragment) from any forwarded email, or open a trackers-report link directly with Mailx.",
                 fontSize = 12.5.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                color = scheme.onSurfaceVariant
             )
 
             OutlinedTextField(
@@ -1713,13 +1637,14 @@ fun TrackersReportBottomSheet(
                                 inputUrlOrHash = clip
                                 decodeInput(clip)
                             }
-                        }
+                        },
+                        modifier = Modifier.size(48.dp)
                     ) {
                         Icon(MailxIcons.Paste, contentDescription = "Paste")
                     }
                 },
                 singleLine = true,
-                shape = RoundedCornerShape(12.dp),
+                shape = RoundedCornerShape(14.dp),
                 colors = mailxTextFieldColors(),
                 modifier = Modifier.fillMaxWidth()
             )
@@ -1728,64 +1653,65 @@ fun TrackersReportBottomSheet(
                 Text(
                     text = err,
                     fontSize = 12.sp,
-                    color = MaterialTheme.colorScheme.error
+                    color = scheme.error
                 )
             }
 
             decodedReport?.let { report ->
                 Surface(
                     shape = RoundedCornerShape(14.dp),
-                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
+                    color = scheme.surfaceContainer,
+                    border = BorderStroke(0.75.dp, scheme.outlineVariant),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(
                         modifier = Modifier.padding(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         Text(
                             text = "Mailx removed ${report.total} ${if (report.total == 1) "tracker" else "trackers"} from this email before forwarding it.",
-                            fontSize = 13.sp,
+                            fontSize = 13.5.sp,
                             fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.primary
+                            color = scheme.onSurface
                         )
                         Row(
+                            modifier = Modifier.horizontalScroll(rememberScrollState()),
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             Surface(
-                                shape = RoundedCornerShape(6.dp),
-                                color = MailxPalette.BlockedRose.copy(alpha = 0.16f)
+                                shape = RoundedCornerShape(8.dp),
+                                color = scheme.errorContainer
                             ) {
                                 Text(
                                     text = "${report.highSeverityCount} High Severity",
-                                    fontSize = 10.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MailxPalette.BlockedRose,
-                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = scheme.onErrorContainer,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                                 )
                             }
                             Surface(
-                                shape = RoundedCornerShape(6.dp),
-                                color = MailxPalette.PausedAmber.copy(alpha = 0.16f)
+                                shape = RoundedCornerShape(8.dp),
+                                color = semantics.pausedContainer
                             ) {
                                 Text(
                                     text = "${report.pixelBeaconCount} Pixel Beacons",
-                                    fontSize = 10.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MailxPalette.PausedAmber,
-                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = semantics.onPausedContainer,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                                 )
                             }
                             Surface(
-                                shape = RoundedCornerShape(6.dp),
-                                color = MailxPalette.CryptoCyan.copy(alpha = 0.16f)
+                                shape = RoundedCornerShape(8.dp),
+                                color = semantics.relayContainer
                             ) {
                                 Text(
                                     text = "${report.linkRedirectCount} Redirects",
-                                    fontSize = 10.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MailxPalette.CryptoCyan,
-                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = semantics.onRelayContainer,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                                 )
                             }
                         }
@@ -1793,20 +1719,20 @@ fun TrackersReportBottomSheet(
                 }
 
                 report.trackers.forEachIndexed { idx, tracker ->
-                    val sevColor = when (tracker.severity.lowercase()) {
-                        "high" -> MailxPalette.BlockedRose
-                        "medium" -> MailxPalette.PausedAmber
-                        else -> MailxPalette.CryptoCyan
+                    val (sevBg, sevFg) = when (tracker.severity.lowercase()) {
+                        "high" -> scheme.errorContainer to scheme.onErrorContainer
+                        "medium" -> semantics.pausedContainer to semantics.onPausedContainer
+                        else -> semantics.relayContainer to semantics.onRelayContainer
                     }
                     Surface(
                         shape = RoundedCornerShape(14.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainerLow,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.28f)),
+                        color = scheme.surfaceContainer,
+                        border = BorderStroke(0.75.dp, scheme.outlineVariant),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(
                             modifier = Modifier.padding(14.dp),
-                            verticalArrangement = Arrangement.spacedBy(5.dp)
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
@@ -1817,34 +1743,34 @@ fun TrackersReportBottomSheet(
                                     text = "${idx + 1}. ${tracker.domain}",
                                     fontSize = 13.5.sp,
                                     fontFamily = FontFamily.Monospace,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.primary,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = scheme.onSurface,
                                     modifier = Modifier.weight(1f)
                                 )
                                 Surface(
                                     shape = RoundedCornerShape(6.dp),
-                                    color = sevColor.copy(alpha = 0.15f)
+                                    color = sevBg
                                 ) {
                                     Text(
-                                        text = "${tracker.severity.uppercase()} • ${tracker.vendorName}",
-                                        fontSize = 9.5.sp,
-                                        fontWeight = FontWeight.ExtraBold,
-                                        color = sevColor,
-                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                        text = "${tracker.severity.uppercase()} · ${tracker.vendorName}",
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = sevFg,
+                                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
                                     )
                                 }
                             }
                             Text(
-                                text = "Element: ${tracker.elementLabel} • Reason: ${tracker.reasonLabel} • ${tracker.category}",
-                                fontSize = 11.5.sp,
+                                text = "Element: ${tracker.elementLabel} · Reason: ${tracker.reasonLabel} · ${tracker.category}",
+                                fontSize = 12.sp,
                                 fontWeight = FontWeight.Medium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = scheme.onSurfaceVariant
                             )
                             if (tracker.description.isNotBlank()) {
                                 Text(
                                     text = tracker.description,
-                                    fontSize = 11.sp,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.85f)
+                                    fontSize = 12.sp,
+                                    color = scheme.onSurfaceVariant
                                 )
                             }
                         }

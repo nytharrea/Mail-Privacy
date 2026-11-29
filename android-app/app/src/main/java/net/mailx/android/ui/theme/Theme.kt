@@ -22,6 +22,10 @@ val LocalReducedMotion = compositionLocalOf { false }
 
 @Immutable
 data class MailxSemanticColors(
+    val forwarded: Color,
+    val onForwarded: Color,
+    val forwardedContainer: Color,
+    val onForwardedContainer: Color,
     val paused: Color,
     val onPaused: Color,
     val pausedContainer: Color,
@@ -29,130 +33,212 @@ data class MailxSemanticColors(
     val relay: Color,
     val onRelay: Color,
     val relayContainer: Color,
-    val onRelayContainer: Color
+    val onRelayContainer: Color,
+    val lab: Color,
+    val onLab: Color,
+    val labContainer: Color,
+    val onLabContainer: Color
 )
 
-internal fun graphiteMintDarkSemanticColors(): MailxSemanticColors = MailxSemanticColors(
-    paused = MailxPalette.MintPausedDark,
-    onPaused = MailxPalette.MintOnPausedDark,
-    pausedContainer = MailxPalette.MintPausedContainerDark,
-    onPausedContainer = MailxPalette.MintOnPausedContainerDark,
-    relay = MailxPalette.MintRelayDark,
-    onRelay = MailxPalette.MintOnRelayDark,
-    relayContainer = MailxPalette.MintRelayContainerDark,
-    onRelayContainer = MailxPalette.MintOnRelayContainerDark
+internal fun carbonSlateDarkSemanticColors(): MailxSemanticColors = MailxSemanticColors(
+    forwarded = MailxPalette.ForwardedDark,
+    onForwarded = MailxPalette.OnForwardedDark,
+    forwardedContainer = MailxPalette.ForwardedContainerDark,
+    onForwardedContainer = MailxPalette.OnForwardedContainerDark,
+    paused = MailxPalette.PausedDark,
+    onPaused = MailxPalette.OnPausedDark,
+    pausedContainer = MailxPalette.PausedContainerDark,
+    onPausedContainer = MailxPalette.OnPausedContainerDark,
+    relay = MailxPalette.RelayDark,
+    onRelay = MailxPalette.OnRelayDark,
+    relayContainer = MailxPalette.RelayContainerDark,
+    onRelayContainer = MailxPalette.OnRelayContainerDark,
+    lab = MailxPalette.TertiaryDark,
+    onLab = MailxPalette.OnTertiaryDark,
+    labContainer = MailxPalette.TertiaryContainerDark,
+    onLabContainer = MailxPalette.OnTertiaryContainerDark
 )
 
-internal fun graphiteMintLightSemanticColors(): MailxSemanticColors = MailxSemanticColors(
-    paused = MailxPalette.MintPausedLight,
-    onPaused = MailxPalette.MintOnPausedLight,
-    pausedContainer = MailxPalette.MintPausedContainerLight,
-    onPausedContainer = MailxPalette.MintOnPausedContainerLight,
-    relay = MailxPalette.MintRelayLight,
-    onRelay = MailxPalette.MintOnRelayLight,
-    relayContainer = MailxPalette.MintRelayContainerLight,
-    onRelayContainer = MailxPalette.MintOnRelayContainerLight
+internal fun carbonSlateLightSemanticColors(): MailxSemanticColors = MailxSemanticColors(
+    forwarded = MailxPalette.ForwardedLight,
+    onForwarded = MailxPalette.OnForwardedLight,
+    forwardedContainer = MailxPalette.ForwardedContainerLight,
+    onForwardedContainer = MailxPalette.OnForwardedContainerLight,
+    paused = MailxPalette.PausedLight,
+    onPaused = MailxPalette.OnPausedLight,
+    pausedContainer = MailxPalette.PausedContainerLight,
+    onPausedContainer = MailxPalette.OnPausedContainerLight,
+    relay = MailxPalette.RelayLight,
+    onRelay = MailxPalette.OnRelayLight,
+    relayContainer = MailxPalette.RelayContainerLight,
+    onRelayContainer = MailxPalette.OnRelayContainerLight,
+    lab = MailxPalette.TertiaryLight,
+    onLab = MailxPalette.OnTertiaryLight,
+    labContainer = MailxPalette.TertiaryContainerLight,
+    onLabContainer = MailxPalette.OnTertiaryContainerLight
 )
 
-val LocalMailxSemanticColors = staticCompositionLocalOf { graphiteMintDarkSemanticColors() }
+val LocalMailxSemanticColors = staticCompositionLocalOf { carbonSlateDarkSemanticColors() }
 
-internal fun graphiteMintDarkColorScheme(): ColorScheme = darkColorScheme(
-    primary = MailxPalette.MintPrimaryDark,
-    onPrimary = MailxPalette.MintOnPrimaryDark,
-    primaryContainer = MailxPalette.MintPrimaryContainerDark,
-    onPrimaryContainer = MailxPalette.MintOnPrimaryContainerDark,
-    secondary = MailxPalette.MintSecondaryDark,
-    onSecondary = MailxPalette.MintOnSecondaryDark,
-    secondaryContainer = MailxPalette.MintSecondaryContainerDark,
-    onSecondaryContainer = MailxPalette.MintOnSecondaryContainerDark,
-    tertiary = MailxPalette.MintTertiaryDark,
-    onTertiary = MailxPalette.MintOnTertiaryDark,
-    tertiaryContainer = MailxPalette.MintTertiaryContainerDark,
-    onTertiaryContainer = MailxPalette.MintOnTertiaryContainerDark,
-    background = MailxPalette.MintSurfaceDark,
-    onBackground = MailxPalette.MintOnSurfaceDark,
-    surface = MailxPalette.MintSurfaceDark,
-    onSurface = MailxPalette.MintOnSurfaceDark,
-    surfaceVariant = MailxPalette.MintContainerHighDark,
-    onSurfaceVariant = MailxPalette.MintOnSurfaceVariantDark,
-    surfaceContainerLowest = MailxPalette.MintContainerLowestDark,
-    surfaceContainerLow = MailxPalette.MintContainerLowDark,
-    surfaceContainer = MailxPalette.MintContainerDark,
-    surfaceContainerHigh = MailxPalette.MintContainerHighDark,
-    surfaceContainerHighest = MailxPalette.MintContainerHighestDark,
-    inverseSurface = MailxPalette.MintInverseSurfaceDark,
-    inverseOnSurface = MailxPalette.MintInverseOnSurfaceDark,
-    inversePrimary = MailxPalette.MintPrimaryLight,
-    outline = MailxPalette.MintOutlineDark,
-    outlineVariant = MailxPalette.MintOutlineVariantDark,
-    error = MailxPalette.MintErrorDark,
-    onError = MailxPalette.MintOnErrorDark,
-    errorContainer = MailxPalette.MintErrorContainerDark,
-    onErrorContainer = MailxPalette.MintOnErrorContainerDark
-)
+internal fun carbonSlateDarkColorScheme(
+    accent: MailxAccentPalette = MailxAccentPalette.MONOCHROME
+): ColorScheme {
+    val (primary, onPrimary, primaryContainer, onPrimaryContainer, inversePrimary) = when (accent) {
+        MailxAccentPalette.MONOCHROME -> AccentQuad(
+            MailxPalette.MonoPrimaryDark,
+            MailxPalette.MonoOnPrimaryDark,
+            MailxPalette.MonoPrimaryContainerDark,
+            MailxPalette.MonoOnPrimaryContainerDark,
+            MailxPalette.MonoPrimaryLight
+        )
+        MailxAccentPalette.COBALT -> AccentQuad(
+            MailxPalette.CobaltPrimaryDark,
+            MailxPalette.CobaltOnPrimaryDark,
+            MailxPalette.CobaltPrimaryContainerDark,
+            MailxPalette.CobaltOnPrimaryContainerDark,
+            MailxPalette.CobaltPrimaryLight
+        )
+        MailxAccentPalette.COPPER -> AccentQuad(
+            MailxPalette.CopperPrimaryDark,
+            MailxPalette.CopperOnPrimaryDark,
+            MailxPalette.CopperPrimaryContainerDark,
+            MailxPalette.CopperOnPrimaryContainerDark,
+            MailxPalette.CopperPrimaryLight
+        )
+    }
+    return darkColorScheme(
+        primary = primary,
+        onPrimary = onPrimary,
+        primaryContainer = primaryContainer,
+        onPrimaryContainer = onPrimaryContainer,
+        secondary = MailxPalette.SecondaryDark,
+        onSecondary = MailxPalette.OnSecondaryDark,
+        secondaryContainer = MailxPalette.SecondaryContainerDark,
+        onSecondaryContainer = MailxPalette.OnSecondaryContainerDark,
+        tertiary = MailxPalette.TertiaryDark,
+        onTertiary = MailxPalette.OnTertiaryDark,
+        tertiaryContainer = MailxPalette.TertiaryContainerDark,
+        onTertiaryContainer = MailxPalette.OnTertiaryContainerDark,
+        background = MailxPalette.CarbonSurfaceDark,
+        onBackground = MailxPalette.CarbonOnSurfaceDark,
+        surface = MailxPalette.CarbonSurfaceDark,
+        onSurface = MailxPalette.CarbonOnSurfaceDark,
+        surfaceVariant = MailxPalette.CarbonContainerHighDark,
+        onSurfaceVariant = MailxPalette.CarbonOnSurfaceVariantDark,
+        surfaceContainerLowest = MailxPalette.CarbonContainerLowestDark,
+        surfaceContainerLow = MailxPalette.CarbonContainerLowDark,
+        surfaceContainer = MailxPalette.CarbonContainerDark,
+        surfaceContainerHigh = MailxPalette.CarbonContainerHighDark,
+        surfaceContainerHighest = MailxPalette.CarbonContainerHighestDark,
+        inverseSurface = MailxPalette.CarbonInverseSurfaceDark,
+        inverseOnSurface = MailxPalette.CarbonInverseOnSurfaceDark,
+        inversePrimary = inversePrimary,
+        outline = MailxPalette.CarbonOutlineDark,
+        outlineVariant = MailxPalette.CarbonOutlineVariantDark,
+        error = MailxPalette.ErrorDark,
+        onError = MailxPalette.OnErrorDark,
+        errorContainer = MailxPalette.ErrorContainerDark,
+        onErrorContainer = MailxPalette.OnErrorContainerDark
+    )
+}
 
-internal fun graphiteMintLightColorScheme(): ColorScheme = lightColorScheme(
-    primary = MailxPalette.MintPrimaryLight,
-    onPrimary = MailxPalette.MintOnPrimaryLight,
-    primaryContainer = MailxPalette.MintPrimaryContainerLight,
-    onPrimaryContainer = MailxPalette.MintOnPrimaryContainerLight,
-    secondary = MailxPalette.MintSecondaryLight,
-    onSecondary = MailxPalette.MintOnSecondaryLight,
-    secondaryContainer = MailxPalette.MintSecondaryContainerLight,
-    onSecondaryContainer = MailxPalette.MintOnSecondaryContainerLight,
-    tertiary = MailxPalette.MintTertiaryLight,
-    onTertiary = MailxPalette.MintOnTertiaryLight,
-    tertiaryContainer = MailxPalette.MintTertiaryContainerLight,
-    onTertiaryContainer = MailxPalette.MintOnTertiaryContainerLight,
-    background = MailxPalette.MintSurfaceLight,
-    onBackground = MailxPalette.MintOnSurfaceLight,
-    surface = MailxPalette.MintSurfaceLight,
-    onSurface = MailxPalette.MintOnSurfaceLight,
-    surfaceVariant = MailxPalette.MintContainerHighLight,
-    onSurfaceVariant = MailxPalette.MintOnSurfaceVariantLight,
-    surfaceContainerLowest = MailxPalette.MintContainerLowestLight,
-    surfaceContainerLow = MailxPalette.MintContainerLowLight,
-    surfaceContainer = MailxPalette.MintContainerLight,
-    surfaceContainerHigh = MailxPalette.MintContainerHighLight,
-    surfaceContainerHighest = MailxPalette.MintContainerHighestLight,
-    inverseSurface = MailxPalette.MintInverseSurfaceLight,
-    inverseOnSurface = MailxPalette.MintInverseOnSurfaceLight,
-    inversePrimary = MailxPalette.MintPrimaryDark,
-    outline = MailxPalette.MintOutlineLight,
-    outlineVariant = MailxPalette.MintOutlineVariantLight,
-    error = MailxPalette.MintErrorLight,
-    onError = MailxPalette.MintOnErrorLight,
-    errorContainer = MailxPalette.MintErrorContainerLight,
-    onErrorContainer = MailxPalette.MintOnErrorContainerLight
-)
+internal fun carbonSlateLightColorScheme(
+    accent: MailxAccentPalette = MailxAccentPalette.MONOCHROME
+): ColorScheme {
+    val (primary, onPrimary, primaryContainer, onPrimaryContainer, inversePrimary) = when (accent) {
+        MailxAccentPalette.MONOCHROME -> AccentQuad(
+            MailxPalette.MonoPrimaryLight,
+            MailxPalette.MonoOnPrimaryLight,
+            MailxPalette.MonoPrimaryContainerLight,
+            MailxPalette.MonoOnPrimaryContainerLight,
+            MailxPalette.MonoPrimaryDark
+        )
+        MailxAccentPalette.COBALT -> AccentQuad(
+            MailxPalette.CobaltPrimaryLight,
+            MailxPalette.CobaltOnPrimaryLight,
+            MailxPalette.CobaltPrimaryContainerLight,
+            MailxPalette.CobaltOnPrimaryContainerLight,
+            MailxPalette.CobaltPrimaryDark
+        )
+        MailxAccentPalette.COPPER -> AccentQuad(
+            MailxPalette.CopperPrimaryLight,
+            MailxPalette.CopperOnPrimaryLight,
+            MailxPalette.CopperPrimaryContainerLight,
+            MailxPalette.CopperOnPrimaryContainerLight,
+            MailxPalette.CopperPrimaryDark
+        )
+    }
+    return lightColorScheme(
+        primary = primary,
+        onPrimary = onPrimary,
+        primaryContainer = primaryContainer,
+        onPrimaryContainer = onPrimaryContainer,
+        secondary = MailxPalette.SecondaryLight,
+        onSecondary = MailxPalette.OnSecondaryLight,
+        secondaryContainer = MailxPalette.SecondaryContainerLight,
+        onSecondaryContainer = MailxPalette.OnSecondaryContainerLight,
+        tertiary = MailxPalette.TertiaryLight,
+        onTertiary = MailxPalette.OnTertiaryLight,
+        tertiaryContainer = MailxPalette.TertiaryContainerLight,
+        onTertiaryContainer = MailxPalette.OnTertiaryContainerLight,
+        background = MailxPalette.CarbonSurfaceLight,
+        onBackground = MailxPalette.CarbonOnSurfaceLight,
+        surface = MailxPalette.CarbonSurfaceLight,
+        onSurface = MailxPalette.CarbonOnSurfaceLight,
+        surfaceVariant = MailxPalette.CarbonContainerHighLight,
+        onSurfaceVariant = MailxPalette.CarbonOnSurfaceVariantLight,
+        surfaceContainerLowest = MailxPalette.CarbonContainerLowestLight,
+        surfaceContainerLow = MailxPalette.CarbonContainerLowLight,
+        surfaceContainer = MailxPalette.CarbonContainerLight,
+        surfaceContainerHigh = MailxPalette.CarbonContainerHighLight,
+        surfaceContainerHighest = MailxPalette.CarbonContainerHighestLight,
+        inverseSurface = MailxPalette.CarbonInverseSurfaceLight,
+        inverseOnSurface = MailxPalette.CarbonInverseOnSurfaceLight,
+        inversePrimary = inversePrimary,
+        outline = MailxPalette.CarbonOutlineLight,
+        outlineVariant = MailxPalette.CarbonOutlineVariantLight,
+        error = MailxPalette.ErrorLight,
+        onError = MailxPalette.OnErrorLight,
+        errorContainer = MailxPalette.ErrorContainerLight,
+        onErrorContainer = MailxPalette.OnErrorContainerLight
+    )
+}
 
-internal fun graphiteMintAmoledColorScheme(
-    base: ColorScheme = graphiteMintDarkColorScheme()
+internal fun carbonSlateAmoledColorScheme(
+    base: ColorScheme = carbonSlateDarkColorScheme()
 ): ColorScheme = base.copy(
-    background = Color.Black,
-    surface = Color.Black,
-    surfaceContainerLowest = Color.Black,
-    surfaceContainerLow = Color(0xFF0B0E0E),
-    surfaceContainer = Color(0xFF121616),
-    surfaceContainerHigh = Color(0xFF1B2020),
-    surfaceContainerHighest = Color(0xFF242A2A),
-    surfaceVariant = Color(0xFF1B2020),
-    outlineVariant = Color(0xFF2B3332)
+    background = MailxPalette.CarbonSurfaceAmoled,
+    surface = MailxPalette.CarbonSurfaceAmoled,
+    surfaceContainerLowest = MailxPalette.CarbonSurfaceAmoled,
+    surfaceContainerLow = MailxPalette.CarbonContainerLowAmoled,
+    surfaceContainer = MailxPalette.CarbonContainerAmoled,
+    surfaceContainerHigh = MailxPalette.CarbonContainerHighAmoled,
+    surfaceContainerHighest = MailxPalette.CarbonContainerHighestAmoled,
+    surfaceVariant = MailxPalette.CarbonContainerHighAmoled,
+    outlineVariant = MailxPalette.CarbonOutlineVariantAmoled
+)
+
+private data class AccentQuad(
+    val primary: Color,
+    val onPrimary: Color,
+    val primaryContainer: Color,
+    val onPrimaryContainer: Color,
+    val inversePrimary: Color
 )
 
 private fun ColorScheme.withFixedSemanticError(darkTheme: Boolean): ColorScheme = if (darkTheme) {
     copy(
-        error = MailxPalette.MintErrorDark,
-        onError = MailxPalette.MintOnErrorDark,
-        errorContainer = MailxPalette.MintErrorContainerDark,
-        onErrorContainer = MailxPalette.MintOnErrorContainerDark
+        error = MailxPalette.ErrorDark,
+        onError = MailxPalette.OnErrorDark,
+        errorContainer = MailxPalette.ErrorContainerDark,
+        onErrorContainer = MailxPalette.OnErrorContainerDark
     )
 } else {
     copy(
-        error = MailxPalette.MintErrorLight,
-        onError = MailxPalette.MintOnErrorLight,
-        errorContainer = MailxPalette.MintErrorContainerLight,
-        onErrorContainer = MailxPalette.MintOnErrorContainerLight
+        error = MailxPalette.ErrorLight,
+        onError = MailxPalette.OnErrorLight,
+        errorContainer = MailxPalette.ErrorContainerLight,
+        onErrorContainer = MailxPalette.OnErrorContainerLight
     )
 }
 
@@ -162,6 +248,7 @@ fun MailxTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
     dynamicColor: Boolean = false,
     amoledDark: Boolean = false,
+    accentPalette: MailxAccentPalette = MailxAccentPalette.MONOCHROME,
     expressiveMotion: Boolean = false,
     reducedMotion: Boolean = false,
     content: @Composable () -> Unit
@@ -175,19 +262,23 @@ fun MailxTheme(
         }
         dynamic.withFixedSemanticError(darkTheme)
     } else {
-        if (darkTheme) graphiteMintDarkColorScheme() else graphiteMintLightColorScheme()
+        if (darkTheme) {
+            carbonSlateDarkColorScheme(accentPalette)
+        } else {
+            carbonSlateLightColorScheme(accentPalette)
+        }
     }
 
     val finalScheme = if (darkTheme && amoledDark) {
-        graphiteMintAmoledColorScheme(baseScheme)
+        carbonSlateAmoledColorScheme(baseScheme)
     } else {
         baseScheme
     }
 
     val semanticColors = if (darkTheme) {
-        graphiteMintDarkSemanticColors()
+        carbonSlateDarkSemanticColors()
     } else {
-        graphiteMintLightSemanticColors()
+        carbonSlateLightSemanticColors()
     }
 
     val motionScheme = if (reducedMotion || !expressiveMotion) {

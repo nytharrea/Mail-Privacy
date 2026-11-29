@@ -33,7 +33,7 @@
                 android:ellipsize="end"
                 android:maxLines="1"
                 android:text="\@mailx.net"
-                android:textColor="#DEE4E3"
+                android:textColor="@color/widget_text_primary"
                 android:textSize="14sp"
                 android:textStyle="bold" />
 
@@ -44,14 +44,14 @@
                 android:ellipsize="end"
                 android:maxLines="1"
                 android:text="0 active of 0 aliases"
-                android:textColor="#BEC9C6"
-                android:textSize="11sp" />
+                android:textColor="@color/widget_text_secondary"
+                android:textSize="12sp" />
         </LinearLayout>
 
         <ImageButton
             android:id="@+id/widget_stats_refresh_btn"
-            android:layout_width="30dp"
-            android:layout_height="30dp"
+            android:layout_width="32dp"
+            android:layout_height="32dp"
             android:background="@drawable/widget_bg_pill"
             android:contentDescription="Refresh"
             android:padding="6dp"
@@ -81,8 +81,9 @@
                 android:id="@+id/widget_stats_forwards"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
+                android:fontFamily="monospace"
                 android:text="0"
-                android:textColor="#10B981"
+                android:textColor="@color/widget_stat_forwarded"
                 android:textSize="15sp"
                 android:textStyle="bold" />
 
@@ -90,8 +91,8 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="Fwd"
-                android:textColor="#BEC9C6"
-                android:textSize="10sp" />
+                android:textColor="@color/widget_text_secondary"
+                android:textSize="12sp" />
         </LinearLayout>
 
         <LinearLayout
@@ -109,8 +110,9 @@
                 android:id="@+id/widget_stats_blocks"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
+                android:fontFamily="monospace"
                 android:text="0"
-                android:textColor="#F43F5E"
+                android:textColor="@color/widget_stat_blocked"
                 android:textSize="15sp"
                 android:textStyle="bold" />
 
@@ -118,8 +120,8 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="Blk"
-                android:textColor="#BEC9C6"
-                android:textSize="10sp" />
+                android:textColor="@color/widget_text_secondary"
+                android:textSize="12sp" />
         </LinearLayout>
 
         <LinearLayout
@@ -137,8 +139,9 @@
                 android:id="@+id/widget_stats_replies"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
+                android:fontFamily="monospace"
                 android:text="0"
-                android:textColor="#38BDF8"
+                android:textColor="@color/widget_stat_replied"
                 android:textSize="15sp"
                 android:textStyle="bold" />
 
@@ -146,8 +149,8 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="Rep"
-                android:textColor="#BEC9C6"
-                android:textSize="10sp" />
+                android:textColor="@color/widget_text_secondary"
+                android:textSize="12sp" />
         </LinearLayout>
 
         <LinearLayout
@@ -164,8 +167,9 @@
                 android:id="@+id/widget_stats_sends"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
+                android:fontFamily="monospace"
                 android:text="0"
-                android:textColor="#818CF8"
+                android:textColor="@color/widget_stat_sent"
                 android:textSize="15sp"
                 android:textStyle="bold" />
 
@@ -173,8 +177,8 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="Sent"
-                android:textColor="#BEC9C6"
-                android:textSize="10sp" />
+                android:textColor="@color/widget_text_secondary"
+                android:textSize="12sp" />
         </LinearLayout>
     </LinearLayout>
 </LinearLayout>

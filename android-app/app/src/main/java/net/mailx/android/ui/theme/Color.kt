@@ -2,107 +2,146 @@ package net.mailx.android.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
+enum class MailxAccentPalette(val key: String, val label: String) {
+    MONOCHROME("monochrome", "Monochrome"),
+    COBALT("cobalt", "Swiss Cobalt"),
+    COPPER("copper", "Warm Copper");
+
+    companion object {
+        fun fromKey(raw: String?): MailxAccentPalette =
+            entries.firstOrNull { it.key.equals(raw?.trim(), ignoreCase = true) } ?: MONOCHROME
+    }
+}
+
 object MailxPalette {
-    val MintPrimaryDark = Color(0xFF40DDC3)
-    val MintOnPrimaryDark = Color(0xFF00382F)
-    val MintPrimaryContainerDark = Color(0xFF005045)
-    val MintOnPrimaryContainerDark = Color(0xFF64FADF)
+    // ── Carbon Slate v3: Dark Surfaces (90% neutral matte carbon) ──
+    val CarbonSurfaceDark = Color(0xFF0D0E11)
+    val CarbonContainerLowestDark = Color(0xFF08090B)
+    val CarbonContainerLowDark = Color(0xFF14161B)
+    val CarbonContainerDark = Color(0xFF1A1D24)
+    val CarbonContainerHighDark = Color(0xFF22262F)
+    val CarbonContainerHighestDark = Color(0xFF2B303B)
+    val CarbonOnSurfaceDark = Color(0xFFECEEF2)
+    val CarbonOnSurfaceVariantDark = Color(0xFFA5ACB8)
+    val CarbonOutlineDark = Color(0xFF858D9B)
+    val CarbonOutlineVariantDark = Color(0xFF2E333E)
+    val CarbonInverseSurfaceDark = Color(0xFFECEEF2)
+    val CarbonInverseOnSurfaceDark = Color(0xFF13161C)
 
-    val MintSecondaryDark = Color(0xFFACCDC8)
-    val MintOnSecondaryDark = Color(0xFF173531)
-    val MintSecondaryContainerDark = Color(0xFF2F4C48)
-    val MintOnSecondaryContainerDark = Color(0xFFC8E9E4)
+    // ── Carbon Slate v3: AMOLED Surfaces ──
+    val CarbonSurfaceAmoled = Color(0xFF000000)
+    val CarbonContainerLowAmoled = Color(0xFF0C0D10)
+    val CarbonContainerAmoled = Color(0xFF13151A)
+    val CarbonContainerHighAmoled = Color(0xFF1B1E26)
+    val CarbonContainerHighestAmoled = Color(0xFF242832)
+    val CarbonOutlineVariantAmoled = Color(0xFF272B35)
 
-    val MintTertiaryDark = Color(0xFFCEBDFC)
-    val MintOnTertiaryDark = Color(0xFF34295C)
-    val MintTertiaryContainerDark = Color(0xFF4A3F74)
-    val MintOnTertiaryContainerDark = Color(0xFFE7DEFF)
+    // ── Carbon Slate v3: Light Surfaces ──
+    val CarbonSurfaceLight = Color(0xFFF6F7F9)
+    val CarbonContainerLowestLight = Color(0xFFFFFFFF)
+    val CarbonContainerLowLight = Color(0xFFEFF1F5)
+    val CarbonContainerLight = Color(0xFFE6E9F0)
+    val CarbonContainerHighLight = Color(0xFFDDE1EA)
+    val CarbonContainerHighestLight = Color(0xFFD3D8E3)
+    val CarbonOnSurfaceLight = Color(0xFF13161C)
+    val CarbonOnSurfaceVariantLight = Color(0xFF4A515E)
+    val CarbonOutlineLight = Color(0xFF626A78)
+    val CarbonOutlineVariantLight = Color(0xFFC6CCD8)
+    val CarbonInverseSurfaceLight = Color(0xFF1A1D24)
+    val CarbonInverseOnSurfaceLight = Color(0xFFF2F4F8)
 
-    val MintSurfaceDark = Color(0xFF101414)
-    val MintOnSurfaceDark = Color(0xFFDFE3E3)
-    val MintOnSurfaceVariantDark = Color(0xFFBDC9C8)
-    val MintContainerLowestDark = Color(0xFF0B0F0F)
-    val MintContainerLowDark = Color(0xFF181C1C)
-    val MintContainerDark = Color(0xFF1D2020)
-    val MintContainerHighDark = Color(0xFF272B2A)
-    val MintContainerHighestDark = Color(0xFF323635)
-    val MintInverseSurfaceDark = Color(0xFFDFE3E3)
-    val MintInverseOnSurfaceDark = Color(0xFF2E3131)
-    val MintOutlineDark = Color(0xFF889392)
-    val MintOutlineVariantDark = Color(0xFF3F4948)
+    // ── Secondary Neutrals ──
+    val SecondaryDark = Color(0xFFB6BDC9)
+    val OnSecondaryDark = Color(0xFF191D26)
+    val SecondaryContainerDark = Color(0xFF232730)
+    val OnSecondaryContainerDark = Color(0xFFDDE1EA)
 
-    val MintErrorDark = Color(0xFFFFB2BB)
-    val MintOnErrorDark = Color(0xFF670024)
-    val MintErrorContainerDark = Color(0xFF910036)
-    val MintOnErrorContainerDark = Color(0xFFFFD9DD)
+    val SecondaryLight = Color(0xFF474E5C)
+    val OnSecondaryLight = Color(0xFFFFFFFF)
+    val SecondaryContainerLight = Color(0xFFE4E8F0)
+    val OnSecondaryContainerLight = Color(0xFF171B24)
 
-    val MintPausedDark = Color(0xFFEFBF60)
-    val MintOnPausedDark = Color(0xFF402D00)
-    val MintPausedContainerDark = Color(0xFF5C4300)
-    val MintOnPausedContainerDark = Color(0xFFFFDEA7)
+    // ── Accent 1: Monochrome Ivory (Default) ──
+    val MonoPrimaryDark = Color(0xFFE6E9F0)
+    val MonoOnPrimaryDark = Color(0xFF111318)
+    val MonoPrimaryContainerDark = Color(0xFF262A34)
+    val MonoOnPrimaryContainerDark = Color(0xFFF2F4F8)
 
-    val MintRelayDark = Color(0xFF54D5FD)
-    val MintOnRelayDark = Color(0xFF003543)
-    val MintRelayContainerDark = Color(0xFF004E60)
-    val MintOnRelayContainerDark = Color(0xFFB6EAFF)
+    val MonoPrimaryLight = Color(0xFF181B22)
+    val MonoOnPrimaryLight = Color(0xFFFFFFFF)
+    val MonoPrimaryContainerLight = Color(0xFFE2E6EE)
+    val MonoOnPrimaryContainerLight = Color(0xFF111318)
 
-    val MintPrimaryLight = Color(0xFF006B5D)
-    val MintOnPrimaryLight = Color(0xFFFFFFFF)
-    val MintPrimaryContainerLight = Color(0xFF64FADF)
-    val MintOnPrimaryContainerLight = Color(0xFF00201B)
+    // ── Accent 2: Swiss Cobalt ──
+    val CobaltPrimaryDark = Color(0xFF82A4FF)
+    val CobaltOnPrimaryDark = Color(0xFF081B4B)
+    val CobaltPrimaryContainerDark = Color(0xFF1C3068)
+    val CobaltOnPrimaryContainerDark = Color(0xFFDCE6FF)
 
-    val MintSecondaryLight = Color(0xFF466460)
-    val MintOnSecondaryLight = Color(0xFFFFFFFF)
-    val MintSecondaryContainerLight = Color(0xFFC8E9E4)
-    val MintOnSecondaryContainerLight = Color(0xFF02201D)
+    val CobaltPrimaryLight = Color(0xFF2B50D8)
+    val CobaltOnPrimaryLight = Color(0xFFFFFFFF)
+    val CobaltPrimaryContainerLight = Color(0xFFDCE6FF)
+    val CobaltOnPrimaryContainerLight = Color(0xFF081B4B)
 
-    val MintTertiaryLight = Color(0xFF62578E)
-    val MintOnTertiaryLight = Color(0xFFFFFFFF)
-    val MintTertiaryContainerLight = Color(0xFFE7DEFF)
-    val MintOnTertiaryContainerLight = Color(0xFF191443)
+    // ── Accent 3: Warm Copper ──
+    val CopperPrimaryDark = Color(0xFFEB9E71)
+    val CopperOnPrimaryDark = Color(0xFF3D1804)
+    val CopperPrimaryContainerDark = Color(0xFF54260C)
+    val CopperOnPrimaryContainerDark = Color(0xFFFFE0CC)
 
-    val MintSurfaceLight = Color(0xFFF6FAFA)
-    val MintOnSurfaceLight = Color(0xFF191C1C)
-    val MintOnSurfaceVariantLight = Color(0xFF3F4948)
-    val MintContainerLowestLight = Color(0xFFFFFFFF)
-    val MintContainerLowLight = Color(0xFFF0F4F4)
-    val MintContainerLight = Color(0xFFEAEEEE)
-    val MintContainerHighLight = Color(0xFFE4E9E9)
-    val MintContainerHighestLight = Color(0xFFDFE3E3)
-    val MintInverseSurfaceLight = Color(0xFF2E3131)
-    val MintInverseOnSurfaceLight = Color(0xFFEDF2F1)
-    val MintOutlineLight = Color(0xFF6E7979)
-    val MintOutlineVariantLight = Color(0xFFBDC9C8)
+    val CopperPrimaryLight = Color(0xFFA64818)
+    val CopperOnPrimaryLight = Color(0xFFFFFFFF)
+    val CopperPrimaryContainerLight = Color(0xFFFFE0CC)
+    val CopperOnPrimaryContainerLight = Color(0xFF361302)
 
-    val MintErrorLight = Color(0xFFB61C4B)
-    val MintOnErrorLight = Color(0xFFFFFFFF)
-    val MintErrorContainerLight = Color(0xFFFFD9DD)
-    val MintOnErrorContainerLight = Color(0xFF400013)
+    // ── Desaturated Semantic Palette (8% / 2% Signal Budget — WCAG AA/AAA Verified) ──
+    val ForwardedDark = Color(0xFF63CFA2)
+    val OnForwardedDark = Color(0xFF003824)
+    val ForwardedContainerDark = Color(0xFF0F4C36)
+    val OnForwardedContainerDark = Color(0xFFC2F5DF)
 
-    val MintPausedLight = Color(0xFF7A5900)
-    val MintOnPausedLight = Color(0xFFFFFFFF)
-    val MintPausedContainerLight = Color(0xFFFFDEA7)
-    val MintOnPausedContainerLight = Color(0xFF251A00)
+    val ForwardedLight = Color(0xFF126E4B)
+    val OnForwardedLight = Color(0xFFFFFFFF)
+    val ForwardedContainerLight = Color(0xFFC2F5DF)
+    val OnForwardedContainerLight = Color(0xFF002114)
 
-    val MintRelayLight = Color(0xFF00677F)
-    val MintOnRelayLight = Color(0xFFFFFFFF)
-    val MintRelayContainerLight = Color(0xFFB6EAFF)
-    val MintOnRelayContainerLight = Color(0xFF001F28)
+    val ErrorDark = Color(0xFFF28B97)
+    val OnErrorDark = Color(0xFF5B0A19)
+    val ErrorContainerDark = Color(0xFF7A1628)
+    val OnErrorContainerDark = Color(0xFFFFDCE1)
 
-    val BrandPrimary = MintPrimaryLight
-    val BrandPrimaryDark = MintPrimaryDark
-    val BrandPrimaryAccent = MintOnPrimaryContainerDark
-    val BrandPrimaryDeep = MintPrimaryContainerDark
-    val BrandAccentTeal = MintRelayLight
-    val BrandTertiaryNeutralDark = MintTertiaryDark
-    val ForwardEmerald = MintPrimaryDark
-    val ForwardedGreen = MintPrimaryDark
-    val CryptoCyan = MintRelayDark
-    val ReplySky = MintRelayDark
-    val SentSlate = MintSecondaryDark
-    val BlockedRose = MintErrorDark
-    val PausedAmber = MintPausedDark
-    val Slate500 = MintOutlineLight
-    val Slate600 = MintOutlineVariantDark
-    val Slate700 = MintContainerHighestDark
+    val ErrorLight = Color(0xFFB61F3B)
+    val OnErrorLight = Color(0xFFFFFFFF)
+    val ErrorContainerLight = Color(0xFFFFDCE1)
+    val OnErrorContainerLight = Color(0xFF420310)
+
+    val PausedDark = Color(0xFFE5BC63)
+    val OnPausedDark = Color(0xFF3B2900)
+    val PausedContainerDark = Color(0xFF523B06)
+    val OnPausedContainerDark = Color(0xFFFFE5AE)
+
+    val PausedLight = Color(0xFF7E5400)
+    val OnPausedLight = Color(0xFFFFFFFF)
+    val PausedContainerLight = Color(0xFFFFE5AE)
+    val OnPausedContainerLight = Color(0xFF291900)
+
+    val RelayDark = Color(0xFF7DC3F5)
+    val OnRelayDark = Color(0xFF003252)
+    val RelayContainerDark = Color(0xFF0F456B)
+    val OnRelayContainerDark = Color(0xFFD4ECFF)
+
+    val RelayLight = Color(0xFF0D5CA8)
+    val OnRelayLight = Color(0xFFFFFFFF)
+    val RelayContainerLight = Color(0xFFD4ECFF)
+    val OnRelayContainerLight = Color(0xFF001E38)
+
+    val TertiaryDark = Color(0xFFBCA6FA)
+    val OnTertiaryDark = Color(0xFF2A185E)
+    val TertiaryContainerDark = Color(0xFF3C2A73)
+    val OnTertiaryContainerDark = Color(0xFFEAE2FF)
+
+    val TertiaryLight = Color(0xFF5B40B0)
+    val OnTertiaryLight = Color(0xFFFFFFFF)
+    val TertiaryContainerLight = Color(0xFFEAE2FF)
+    val OnTertiaryContainerLight = Color(0xFF1E0B54)
 }

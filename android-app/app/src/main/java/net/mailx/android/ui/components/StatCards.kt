@@ -46,7 +46,6 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import net.mailx.android.ui.theme.LocalReducedMotion
 import net.mailx.android.ui.theme.MailxIcons
-import net.mailx.android.ui.theme.MailxPalette
 
 @Composable
 fun mailxSwitchColors() = SwitchDefaults.colors(
@@ -54,7 +53,7 @@ fun mailxSwitchColors() = SwitchDefaults.colors(
     checkedTrackColor = MaterialTheme.colorScheme.primary,
     checkedBorderColor = MaterialTheme.colorScheme.primary,
     uncheckedThumbColor = MaterialTheme.colorScheme.onSurfaceVariant,
-    uncheckedTrackColor = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.65f),
+    uncheckedTrackColor = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.72f),
     uncheckedBorderColor = MaterialTheme.colorScheme.outlineVariant
 )
 
@@ -64,7 +63,7 @@ fun mailxTextFieldColors() = OutlinedTextFieldDefaults.colors(
     unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
     disabledContainerColor = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.5f),
     focusedBorderColor = MaterialTheme.colorScheme.primary,
-    unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.75f),
+    unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
     focusedLabelColor = MaterialTheme.colorScheme.primary,
     unfocusedLabelColor = MaterialTheme.colorScheme.onSurfaceVariant
 )
@@ -85,19 +84,13 @@ fun MailxPrimaryButton(
     val isPressed by interactionSource.collectIsPressedAsState()
 
     val cornerRadius by animateDpAsState(
-        targetValue = if (isPressed && !reducedMotion) 14.dp else 26.dp,
-        animationSpec = if (reducedMotion) snap() else spring(
-            dampingRatio = Spring.DampingRatioLowBouncy,
-            stiffness = Spring.StiffnessMedium
-        ),
+        targetValue = if (isPressed && !reducedMotion) 10.dp else 14.dp,
+        animationSpec = if (reducedMotion) snap() else tween(140),
         label = "primary_btn_corner"
     )
     val scale by animateFloatAsState(
-        targetValue = if (isPressed && enabled && !reducedMotion) 0.965f else 1f,
-        animationSpec = if (reducedMotion) snap() else spring(
-            dampingRatio = Spring.DampingRatioLowBouncy,
-            stiffness = Spring.StiffnessMedium
-        ),
+        targetValue = if (isPressed && enabled && !reducedMotion) 0.975f else 1f,
+        animationSpec = if (reducedMotion) snap() else tween(140),
         label = "primary_btn_scale"
     )
 
@@ -115,7 +108,7 @@ fun MailxPrimaryButton(
             .graphicsLayer {
                 scaleX = scale
                 scaleY = scale
-                alpha = if (enabled) 1f else 0.48f
+                alpha = if (enabled) 1f else 0.45f
             }
             .clip(shape)
             .background(color = containerColor, shape = shape)
@@ -130,29 +123,20 @@ fun MailxPrimaryButton(
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(9.dp)
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             if (icon != null) {
-                Surface(
-                    shape = CircleShape,
-                    color = contentColor.copy(alpha = 0.14f),
-                    modifier = Modifier.size(26.dp)
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = icon,
-                            contentDescription = null,
-                            tint = contentColor,
-                            modifier = Modifier.size(14.dp)
-                        )
-                    }
-                }
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = contentColor,
+                    modifier = Modifier.size(18.dp)
+                )
             }
             Text(
                 text = text,
-                fontSize = 13.5.sp,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = 0.2.sp,
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.SemiBold,
                 color = contentColor,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
@@ -175,24 +159,13 @@ fun MailxTonalButton(
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
 
-    val cornerRadius by animateDpAsState(
-        targetValue = if (isPressed && !reducedMotion) 14.dp else 26.dp,
-        animationSpec = if (reducedMotion) snap() else spring(
-            dampingRatio = Spring.DampingRatioLowBouncy,
-            stiffness = Spring.StiffnessMedium
-        ),
-        label = "tonal_btn_corner"
-    )
     val scale by animateFloatAsState(
-        targetValue = if (isPressed && enabled && !reducedMotion) 0.965f else 1f,
-        animationSpec = if (reducedMotion) snap() else spring(
-            dampingRatio = Spring.DampingRatioLowBouncy,
-            stiffness = Spring.StiffnessMedium
-        ),
+        targetValue = if (isPressed && enabled && !reducedMotion) 0.975f else 1f,
+        animationSpec = if (reducedMotion) snap() else tween(140),
         label = "tonal_btn_scale"
     )
 
-    val shape = RoundedCornerShape(cornerRadius)
+    val shape = RoundedCornerShape(14.dp)
 
     Surface(
         modifier = modifier
@@ -200,7 +173,7 @@ fun MailxTonalButton(
             .graphicsLayer {
                 scaleX = scale
                 scaleY = scale
-                alpha = if (enabled) 1f else 0.48f
+                alpha = if (enabled) 1f else 0.45f
             }
             .clip(shape)
             .clickable(
@@ -212,7 +185,7 @@ fun MailxTonalButton(
         shape = shape,
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
         border = BorderStroke(
-            width = 1.dp,
+            width = 0.75.dp,
             color = MaterialTheme.colorScheme.outlineVariant
         ),
         tonalElevation = 0.dp
@@ -223,25 +196,17 @@ fun MailxTonalButton(
             horizontalArrangement = Arrangement.Center
         ) {
             if (icon != null) {
-                Surface(
-                    shape = CircleShape,
-                    color = accentColor.copy(alpha = 0.18f),
-                    modifier = Modifier.size(24.dp)
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = icon,
-                            contentDescription = null,
-                            tint = accentColor,
-                            modifier = Modifier.size(13.5.dp)
-                        )
-                    }
-                }
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = accentColor,
+                    modifier = Modifier.size(17.dp)
+                )
                 Spacer(modifier = Modifier.width(8.dp))
             }
             Text(
                 text = text,
-                fontSize = 13.5.sp,
+                style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,
@@ -261,48 +226,35 @@ fun MailxSegmentedControl(
     badges: List<Int?> = emptyList()
 ) {
     val reducedMotion = LocalReducedMotion.current
-    val outerShape = RoundedCornerShape(50)
+    val outerShape = RoundedCornerShape(14.dp)
 
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = outerShape,
         color = MaterialTheme.colorScheme.surfaceContainerLow,
         border = BorderStroke(
-            width = 1.dp,
-            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)
+            width = 0.75.dp,
+            color = MaterialTheme.colorScheme.outlineVariant
         ),
         tonalElevation = 0.dp
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(4.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                .padding(3.dp),
+            horizontalArrangement = Arrangement.spacedBy(3.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             options.forEachIndexed { idx, label ->
                 val isSelected = idx == selectedIndex
-                val cornerRadius by animateDpAsState(
-                    targetValue = if (isSelected) 24.dp else 10.dp,
-                    animationSpec = if (reducedMotion) snap() else spring(
-                        dampingRatio = Spring.DampingRatioLowBouncy,
-                        stiffness = Spring.StiffnessMedium
-                    ),
-                    label = "seg_corner_$idx"
-                )
                 val bgColor by animateColorAsState(
                     targetValue = if (isSelected) {
                         MaterialTheme.colorScheme.primary
                     } else {
-                        MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.55f)
+                        Color.Transparent
                     },
-                    animationSpec = if (reducedMotion) snap() else tween(180),
+                    animationSpec = if (reducedMotion) snap() else tween(150),
                     label = "seg_bg_$idx"
-                )
-                val borderColor by animateColorAsState(
-                    targetValue = Color.Transparent,
-                    animationSpec = if (reducedMotion) snap() else tween(180),
-                    label = "seg_border_$idx"
                 )
                 val textColor by animateColorAsState(
                     targetValue = if (isSelected) {
@@ -310,50 +262,38 @@ fun MailxSegmentedControl(
                     } else {
                         MaterialTheme.colorScheme.onSurfaceVariant
                     },
-                    animationSpec = if (reducedMotion) snap() else tween(180),
+                    animationSpec = if (reducedMotion) snap() else tween(150),
                     label = "seg_fg_$idx"
-                )
-                val scale by animateFloatAsState(
-                    targetValue = if (isSelected && !reducedMotion) 1.0f else 0.98f,
-                    animationSpec = if (reducedMotion) snap() else spring(
-                        dampingRatio = Spring.DampingRatioLowBouncy,
-                        stiffness = Spring.StiffnessMedium
-                    ),
-                    label = "seg_scale_$idx"
                 )
                 val badgeCount = badges.getOrNull(idx)
                 val interactionSource = remember { MutableInteractionSource() }
-                val itemShape = RoundedCornerShape(cornerRadius)
+                val itemShape = RoundedCornerShape(11.dp)
 
                 Box(
                     modifier = Modifier
                         .weight(1f)
-                        .graphicsLayer {
-                            scaleX = scale
-                            scaleY = scale
-                        }
+                        .heightIn(min = if (compact) 36.dp else 42.dp)
                         .clip(itemShape)
                         .background(bgColor)
-                        .border(width = 1.dp, color = borderColor, shape = itemShape)
                         .clickable(
                             interactionSource = interactionSource,
                             indication = null,
                             onClick = { onSelect(idx) }
                         )
                         .padding(
-                            horizontal = if (compact) 10.dp else 14.dp,
-                            vertical = if (compact) 7.5.dp else 9.5.dp
+                            horizontal = if (compact) 10.dp else 12.dp,
+                            vertical = if (compact) 7.dp else 9.dp
                         ),
                     contentAlignment = Alignment.Center
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
                     ) {
                         Text(
                             text = label,
-                            fontSize = if (compact) 12.sp else 12.5.sp,
-                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
+                            fontSize = if (compact) 12.sp else 13.sp,
+                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
                             color = textColor,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
@@ -364,19 +304,19 @@ fun MailxSegmentedControl(
                                 color = if (isSelected) {
                                     MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.16f)
                                 } else {
-                                    MaterialTheme.colorScheme.surfaceContainerHighest
+                                    MaterialTheme.colorScheme.surfaceContainerHigh
                                 }
                             ) {
                                 Text(
                                     text = badgeCount.toString(),
-                                    fontSize = 10.sp,
-                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold,
                                     color = if (isSelected) {
                                         MaterialTheme.colorScheme.onPrimary
                                     } else {
                                         MaterialTheme.colorScheme.onSurfaceVariant
                                     },
-                                    modifier = Modifier.padding(horizontal = 6.5.dp, vertical = 1.5.dp)
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp)
                                 )
                             }
                         }
@@ -392,14 +332,14 @@ fun MailxSettingsGroupCard(
     modifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    val shape = RoundedCornerShape(22.dp)
+    val shape = RoundedCornerShape(16.dp)
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = shape,
         color = MaterialTheme.colorScheme.surfaceContainerLow,
         border = BorderStroke(
-            width = 1.dp,
-            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
+            width = 0.75.dp,
+            color = MaterialTheme.colorScheme.outlineVariant
         ),
         tonalElevation = 0.dp
     ) {
@@ -414,11 +354,11 @@ fun MailxSettingsGroupCard(
 fun MailxGroupDivider(startIndent: Boolean = true) {
     HorizontalDivider(
         modifier = Modifier.padding(
-            start = if (startIndent) 62.dp else 16.dp,
+            start = if (startIndent) 56.dp else 16.dp,
             end = 16.dp
         ),
         thickness = 0.75.dp,
-        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.38f)
+        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
     )
 }
 
@@ -432,7 +372,7 @@ fun MailxStatTile(
     progressFraction: Float = 0f,
     onClick: (() -> Unit)? = null
 ) {
-    val shape = RoundedCornerShape(20.dp)
+    val shape = RoundedCornerShape(16.dp)
     Surface(
         modifier = modifier
             .fillMaxWidth()
@@ -441,8 +381,8 @@ fun MailxStatTile(
         shape = shape,
         color = MaterialTheme.colorScheme.surfaceContainerLow,
         border = BorderStroke(
-            width = 1.dp,
-            color = accentColor.copy(alpha = 0.24f)
+            width = 0.75.dp,
+            color = MaterialTheme.colorScheme.outlineVariant
         ),
         tonalElevation = 0.dp
     ) {
@@ -452,40 +392,31 @@ fun MailxStatTile(
                     modifier = Modifier
                         .matchParentSize()
                         .fillMaxWidth(progressFraction.coerceIn(0f, 1f))
-                        .background(accentColor.copy(alpha = 0.09f))
+                        .background(accentColor.copy(alpha = 0.08f))
                 )
             }
 
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 14.dp, vertical = 13.dp),
+                    .padding(horizontal = 14.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Surface(
-                    modifier = Modifier.size(38.dp),
-                    shape = RoundedCornerShape(12.dp),
-                    color = accentColor.copy(alpha = 0.16f),
-                    border = BorderStroke(0.75.dp, accentColor.copy(alpha = 0.32f))
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = icon,
-                            contentDescription = title,
-                            tint = accentColor,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
-                }
+                Icon(
+                    imageVector = icon,
+                    contentDescription = title,
+                    tint = accentColor,
+                    modifier = Modifier.size(18.dp)
+                )
 
                 Column(
                     modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(1.dp)
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
                     Text(
                         text = value,
-                        fontSize = 16.sp,
+                        style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurface,
                         maxLines = 1,
@@ -493,8 +424,7 @@ fun MailxStatTile(
                     )
                     Text(
                         text = title,
-                        fontSize = 11.5.sp,
-                        fontWeight = FontWeight.Medium,
+                        style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -523,22 +453,20 @@ fun MailxSectionRow(
     modifier: Modifier = Modifier,
     onClick: (() -> Unit)? = null
 ) {
-    val isDestructive = isAlert || accentColor == MailxPalette.BlockedRose
+    val errorColor = MaterialTheme.colorScheme.error
+    val isDestructive = isAlert || accentColor == errorColor
     val baseAccent = accentColor ?: iconTint ?: MaterialTheme.colorScheme.primary
     val resolvedIconTint = when {
-        isDestructive -> MailxPalette.BlockedRose
+        isDestructive -> errorColor
         showSwitch && !switchChecked && accentColor == null && iconTint == null -> MaterialTheme.colorScheme.onSurfaceVariant
         else -> baseAccent
     }
     val resolvedIconBg = when {
-        isDestructive -> MailxPalette.BlockedRose.copy(alpha = 0.15f)
+        isDestructive -> MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.4f)
         showSwitch && !switchChecked && accentColor == null && iconTint == null -> MaterialTheme.colorScheme.surfaceContainerHigh
-        else -> baseAccent.copy(alpha = 0.15f)
+        else -> MaterialTheme.colorScheme.surfaceContainerHigh
     }
-    val resolvedTitleColor = when {
-        isDestructive -> MailxPalette.BlockedRose
-        else -> MaterialTheme.colorScheme.onSurface
-    }
+    val resolvedTitleColor = if (isDestructive) errorColor else MaterialTheme.colorScheme.onSurface
 
     val rowClickable = enabled && (onClick != null || (showSwitch && onSwitchChange != null))
     val clickModifier = if (rowClickable) {
@@ -557,18 +485,15 @@ fun MailxSectionRow(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 13.5.dp),
+                .heightIn(min = 56.dp)
+                .padding(horizontal = 14.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             if (startIcon != null) {
                 Surface(
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(10.dp),
                     color = resolvedIconBg,
-                    border = BorderStroke(
-                        width = 0.75.dp,
-                        color = resolvedIconTint.copy(alpha = 0.25f)
-                    ),
-                    modifier = Modifier.size(38.dp)
+                    modifier = Modifier.size(34.dp)
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
@@ -579,7 +504,7 @@ fun MailxSectionRow(
                         )
                     }
                 }
-                Spacer(modifier = Modifier.width(13.dp))
+                Spacer(modifier = Modifier.width(12.dp))
             }
 
             Column(
@@ -588,7 +513,7 @@ fun MailxSectionRow(
             ) {
                 Text(
                     text = title,
-                    fontSize = 14.5.sp,
+                    style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold,
                     color = resolvedTitleColor,
                     maxLines = 1,
@@ -597,8 +522,7 @@ fun MailxSectionRow(
                 if (!description.isNullOrBlank()) {
                     Text(
                         text = description,
-                        fontSize = 12.sp,
-                        lineHeight = 16.5.sp,
+                        style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis
@@ -609,23 +533,18 @@ fun MailxSectionRow(
             if (!trailingBadge.isNullOrBlank() && !showSwitch) {
                 Spacer(modifier = Modifier.width(8.dp))
                 Surface(
-                    shape = RoundedCornerShape(50),
-                    color = baseAccent.copy(alpha = 0.14f),
-                    border = BorderStroke(
-                        width = 0.75.dp,
-                        color = baseAccent.copy(alpha = 0.32f)
-                    )
+                    shape = RoundedCornerShape(8.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh
                 ) {
                     Text(
                         text = trailingBadge,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = baseAccent,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier
-                            .widthIn(max = 130.dp)
-                            .padding(horizontal = 10.dp, vertical = 4.dp)
+                            .widthIn(max = 140.dp)
+                            .padding(horizontal = 8.dp, vertical = 4.dp)
                     )
                 }
             }
@@ -635,7 +554,7 @@ fun MailxSectionRow(
                 Icon(
                     imageVector = endIcon,
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.size(16.dp)
                 )
             }
@@ -656,24 +575,24 @@ fun MailxSectionRow(
         Box(
             modifier = modifier
                 .fillMaxWidth()
-                .alpha(if (enabled) 1f else 0.5f)
+                .alpha(if (enabled) 1f else 0.48f)
                 .then(clickModifier)
         ) {
             rowContent()
         }
     } else {
-        val shape = RoundedCornerShape(20.dp)
+        val shape = RoundedCornerShape(16.dp)
         Surface(
             modifier = modifier
                 .fillMaxWidth()
-                .alpha(if (enabled) 1f else 0.5f)
+                .alpha(if (enabled) 1f else 0.48f)
                 .clip(shape)
                 .then(clickModifier),
             shape = shape,
             color = MaterialTheme.colorScheme.surfaceContainerLow,
             border = BorderStroke(
-                width = 1.dp,
-                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
+                width = 0.75.dp,
+                color = MaterialTheme.colorScheme.outlineVariant
             ),
             tonalElevation = 0.dp
         ) {
@@ -694,7 +613,7 @@ fun MailxSectionHeader(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 4.dp, vertical = 6.dp),
+            .padding(horizontal = 2.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
@@ -703,17 +622,10 @@ fun MailxSectionHeader(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             modifier = Modifier.weight(1f)
         ) {
-            Box(
-                modifier = Modifier
-                    .size(width = 3.5.dp, height = 13.dp)
-                    .clip(RoundedCornerShape(50))
-                    .background(MaterialTheme.colorScheme.primary)
-            )
             Text(
-                text = title.uppercase(),
-                fontSize = 11.sp,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = 0.85.sp,
+                text = title,
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
@@ -721,39 +633,95 @@ fun MailxSectionHeader(
 
             if (countBadge != null && countBadge > 0) {
                 Surface(
-                    shape = RoundedCornerShape(50),
-                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f),
-                    border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.32f))
+                    shape = RoundedCornerShape(8.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh
                 ) {
                     Text(
                         text = countBadge.toString(),
-                        fontSize = 10.5.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 1.5.dp)
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
                     )
                 }
+            }
+            if (isLoading) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(14.dp),
+                    strokeWidth = 1.75.dp,
+                    color = MaterialTheme.colorScheme.primary
+                )
             }
         }
 
         if (actionText != null && onActionClick != null) {
-            Surface(
+            TextButton(
                 onClick = onActionClick,
-                shape = RoundedCornerShape(50),
-                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
-                border = BorderStroke(
-                    width = 0.75.dp,
-                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)
-                )
+                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                modifier = Modifier.heightIn(min = 36.dp)
             ) {
                 Text(
                     text = actionText,
-                    fontSize = 11.5.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.primary
                 )
             }
+        }
+    }
+}
+
+@Composable
+fun MailxAccessKeyLockedCard(
+    featureTitle: String,
+    detail: String,
+    onSignOutToSwitch: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.outlineVariant)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(20.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Surface(
+                shape = RoundedCornerShape(12.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                modifier = Modifier.size(44.dp)
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = MailxIcons.Lock,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            }
+            Text(
+                text = "Access Key Lite · $featureTitle",
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+                textAlign = TextAlign.Center
+            )
+            Text(
+                text = detail,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center
+            )
+            Spacer(modifier = Modifier.height(2.dp))
+            MailxTonalButton(
+                text = "Sign in with Email or Passkey",
+                icon = MailxIcons.Key,
+                onClick = onSignOutToSwitch
+            )
         }
     }
 }
@@ -778,16 +746,13 @@ fun MailxModernDialog(
     LaunchedEffect(Unit) { entered = true }
 
     val scale by animateFloatAsState(
-        targetValue = if (entered || reducedMotion) 1f else 0.93f,
-        animationSpec = if (reducedMotion) snap() else spring(
-            dampingRatio = Spring.DampingRatioLowBouncy,
-            stiffness = Spring.StiffnessMediumLow
-        ),
+        targetValue = if (entered || reducedMotion) 1f else 0.95f,
+        animationSpec = if (reducedMotion) snap() else tween(150),
         label = "dialog_scale"
     )
     val alpha by animateFloatAsState(
         targetValue = if (entered || reducedMotion) 1f else 0f,
-        animationSpec = if (reducedMotion) snap() else tween(160),
+        animationSpec = if (reducedMotion) snap() else tween(140),
         label = "dialog_alpha"
     )
 
@@ -805,14 +770,14 @@ fun MailxModernDialog(
                     scaleY = scale
                     this.alpha = alpha
                 },
-            shape = RoundedCornerShape(28.dp),
+            shape = RoundedCornerShape(24.dp),
             color = MaterialTheme.colorScheme.surfaceContainer,
             border = BorderStroke(
-                width = 1.dp,
-                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)
+                width = 0.75.dp,
+                color = MaterialTheme.colorScheme.outlineVariant
             ),
             tonalElevation = 0.dp,
-            shadowElevation = 20.dp
+            shadowElevation = 12.dp
         ) {
             Column(
                 modifier = Modifier
@@ -826,12 +791,11 @@ fun MailxModernDialog(
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     if (icon != null) {
-                        val effectiveTint = if (isDestructive) MailxPalette.BlockedRose else iconTint
+                        val effectiveTint = if (isDestructive) MaterialTheme.colorScheme.error else iconTint
                         Surface(
-                            shape = RoundedCornerShape(14.dp),
-                            color = effectiveTint.copy(alpha = 0.16f),
-                            border = BorderStroke(0.75.dp, effectiveTint.copy(alpha = 0.32f)),
-                            modifier = Modifier.size(42.dp)
+                            shape = RoundedCornerShape(12.dp),
+                            color = effectiveTint.copy(alpha = 0.14f),
+                            modifier = Modifier.size(40.dp)
                         ) {
                             Box(contentAlignment = Alignment.Center) {
                                 Icon(
@@ -849,15 +813,14 @@ fun MailxModernDialog(
                     ) {
                         Text(
                             text = title,
-                            fontSize = 17.sp,
-                            fontWeight = FontWeight.Bold,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         if (!subtitle.isNullOrBlank()) {
                             Text(
                                 text = subtitle,
-                                fontSize = 12.5.sp,
-                                lineHeight = 17.5.sp,
+                                style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
@@ -874,7 +837,7 @@ fun MailxModernDialog(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(top = 6.dp),
+                            .padding(top = 4.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -885,17 +848,17 @@ fun MailxModernDialog(
                         if (dismissText != null) {
                             FilledTonalButton(
                                 onClick = onDismiss,
-                                shape = RoundedCornerShape(50),
+                                shape = RoundedCornerShape(12.dp),
                                 colors = ButtonDefaults.filledTonalButtonColors(
                                     containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                                     contentColor = MaterialTheme.colorScheme.onSurface
                                 ),
-                                contentPadding = PaddingValues(horizontal = 18.dp, vertical = 10.dp)
+                                modifier = Modifier.heightIn(min = 44.dp),
+                                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp)
                             ) {
                                 Text(
                                     text = dismissText,
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.SemiBold
+                                    style = MaterialTheme.typography.labelLarge
                                 )
                             }
                         }
@@ -905,7 +868,7 @@ fun MailxModernDialog(
                                 onClick = onConfirm,
                                 enabled = confirmEnabled,
                                 isDestructive = isDestructive,
-                                height = 42.dp
+                                height = 44.dp
                             )
                         }
                     }
@@ -925,130 +888,70 @@ fun <T> MailxOptionPickerDialog(
     onSelect: (T) -> Unit,
     onDismiss: () -> Unit
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-        containerColor = MaterialTheme.colorScheme.surface,
-        dragHandle = { BottomSheetDefaults.DragHandle() }
+    MailxSheetScaffold(
+        title = title,
+        subtitle = subtitle,
+        onDismiss = onDismiss,
+        scrollable = false
     ) {
-        Column(
+        Surface(
+            shape = RoundedCornerShape(16.dp),
+            color = MaterialTheme.colorScheme.surfaceContainer,
+            border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.outlineVariant),
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 18.dp)
-                .padding(bottom = 28.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+                .heightIn(max = 380.dp)
         ) {
             Column(
-                modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                Text(
-                    text = title,
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-                if (!subtitle.isNullOrBlank()) {
-                    Text(
-                        text = subtitle,
-                        fontSize = 13.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-
-            Surface(
-                shape = RoundedCornerShape(20.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerLow,
-                border = BorderStroke(
-                    width = 1.dp,
-                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
-                ),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(max = 380.dp)
+                    .verticalScroll(rememberScrollState())
+                    .padding(6.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
             ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .verticalScroll(rememberScrollState())
-                        .padding(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    options.forEach { (key, label) ->
-                        val isSelected = key == selectedKey
-                        val rowBg by animateColorAsState(
-                            targetValue = if (isSelected) {
-                                MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
-                            } else {
-                                Color.Transparent
-                            },
-                            animationSpec = tween(160),
-                            label = "picker_row_bg"
-                        )
-                        val rowShape = RoundedCornerShape(14.dp)
-
-                        Surface(
-                            onClick = { onSelect(key) },
-                            shape = rowShape,
-                            color = rowBg,
-                            border = if (isSelected) {
-                                BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f))
-                            } else {
-                                null
-                            },
-                            modifier = Modifier.fillMaxWidth()
+                options.forEach { (key, label) ->
+                    val isSelected = key == selectedKey
+                    val rowBg by animateColorAsState(
+                        targetValue = if (isSelected) {
+                            MaterialTheme.colorScheme.primaryContainer
+                        } else {
+                            Color.Transparent
+                        },
+                        animationSpec = tween(140),
+                        label = "picker_row_bg"
+                    )
+                    Surface(
+                        onClick = { onSelect(key) },
+                        shape = RoundedCornerShape(12.dp),
+                        color = rowBg,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp)
+                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 14.dp, vertical = 13.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Text(
-                                    text = label,
-                                    fontSize = 14.5.sp,
-                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                    color = if (isSelected) {
-                                        MaterialTheme.colorScheme.primary
-                                    } else {
-                                        MaterialTheme.colorScheme.onSurface
-                                    },
-                                    modifier = Modifier.weight(1f)
+                            Text(
+                                text = label,
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                                color = if (isSelected) {
+                                    MaterialTheme.colorScheme.onPrimaryContainer
+                                } else {
+                                    MaterialTheme.colorScheme.onSurface
+                                },
+                                modifier = Modifier.weight(1f)
+                            )
+                            if (isSelected) {
+                                Icon(
+                                    imageVector = MailxIcons.Check,
+                                    contentDescription = "Selected",
+                                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    modifier = Modifier.size(18.dp)
                                 )
-
-                                Surface(
-                                    shape = CircleShape,
-                                    color = if (isSelected) {
-                                        MaterialTheme.colorScheme.primary
-                                    } else {
-                                        Color.Transparent
-                                    },
-                                    border = BorderStroke(
-                                        width = 1.5.dp,
-                                        color = if (isSelected) {
-                                            MaterialTheme.colorScheme.primary
-                                        } else {
-                                            MaterialTheme.colorScheme.outlineVariant
-                                        }
-                                    ),
-                                    modifier = Modifier.size(20.dp)
-                                ) {
-                                    if (isSelected) {
-                                        Box(contentAlignment = Alignment.Center) {
-                                            Icon(
-                                                imageVector = MailxIcons.Check,
-                                                contentDescription = "Selected",
-                                                tint = MaterialTheme.colorScheme.onPrimary,
-                                                modifier = Modifier.size(13.dp)
-                                            )
-                                        }
-                                    }
-                                }
                             }
                         }
                     }
@@ -1070,12 +973,9 @@ fun EmptyStateBox(
         modifier = Modifier
             .fillMaxWidth()
             .padding(vertical = 6.dp),
-        shape = RoundedCornerShape(22.dp),
+        shape = RoundedCornerShape(16.dp),
         color = MaterialTheme.colorScheme.surfaceContainerLow,
-        border = BorderStroke(
-            width = 1.dp,
-            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
-        ),
+        border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.outlineVariant),
         tonalElevation = 0.dp
     ) {
         Column(
@@ -1086,17 +986,16 @@ fun EmptyStateBox(
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Surface(
-                shape = RoundedCornerShape(14.dp),
-                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.15f),
-                border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.32f)),
-                modifier = Modifier.size(46.dp)
+                shape = RoundedCornerShape(12.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                modifier = Modifier.size(44.dp)
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
                         imageVector = icon,
                         contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(21.dp)
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(20.dp)
                     )
                 }
             }
@@ -1104,13 +1003,12 @@ fun EmptyStateBox(
             Text(
                 text = title,
                 style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onSurface,
                 textAlign = TextAlign.Center
             )
             Text(
                 text = subtitle,
-                style = MaterialTheme.typography.bodyMedium,
+                style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center
             )
@@ -1120,7 +1018,7 @@ fun EmptyStateBox(
                     text = actionLabel,
                     onClick = onActionClick,
                     icon = MailxIcons.Add,
-                    height = 42.dp
+                    height = 44.dp
                 )
             }
         }
@@ -1146,51 +1044,47 @@ fun MailxAliasCardSkeleton(modifier: Modifier = Modifier) {
         anim
     }
 
-    Surface(
+    Row(
         modifier = modifier
             .fillMaxWidth()
-            .alpha(pulseAlpha),
-        shape = RoundedCornerShape(20.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        border = BorderStroke(
-            width = 1.dp,
-            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-        ),
-        tonalElevation = 0.dp
+            .height(62.dp)
+            .alpha(pulseAlpha)
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Row(
+        Box(
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 15.dp, vertical = 13.dp),
-            verticalAlignment = Alignment.CenterVertically
+                .size(8.dp)
+                .clip(CircleShape)
+                .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+        )
+        Spacer(modifier = Modifier.width(12.dp))
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth(0.62f)
-                        .height(14.dp)
-                        .clip(RoundedCornerShape(6.dp))
-                        .background(MaterialTheme.colorScheme.surfaceContainerHighest)
-                )
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth(0.42f)
-                        .height(11.dp)
-                        .clip(RoundedCornerShape(6.dp))
-                        .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                )
-            }
-            Spacer(modifier = Modifier.width(8.dp))
             Box(
                 modifier = Modifier
-                    .size(34.dp)
-                    .clip(RoundedCornerShape(50))
+                    .fillMaxWidth(0.68f)
+                    .height(13.dp)
+                    .clip(RoundedCornerShape(4.dp))
+                    .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+            )
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth(0.42f)
+                    .height(11.dp)
+                    .clip(RoundedCornerShape(4.dp))
                     .background(MaterialTheme.colorScheme.surfaceContainerHigh)
             )
         }
+        Spacer(modifier = Modifier.width(8.dp))
+        Box(
+            modifier = Modifier
+                .size(32.dp)
+                .clip(CircleShape)
+                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+        )
     }
 }
 
@@ -1199,12 +1093,10 @@ fun MailxAliasSkeletonList(
     count: Int = 5,
     modifier: Modifier = Modifier
 ) {
-    Column(
-        modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        repeat(count) {
+    MailxSettingsGroupCard(modifier = modifier) {
+        repeat(count) { idx ->
             MailxAliasCardSkeleton()
+            if (idx < count - 1) MailxGroupDivider(startIndent = false)
         }
     }
 }

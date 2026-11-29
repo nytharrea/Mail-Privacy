@@ -1,8 +1,11 @@
+use mailx_domain::alias_engine::{compute_dashboard_metrics, row_for, AliasRow};
 use mailx_domain::models::{
     Alias, AliasRequest, CsvImportPlan, CustomDomain, DailyStatPoint, SkeletonInfo,
-    TelemetrySummary,
+    SubscriptionBanner, TelemetrySummary,
 };
-use mailx_utils::generate_random_suffix;
+use mailx_domain::telemetry::{
+    aggregate_user_stats_json, empty_seven_day_points, parse_subscription_banner_json,
+};
 use std::sync::{OnceLock, RwLock};
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -24,8 +27,8 @@ pub fn get_skeleton_info() -> SkeletonInfo {
         engine: "Mailx Rust Native Application Runtime".to_string(),
         page_alignment_kb: 16,
         zeroize_memory_drop: true,
-        ui_design_system: "Jetpack Compose Material 3 (Graphite Mint)".to_string(),
-        icon_system: "Mailx Line (51 custom 24dp VectorDrawable icons)".to_string(),
+        ui_design_system: "Jetpack Compose Material 3 (Carbon Slate v3)".to_string(),
+        icon_system: "Mailx Line (Pure VectorDrawable icons)".to_string(),
     }
 }
 
@@ -78,33 +81,7 @@ pub fn filter_and_sort_aliases(
     Ok(filtered.into_iter().map(|(_, v)| v).collect())
 }
 
-fn civil_from_days(days_since_epoch: i64) -> (i32, u32, u32) {
-    let z = days_since_epoch + 719468;
-    let era = if z >= 0 { z } else { z - 146096 } / 146097;
-    let doe = (z - era * 146097) as u32;
-    let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;
-    let y = (yoe as i64) + era * 400;
-    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
-    let mp = (5 * doy + 2) / 153;
-    let d = doy - (153 * mp + 2) / 5 + 1;
-    let m = if mp < 10 { mp + 3 } else { mp - 9 };
-    let year = (y + if m <= 2 { 1 } else { 0 }) as i32;
-    (year, m, d)
-}
-
-fn format_iso_date(days_since_epoch: i64) -> (String, String) {
-    let (y, m, d) = civil_from_days(days_since_epoch);
-    (
-        format!("{:04}-{:02}-{:02}", y, m, d),
-        format!("{:02}.{:02}", d, m),
-    )
-}
-
-pub fn compute_seven_day_telemetry(
-    raw_stats_json: &str,
-    aliases_json: &str,
-    reference_epoch_secs: i64,
-) -> Result<TelemetrySummary, String> {
+fn anchor_epoch_days(reference_epoch_secs: i64) -> i64 {
     let now_secs = if reference_epoch_secs > 0 {
         reference_epoch_secs
     } else {
@@ -113,121 +90,219 @@ pub fn compute_seven_day_telemetry(
             .map(|d| d.as_secs() as i64)
             .unwrap_or(1_794_960_000)
     };
-    let today_days = now_secs.div_euclid(86_400);
+    now_secs.div_euclid(86_400)
+}
 
-    let mut day_buckets: Vec<(String, String, [i64; 4])> = Vec::with_capacity(7);
-    for offset in (0..=6).rev() {
-        let d = today_days - offset;
-        let (iso, label) = format_iso_date(d);
-        day_buckets.push((iso, label, [0, 0, 0, 0]));
-    }
+/// Computes the 7-day telemetry summary using the single canonical 0-indexed
+/// `ivpn/mailx` `MessageType` parser in `mailx_domain::telemetry`.
+pub fn compute_seven_day_telemetry(
+    raw_stats_json: &str,
+    aliases_json: &str,
+    reference_epoch_secs: i64,
+) -> Result<TelemetrySummary, String> {
+    let aliases: Vec<Alias> = if aliases_json.trim().is_empty() {
+        Vec::new()
+    } else {
+        serde_json::from_str(aliases_json).unwrap_or_default()
+    };
+    Ok(compute_seven_day_telemetry_for_aliases(
+        raw_stats_json,
+        &aliases,
+        reference_epoch_secs,
+    ))
+}
 
-    let mut alias_forwards = 0i64;
-    let mut alias_blocks = 0i64;
-    let mut alias_replies = 0i64;
-    let mut alias_sends = 0i64;
-    let mut active_aliases = 0usize;
-    let mut inactive_aliases = 0usize;
-    let mut pinned_aliases = 0usize;
-    let mut wildcard_aliases = 0usize;
-    let mut deleted_aliases = 0usize;
-    let mut total_aliases = 0usize;
+pub fn compute_seven_day_telemetry_for_aliases(
+    raw_stats_json: &str,
+    aliases: &[Alias],
+    reference_epoch_secs: i64,
+) -> TelemetrySummary {
+    let today_days = anchor_epoch_days(reference_epoch_secs);
+    let metrics = compute_dashboard_metrics(aliases);
 
-    if !aliases_json.trim().is_empty() {
-        if let Ok(aliases) = serde_json::from_str::<Vec<Alias>>(aliases_json) {
-            total_aliases = aliases.len();
-            for a in &aliases {
-                alias_forwards += a.stats.forwards;
-                alias_blocks += a.stats.blocks;
-                alias_replies += a.stats.replies;
-                alias_sends += a.stats.sends;
-                if a.is_deleted() {
-                    deleted_aliases += 1;
-                } else {
-                    if a.enabled {
-                        active_aliases += 1;
-                    } else {
-                        inactive_aliases += 1;
-                    }
-                    if a.pinned {
-                        pinned_aliases += 1;
-                    }
-                    if a.wildcard {
-                        wildcard_aliases += 1;
-                    }
-                }
+    let (server_forwards, server_blocks, server_replies, server_sends, server_aliases, daily) =
+        if !raw_stats_json.trim().is_empty() {
+            match aggregate_user_stats_json(raw_stats_json, metrics.total_count, Some(today_days)) {
+                Ok(agg) => (
+                    agg.forwards as i64,
+                    agg.blocks as i64,
+                    agg.replies as i64,
+                    agg.sends as i64,
+                    agg.aliases,
+                    agg.daily_points,
+                ),
+                Err(_) => (
+                    0,
+                    0,
+                    0,
+                    0,
+                    metrics.total_count,
+                    empty_seven_day_points(Some(today_days)),
+                ),
             }
-        }
-    }
+        } else {
+            (
+                0,
+                0,
+                0,
+                0,
+                metrics.total_count,
+                empty_seven_day_points(Some(today_days)),
+            )
+        };
 
-    let mut server_forwards = 0i64;
-    let mut server_blocks = 0i64;
-    let mut server_replies = 0i64;
-    let mut server_sends = 0i64;
-    let mut server_aliases = 0usize;
-
-    if !raw_stats_json.trim().is_empty() {
-        if let Ok(val) = serde_json::from_str::<serde_json::Value>(raw_stats_json) {
-            let root = val.get("data").unwrap_or(&val);
-            server_forwards = root.get("forwards").and_then(|v| v.as_i64()).unwrap_or(0);
-            server_blocks = root.get("blocks").and_then(|v| v.as_i64()).unwrap_or(0);
-            server_replies = root.get("replies").and_then(|v| v.as_i64()).unwrap_or(0);
-            server_sends = root.get("sends").and_then(|v| v.as_i64()).unwrap_or(0);
-            server_aliases = root
-                .get("aliases")
-                .and_then(|v| v.as_u64())
-                .unwrap_or(total_aliases as u64) as usize;
-
-            if let Some(msgs) = root.get("messages").and_then(|v| v.as_array()) {
-                for m in msgs {
-                    let date_prefix = m
-                        .get("created_at")
-                        .and_then(|v| v.as_str())
-                        .unwrap_or("")
-                        .trim();
-                    if date_prefix.len() >= 10 {
-                        let day_iso = &date_prefix[..10];
-                        let msg_type = m.get("type").and_then(|v| v.as_i64()).unwrap_or(1);
-                        if let Some(bucket) = day_buckets.iter_mut().find(|b| b.0 == day_iso) {
-                            match msg_type {
-                                1 => bucket.2[0] += 1,
-                                2 => bucket.2[1] += 1,
-                                3 => bucket.2[2] += 1,
-                                4 => bucket.2[3] += 1,
-                                _ => {}
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    let daily_points = day_buckets
+    let daily_points = daily
         .into_iter()
-        .map(|(date_iso, label, counts)| DailyStatPoint {
-            date_iso,
-            label,
-            forwards: counts[0],
-            replies: counts[1],
-            sends: counts[2],
-            blocks: counts[3],
+        .map(|pt| DailyStatPoint {
+            date_iso: pt.date_iso,
+            label: pt.label,
+            forwards: pt.forwards as i64,
+            replies: pt.replies as i64,
+            sends: pt.sends as i64,
+            blocks: pt.blocks as i64,
+            fail_bounces: pt.fail_bounces as i64,
         })
         .collect();
 
-    Ok(TelemetrySummary {
-        forwards: alias_forwards.max(server_forwards),
-        blocks: alias_blocks.max(server_blocks),
-        replies: alias_replies.max(server_replies),
-        sends: alias_sends.max(server_sends),
-        aliases: total_aliases.max(server_aliases),
-        active_aliases,
-        inactive_aliases,
-        pinned_aliases,
-        wildcard_aliases,
-        deleted_aliases,
+    TelemetrySummary {
+        forwards: metrics.total_forwards.max(server_forwards),
+        blocks: metrics.total_blocks.max(server_blocks),
+        replies: metrics.total_replies.max(server_replies),
+        sends: metrics.total_sends.max(server_sends),
+        aliases: metrics.total_count.max(server_aliases),
+        active_aliases: metrics.active_count,
+        inactive_aliases: metrics.inactive_count,
+        pinned_aliases: metrics.pinned_count,
+        wildcard_aliases: metrics.wildcard_count,
+        deleted_aliases: metrics.deleted_count,
         daily_points,
-    })
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OverviewSnapshot {
+    pub is_web_session: bool,
+    pub total_events_90d: u64,
+    pub forwards_90d: u64,
+    pub blocks_90d: u64,
+    pub replies_90d: u64,
+    pub sends_90d: u64,
+    pub delivered_rate_pct: u8,
+    pub blocked_rate_pct: u8,
+    pub outbound_rate_pct: u8,
+    pub total_aliases: u32,
+    pub active_aliases: u32,
+    pub inactive_aliases: u32,
+    pub pinned_aliases: u32,
+    pub wildcard_aliases: u32,
+    pub high_spam_aliases: u32,
+    pub broken_domain_aliases: u32,
+    pub daily_points: Vec<DailyStatPoint>,
+    pub week_total_events: u64,
+    pub week_forwards: u64,
+    pub week_blocks: u64,
+    pub week_replies: u64,
+    pub week_sends: u64,
+    pub trackers_blocked: bool,
+    pub pgp_active: bool,
+    pub header_stripped: bool,
+    pub subscription_banner: SubscriptionBanner,
+    pub can_create_alias: bool,
+    pub spotlight_rows: Vec<AliasRow>,
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn compute_overview_snapshot(
+    aliases: &[Alias],
+    raw_stats_json: &str,
+    raw_subscription_json: &str,
+    is_web_session: bool,
+    trackers_blocked: bool,
+    pgp_active: bool,
+    header_stripped: bool,
+    now_unix: i64,
+) -> OverviewSnapshot {
+    let summary = compute_seven_day_telemetry_for_aliases(raw_stats_json, aliases, now_unix);
+    let metrics = compute_dashboard_metrics(aliases);
+    let subscription_banner = parse_subscription_banner_json(raw_subscription_json);
+    let can_create_alias = !matches!(
+        subscription_banner,
+        SubscriptionBanner::LimitedAccess { .. } | SubscriptionBanner::PendingDelete { .. }
+    );
+
+    let forwards_90d = summary.forwards.max(0) as u64;
+    let blocks_90d = summary.blocks.max(0) as u64;
+    let replies_90d = summary.replies.max(0) as u64;
+    let sends_90d = summary.sends.max(0) as u64;
+    let outbound_90d = replies_90d.saturating_add(sends_90d);
+    let total_events_90d = forwards_90d
+        .saturating_add(blocks_90d)
+        .saturating_add(outbound_90d);
+
+    let pct = |count: u64| -> u8 {
+        count
+            .saturating_mul(100)
+            .saturating_add(total_events_90d / 2)
+            .checked_div(total_events_90d)
+            .unwrap_or(0)
+            .min(100) as u8
+    };
+    let delivered_rate_pct = pct(forwards_90d);
+    let blocked_rate_pct = pct(blocks_90d);
+    let outbound_rate_pct = pct(outbound_90d);
+
+    let mut week_forwards = 0u64;
+    let mut week_blocks = 0u64;
+    let mut week_replies = 0u64;
+    let mut week_sends = 0u64;
+    for pt in &summary.daily_points {
+        week_forwards = week_forwards.saturating_add(pt.forwards.max(0) as u64);
+        week_blocks = week_blocks.saturating_add(pt.blocks.max(0) as u64);
+        week_replies = week_replies.saturating_add(pt.replies.max(0) as u64);
+        week_sends = week_sends.saturating_add(pt.sends.max(0) as u64);
+    }
+    let week_total_events = week_forwards
+        .saturating_add(week_blocks)
+        .saturating_add(week_replies)
+        .saturating_add(week_sends);
+
+    let spotlight_rows = metrics
+        .spotlight_ids
+        .iter()
+        .filter_map(|id| aliases.iter().find(|a| &a.id == id))
+        .map(|a| row_for(a, now_unix))
+        .collect();
+
+    OverviewSnapshot {
+        is_web_session,
+        total_events_90d,
+        forwards_90d,
+        blocks_90d,
+        replies_90d,
+        sends_90d,
+        delivered_rate_pct,
+        blocked_rate_pct,
+        outbound_rate_pct,
+        total_aliases: summary.aliases.min(u32::MAX as usize) as u32,
+        active_aliases: metrics.active_count.min(u32::MAX as usize) as u32,
+        inactive_aliases: metrics.inactive_count.min(u32::MAX as usize) as u32,
+        pinned_aliases: metrics.pinned_count.min(u32::MAX as usize) as u32,
+        wildcard_aliases: metrics.wildcard_count.min(u32::MAX as usize) as u32,
+        high_spam_aliases: metrics.high_spam_count.min(u32::MAX as usize) as u32,
+        broken_domain_aliases: metrics.broken_domain_count.min(u32::MAX as usize) as u32,
+        daily_points: summary.daily_points,
+        week_total_events,
+        week_forwards,
+        week_blocks,
+        week_replies,
+        week_sends,
+        trackers_blocked,
+        pgp_active,
+        header_stripped,
+        subscription_banner,
+        can_create_alias,
+        spotlight_rows,
+    }
 }
 
 pub fn format_aliases_csv_export(aliases_json: &str) -> Result<String, String> {
@@ -352,262 +427,31 @@ pub fn parse_aliases_csv_import(
     Ok(CsvImportPlan { requests, skipped })
 }
 
-pub fn sanitize_tracking_urls(raw_text: &str) -> serde_json::Value {
-    let mut removed_params: Vec<String> = Vec::new();
-    let mut urls_cleaned = 0usize;
-
-    let sanitized_tokens: Vec<String> = raw_text
-        .split_whitespace()
-        .map(|token| {
-            if (token.starts_with("http://") || token.starts_with("https://"))
-                && token.contains('?')
-            {
-                let res = mailx_domain::offline_audit::sanitize_tracking_url(token);
-                if res.was_modified {
-                    urls_cleaned += 1;
-                    removed_params.extend(res.removed_parameters);
-                }
-                return res.sanitized_url;
-            }
-            token.to_string()
-        })
-        .collect();
-
-    serde_json::json!({
-        "sanitized_text": sanitized_tokens.join(" "),
-        "urls_cleaned": urls_cleaned,
-        "removed_params_count": removed_params.len(),
-        "removed_params": removed_params
-    })
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TrackersReportSnapshot {
+    pub total: u32,
+    pub high_severity_count: u32,
+    pub pixel_beacon_count: u32,
+    pub link_redirect_count: u32,
+    pub unique_domains: Vec<String>,
+    pub findings: Vec<mailx_domain::tracker_db::EnrichedTrackerFinding>,
 }
 
-pub fn analyze_email_headers(raw_headers: &str) -> serde_json::Value {
-    let rfc_report = mailx_security::rfc_email::analyze_raw_email_headers(raw_headers);
-    let mime_report = mailx_security::mime_inspector::inspect_mime_message(raw_headers);
-
-    let lower = raw_headers.to_ascii_lowercase();
-    let spf_pass = rfc_report.spf_pass || lower.contains("spf=pass");
-    let dkim_pass = rfc_report.dkim_pass || lower.contains("dkim=pass");
-    let dmarc_pass = rfc_report.dmarc_pass || lower.contains("dmarc=pass");
-    let tls_active = lower.contains("tls") || lower.contains("esmtps");
-    let hop_count = raw_headers
-        .lines()
-        .filter(|l| l.trim_start().to_ascii_lowercase().starts_with("received:"))
-        .count();
-
-    let return_path_mismatch = !rfc_report.from_address.is_empty()
-        && !rfc_report.return_path_address.is_empty()
-        && !rfc_report
-            .from_address
-            .eq_ignore_ascii_case(&rfc_report.return_path_address);
-
-    let mut security_score: u8 = 40;
-    if spf_pass {
-        security_score = security_score.saturating_add(20);
-    }
-    if dkim_pass {
-        security_score = security_score.saturating_add(20);
-    }
-    if dmarc_pass {
-        security_score = security_score.saturating_add(10);
-    }
-    if tls_active {
-        security_score = security_score.saturating_add(10);
-    }
-    if !mime_report.high_risk_attachments.is_empty() {
-        security_score = security_score.saturating_sub(45);
-    }
-
-    let verdict = if !mime_report.high_risk_attachments.is_empty() {
-        "High-Risk Attachment Detected"
-    } else if spf_pass && dkim_pass {
-        "Authenticated Relay"
-    } else if spf_pass || dkim_pass {
-        "Partially Authenticated Relay"
-    } else {
-        "Unverified / Partial Headers"
-    };
-
-    serde_json::json!({
-        "from_address": rfc_report.from_address,
-        "reply_to_address": rfc_report.reply_to_address,
-        "return_path_address": rfc_report.return_path_address,
-        "subject": rfc_report.subject,
-        "spf_status": if spf_pass { "PASS" } else { "MISSING/WARN" },
-        "dkim_status": if dkim_pass { "PASS" } else { "MISSING/WARN" },
-        "dmarc_status": if dmarc_pass { "PASS" } else { "MISSING/WARN" },
-        "tls_encrypted": tls_active,
-        "hop_count": hop_count,
-        "security_score": security_score,
-        "has_list_unsubscribe": rfc_report.has_list_unsubscribe,
-        "has_one_click_unsubscribe": rfc_report.one_click_unsubscribe,
-        "return_path_mismatch": return_path_mismatch,
-        "mailx_banner_present": rfc_report.mailx_banner_present,
-        "content_type": mime_report.content_type,
-        "is_pgp_mime_encrypted": mime_report.is_pgp_mime_encrypted,
-        "is_pgp_mime_signed": mime_report.is_pgp_mime_signed,
-        "has_inline_pgp_block": mime_report.has_inline_pgp_block,
-        "attachment_filenames": mime_report.attachment_filenames,
-        "high_risk_attachments": mime_report.high_risk_attachments,
-        "verdict": verdict
-    })
-}
-
-fn classify_service_category(service: &str) -> (&'static str, &'static str) {
-    match service {
-        "github" | "gitlab" | "cloudflare" | "aws" | "vercel" | "digitalocean" | "docker"
-        | "npm" | "crates" | "openai" | "anthropic" => {
-            ("Developer & Cloud", "Dev / Infrastructure Account")
-        }
-        "stripe" | "paypal" | "wise" | "revolut" | "binance" | "coinbase" | "kraken" | "bank" => {
-            ("Finance & Payments", "Financial & Billing Relay")
-        }
-        "netflix" | "spotify" | "youtube" | "twitch" | "disney" | "hulu" | "plex" | "apple" => {
-            ("Streaming & Media", "Media Subscription")
-        }
-        "amazon" | "ebay" | "aliexpress" | "etsy" | "shopify" | "ikea" | "walmart" | "trendyol"
-        | "hepsiburada" => ("Shopping & E-Commerce", "Online Retail & Orders"),
-        "steam" | "epic" | "playstation" | "xbox" | "nintendo" | "riot" | "discord" => {
-            ("Gaming & Community", "Gaming Account")
-        }
-        "x" | "twitter" | "reddit" | "instagram" | "linkedin" | "mastodon" | "bluesky"
-        | "telegram" | "signal" => ("Social & Messaging", "Social Platform"),
-        _ => ("General Service", "Isolated Service Alias"),
-    }
-}
-
-fn extract_clean_service_slug(raw_input: &str) -> String {
-    let trimmed = raw_input.trim().to_ascii_lowercase();
-    let without_scheme = trimmed
-        .strip_prefix("https://")
-        .or_else(|| trimmed.strip_prefix("http://"))
-        .unwrap_or(&trimmed);
-    let host_part = without_scheme
-        .split('/')
-        .next()
-        .unwrap_or(without_scheme)
-        .trim_start_matches("www.")
-        .trim_start_matches("app.")
-        .trim_start_matches("auth.")
-        .trim_start_matches("login.")
-        .trim_start_matches("checkout.");
-    let primary_label = host_part.split('.').next().unwrap_or(host_part);
-    let clean: String = primary_label
-        .chars()
-        .filter(|c| c.is_ascii_alphanumeric() || *c == '-')
-        .take(18)
-        .collect();
-    let clean = clean.trim_matches('-').to_string();
-    if clean.is_empty() {
-        "vault".to_string()
-    } else {
-        clean
-    }
-}
-
-pub fn generate_contextual_aliases(
-    service_input: &str,
-    domain: &str,
-    count: usize,
-) -> serde_json::Value {
-    let prefix = extract_clean_service_slug(service_input);
-    let clean_domain = if domain.trim().is_empty() {
-        "mailx.net"
-    } else {
-        domain.trim().trim_start_matches('@')
-    };
-    let (category, desc_suffix) = classify_service_category(&prefix);
-    let total = count.clamp(1, 8);
-    let mut candidates = Vec::with_capacity(total);
-    for idx in 0..total {
-        if idx % 2 == 0 {
-            let token = generate_random_suffix(6);
-            candidates.push(format!("{}.{}@{}", prefix, token, clean_domain));
-        } else {
-            let word_part = mailx_security::wordlist::generate_words_local_part();
-            let first_word = word_part.split('.').next().unwrap_or("shield");
-            let num_suffix = &word_part[word_part.len().saturating_sub(2)..];
-            candidates.push(format!(
-                "{}.{}{}@{}",
-                prefix, first_word, num_suffix, clean_domain
-            ));
-        }
-    }
-    let passphrase = mailx_security::wordlist::generate_passphrase(4, "-");
-    let recommended_description = format!(
-        "{}{} — {}",
-        prefix[..1].to_ascii_uppercase(),
-        &prefix[1..],
-        desc_suffix
-    );
-
-    serde_json::json!({
-        "service": prefix,
-        "category": category,
-        "recommended_description": recommended_description,
-        "domain": clean_domain,
-        "candidates": candidates,
-        "suggested_passphrase": passphrase.phrase,
-        "passphrase_entropy_bits": passphrase.entropy_bits
-    })
-}
-
-pub fn audit_alias_hygiene(aliases_json: &str) -> serde_json::Value {
-    let aliases: Vec<Alias> = serde_json::from_str(aliases_json).unwrap_or_default();
-    let total = aliases.len();
-    let missing_desc = aliases
-        .iter()
-        .filter(|a| !a.is_deleted() && a.description.trim().is_empty())
-        .count();
-    let high_block = aliases
-        .iter()
-        .filter(|a| !a.is_deleted() && a.stats.blocks > a.stats.forwards && a.stats.blocks >= 3)
-        .count();
-    let dormant = aliases
-        .iter()
-        .filter(|a| !a.is_deleted() && a.enabled && a.total_activity() == 0)
-        .count();
-
-    let compromised_aliases: Vec<serde_json::Value> = aliases
-        .iter()
-        .filter(|a| !a.is_deleted() && (a.stats.blocks >= 3 && a.stats.blocks >= a.stats.forwards))
-        .take(6)
-        .map(|a| {
-            serde_json::json!({
-                "id": a.id,
-                "name": a.name,
-                "description": a.description,
-                "forwards": a.stats.forwards,
-                "blocks": a.stats.blocks,
-                "recommendation": "High block-to-forward ratio detected. Consider pausing or rotating this alias."
-            })
-        })
-        .collect();
-
-    let portfolio =
-        mailx_domain::offline_audit::audit_alias_portfolio(&aliases, &[], true, true, true);
-    let grade = match portfolio.hygiene_score {
-        90..=100 => "A+",
-        80..=89 => "A",
-        70..=79 => "B",
-        60..=69 => "C",
-        _ => "D",
-    };
-
-    serde_json::json!({
-        "total_audited": total,
-        "missing_description_count": missing_desc,
-        "high_block_ratio_count": high_block,
-        "dormant_active_count": dormant,
-        "overall_score": portfolio.hygiene_score,
-        "grade": grade,
-        "compromised_aliases": compromised_aliases,
-        "findings": portfolio.findings
+pub fn decode_trackers_snapshot(url_or_fragment: &str) -> Result<TrackersReportSnapshot, String> {
+    let report = mailx_utils::decode_trackers_report(url_or_fragment)?;
+    let audit = mailx_domain::tracker_db::audit_trackers_report(&report);
+    Ok(TrackersReportSnapshot {
+        total: report.total.min(u32::MAX as usize) as u32,
+        high_severity_count: audit.high_severity_count.min(u32::MAX as usize) as u32,
+        pixel_beacon_count: audit.pixel_beacon_count.min(u32::MAX as usize) as u32,
+        link_redirect_count: audit.link_redirect_count.min(u32::MAX as usize) as u32,
+        unique_domains: audit.unique_domains,
+        findings: audit.findings,
     })
 }
 
 pub fn decode_and_audit_trackers(url_or_fragment: &str) -> Result<serde_json::Value, String> {
-    let report = mailx_utils::decode_trackers_report(url_or_fragment).map_err(|e| e.to_string())?;
+    let report = mailx_utils::decode_trackers_report(url_or_fragment)?;
     let audit = mailx_domain::tracker_db::audit_trackers_report(&report);
     Ok(serde_json::json!({
         "total": report.total,
@@ -659,44 +503,6 @@ pub fn inspect_openpgp_key_armor(armored_key: &str) -> serde_json::Value {
     }
 }
 
-pub fn evaluate_phishing_and_domain_risk(
-    from_header: &str,
-    reply_to_header: &str,
-    return_path_header: &str,
-) -> serde_json::Value {
-    let decomposed_from = mailx_security::rfc_email::decompose_email_address(from_header);
-    let spf_dkim_ok = return_path_header.is_empty()
-        || return_path_header
-            .to_ascii_lowercase()
-            .contains(&decomposed_from.domain.to_ascii_lowercase());
-    let phishing = mailx_security::phishing_guard::evaluate_sender_phishing_risk(
-        from_header,
-        reply_to_header,
-        spf_dkim_ok,
-        spf_dkim_ok,
-    );
-    let domain_trust =
-        mailx_security::disposable_domains::assess_domain_trust(&phishing.sender_domain);
-    serde_json::json!({
-        "from_address": decomposed_from.raw,
-        "display_name": decomposed_from.display_name,
-        "sender_domain": phishing.sender_domain,
-        "risk_score": phishing.risk_score,
-        "risk_level": phishing.risk_level,
-        "is_punycode_idn": phishing.is_punycode_idn,
-        "reply_to_mismatch": phishing.reply_to_mismatch,
-        "impersonated_brand": phishing.lookalike_brand_target.unwrap_or_default(),
-        "triggers": phishing.warnings,
-        "domain_classification": domain_trust.classification,
-        "domain_provider": domain_trust.provider_name,
-        "domain_trust_score": domain_trust.trust_score,
-        "is_privacy_relay": domain_trust.is_privacy_relay,
-        "is_ephemeral_throwaway": domain_trust.is_ephemeral_throwaway,
-        "supports_dane_or_mta_sts": domain_trust.supports_dane_or_mta_sts,
-        "security_notes": domain_trust.security_notes
-    })
-}
-
 pub fn simulate_rule_evaluation(
     rule_json: &str,
     email_context_json: &str,
@@ -746,32 +552,6 @@ pub fn generate_totp_token(
     serde_json::to_value(snap).map_err(|e| e.to_string())
 }
 
-pub fn generate_passphrase_and_candidate(
-    format: &str,
-    domain: &str,
-    word_count: usize,
-) -> serde_json::Value {
-    let candidate = mailx_security::wordlist::generate_alias_preview_candidate(format, domain);
-    let passphrase = mailx_security::wordlist::generate_passphrase(word_count.clamp(3, 10), "-");
-    serde_json::json!({
-        "full_address": candidate.full_address,
-        "local_part": candidate.local_part,
-        "domain": candidate.domain,
-        "format": candidate.format,
-        "alias_entropy_bits": candidate.entropy_bits,
-        "alias_candidate": {
-            "address": candidate.full_address,
-            "local_part": candidate.local_part,
-            "domain": candidate.domain,
-            "format": candidate.format,
-            "entropy_bits": candidate.entropy_bits
-        },
-        "passphrase": passphrase.phrase,
-        "passphrase_words": passphrase.word_count,
-        "passphrase_entropy_bits": passphrase.entropy_bits
-    })
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -797,8 +577,17 @@ mod tests {
     }
 
     #[test]
-    fn test_rust_skeleton_seven_day_telemetry() {
-        let stats_json = r#"{"forwards":10,"blocks":3,"replies":1,"sends":2,"aliases":2,"messages":[{"created_at":"2026-11-17T12:00:00Z","type":1},{"created_at":"2026-11-17T13:00:00Z","type":4}]}"#;
+    fn test_rust_skeleton_seven_day_telemetry_zero_indexed() {
+        // Official ivpn/mailx 0-indexed MessageType:
+        // 0 = Forward, 1 = Block, 2 = Reply, 3 = Send, 4 = FailBounce
+        let stats_json = r#"{"forwards":10,"blocks":3,"replies":1,"sends":2,"aliases":2,"messages":[
+            {"created_at":"2026-11-17T12:00:00Z","type":0},
+            {"created_at":"2026-11-17T12:15:00Z","type":0},
+            {"created_at":"2026-11-17T13:00:00Z","type":1},
+            {"created_at":"2026-11-17T14:00:00Z","type":2},
+            {"created_at":"2026-11-17T15:00:00Z","type":3},
+            {"created_at":"2026-11-17T16:00:00Z","type":4}
+        ]}"#;
         let aliases_json = r#"[{"id":"1","name":"a@mailx.net","enabled":true,"pinned":true,"wildcard":false,"stats":{"forwards":12,"blocks":3,"replies":1,"sends":2}}]"#;
         let summary = compute_seven_day_telemetry(stats_json, aliases_json, 1_794_916_800).unwrap();
         assert_eq!(summary.forwards, 12);
@@ -808,8 +597,49 @@ mod tests {
         assert_eq!(summary.daily_points.len(), 7);
         let last = summary.daily_points.last().unwrap();
         assert_eq!(last.date_iso, "2026-11-17");
-        assert_eq!(last.forwards, 1);
+        assert_eq!(last.forwards, 2);
         assert_eq!(last.blocks, 1);
+        assert_eq!(last.replies, 1);
+        assert_eq!(last.sends, 1);
+        assert_eq!(last.fail_bounces, 1);
+    }
+
+    #[test]
+    fn test_compute_overview_snapshot_combines_stats_sub_and_spotlight() {
+        let aliases: Vec<Alias> = serde_json::from_str(
+            r#"[
+                {"id":"1","name":"github@mailx.net","description":"GitHub","enabled":true,"pinned":true,"wildcard":false,"stats":{"forwards":80,"blocks":10,"replies":5,"sends":5}},
+                {"id":"2","name":"spam@mailx.net","description":"Forum","enabled":true,"pinned":false,"wildcard":false,"stats":{"forwards":2,"blocks":8,"replies":0,"sends":0}}
+            ]"#,
+        )
+        .unwrap();
+        let stats_json = r#"{"forwards":82,"blocks":18,"replies":5,"sends":5,"aliases":2,"messages":[{"created_at":"2026-11-17T12:00:00Z","type":0},{"created_at":"2026-11-17T13:00:00Z","type":1}]}"#;
+        let sub_json = r#"{"status":"limited_access","active_until":"2026-11-10T00:00:00Z"}"#;
+
+        let snap = compute_overview_snapshot(
+            &aliases,
+            stats_json,
+            sub_json,
+            true,
+            true,
+            true,
+            true,
+            1_794_916_800,
+        );
+        assert_eq!(snap.total_events_90d, 110);
+        assert_eq!(snap.week_forwards, 1);
+        assert_eq!(snap.week_blocks, 1);
+        assert_eq!(snap.week_total_events, 2);
+        assert_eq!(snap.high_spam_aliases, 1);
+        assert!(!snap.can_create_alias);
+        assert_eq!(
+            snap.subscription_banner,
+            SubscriptionBanner::LimitedAccess {
+                active_until: "2026-11-10T00:00:00Z".into()
+            }
+        );
+        assert_eq!(snap.spotlight_rows.len(), 2);
+        assert_eq!(snap.spotlight_rows[0].id, "1");
     }
 
     #[test]
@@ -826,33 +656,18 @@ mod tests {
     }
 
     #[test]
-    fn test_privacy_lab_url_sanitizer() {
-        let res =
-            sanitize_tracking_urls("https://example.com/item?id=42&utm_source=news&fbclid=abc123");
-        assert_eq!(res["sanitized_text"], "https://example.com/item?id=42");
-        assert_eq!(res["removed_params_count"], 2);
-    }
-
-    #[test]
-    fn test_contextual_service_and_phishing_and_rule_sim() {
-        let ctx_gen =
-            generate_contextual_aliases("https://checkout.stripe.com/pay", "mailx.net", 4);
-        assert_eq!(ctx_gen["service"], "stripe");
-        assert_eq!(ctx_gen["category"], "Finance & Payments");
-        assert_eq!(ctx_gen["candidates"].as_array().unwrap().len(), 4);
-
-        let risk = evaluate_phishing_and_domain_risk(
-            "\"PayPal Security\" <support@paypa1.com>",
-            "hacker@mailinator.com",
-            "bounce@paypa1.com",
-        );
-        assert!(risk["risk_score"].as_u64().unwrap() >= 55);
-        assert_eq!(risk["impersonated_brand"], "PayPal");
-
+    fn test_rule_simulation_and_trackers_snapshot() {
         let rule_json = r#"{"id":"r1","name":"Block Spam","operator":"AND","forwards":true,"replies":false,"sends":false,"active":true,"conditions":[{"type":"subject","match":"contains","values":["crypto"]}],"actions":[{"type":"block","value":""}]}"#;
         let email_ctx = r#"{"sender":"promo@spam.io","sender_name":"Spam","subject":"Free Crypto Giveaway","alias":"a@mailx.net","alias_description":"","destination":"me@proton.me","is_mailing_list":true,"has_attachments":false,"alias_is_wildcard":false,"relay_type":"forwards"}"#;
         let sim = simulate_rule_evaluation(rule_json, email_ctx).unwrap();
         assert_eq!(sim["matched"], true);
         assert_eq!(sim["should_block"], true);
+
+        let encoded = "eyJuIjoyLCJ0IjpbeyJkIjoidHJhY2suZXhhbXBsZS5jb20iLCJlIjoiaW1nIiwiciI6ImRvbWFpbiJ9LHsiZCI6Im1haWxjaGltcC5jb20iLCJlIjoiaW1nIiwiciI6InRpbnkifV19";
+        let snap =
+            decode_trackers_snapshot(&format!("https://mailx.net/trackers-report#{encoded}"))
+                .unwrap();
+        assert_eq!(snap.total, 2);
+        assert_eq!(snap.findings.len(), 2);
     }
 }

@@ -2,48 +2,45 @@
 
 package net.mailx.android.ui
 
-import android.os.Bundle
 import android.content.Intent
-import androidx.fragment.app.FragmentActivity
-import androidx.biometric.BiometricManager
-import androidx.biometric.BiometricPrompt
-import androidx.core.content.ContextCompat
+import android.os.Bundle
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.biometric.BiometricManager
+import androidx.biometric.BiometricPrompt
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.snap
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -53,33 +50,40 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
+import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
-import kotlinx.coroutines.launch
 import androidx.lifecycle.viewmodel.compose.viewModel
+import kotlinx.coroutines.launch
 import net.mailx.android.core.SecurePrefsManager
 import net.mailx.android.core.uniffi.AliasQuery
 import net.mailx.android.core.uniffi.AliasRow
-import net.mailx.android.core.MailxRustBridge
+import net.mailx.android.core.uniffi.SessionCapability
+import net.mailx.android.service.AliasWatchManager
+import net.mailx.android.service.AliasWatchWorker
 import net.mailx.android.ui.components.MailxGroupDivider
 import net.mailx.android.ui.components.MailxModernDialog
 import net.mailx.android.ui.components.MailxPrimaryButton
+import net.mailx.android.ui.components.MailxSettingsGroupCard
+import net.mailx.android.ui.components.MailxSheetScaffold
 import net.mailx.android.ui.model.*
 import net.mailx.android.ui.screens.*
 import net.mailx.android.ui.sheets.*
+import net.mailx.android.ui.theme.LocalMailxSemanticColors
 import net.mailx.android.ui.theme.LocalReducedMotion
 import net.mailx.android.ui.theme.MailxIcons
-import net.mailx.android.ui.theme.MailxPalette
 import net.mailx.android.ui.theme.MailxTheme
 import net.mailx.android.ui.viewmodel.MailxViewModel
 import net.mailx.android.ui.viewmodel.MailxViewModelFactory
 import net.mailx.android.widget.MailxWidgetUpdater
-import net.mailx.android.service.AliasWatchWorker
-import net.mailx.android.service.AliasWatchManager
 import org.json.JSONArray
-import org.json.JSONObject
 
 class MainActivity : FragmentActivity() {
+    companion object {
+        const val EXTRA_QUICK_CREATE_ALIAS = "net.mailx.android.EXTRA_QUICK_CREATE_ALIAS"
+    }
+
     private var appLocked by mutableStateOf(false)
     private var biometricEnabled by mutableStateOf(false)
     private var sessionConfigured by mutableStateOf(false)
@@ -87,8 +91,42 @@ class MainActivity : FragmentActivity() {
     private var promptShowing = false
     private var externalDocumentFlow = false
     private var pendingAliasId by mutableStateOf<String?>(null)
-    fun setExternalDocumentFlow(active: Boolean) { externalDocumentFlow = active }
+    private var pendingTrackersUrl by mutableStateOf<String?>(null)
+    private var pendingQuickCreate by mutableStateOf(false)
+
+    fun setExternalDocumentFlow(active: Boolean) {
+        externalDocumentFlow = active
+    }
+
     private lateinit var securePrefs: SecurePrefsManager
+
+    private fun handleIncomingIntent(intent: Intent?) {
+        if (intent == null) return
+        intent.getStringExtra(AliasWatchWorker.EXTRA_WATCHED_ALIAS_ID)
+            ?.takeIf { it.isNotBlank() }
+            ?.let { pendingAliasId = it }
+
+        if (intent.getBooleanExtra(EXTRA_QUICK_CREATE_ALIAS, false) ||
+            intent.action == "net.mailx.android.action.QUICK_CREATE_ALIAS"
+        ) {
+            pendingQuickCreate = true
+        }
+
+        when (intent.action) {
+            Intent.ACTION_VIEW -> {
+                val uriStr = intent.data?.toString().orEmpty()
+                if (uriStr.contains("trackers-report", ignoreCase = true)) {
+                    pendingTrackersUrl = uriStr
+                }
+            }
+            Intent.ACTION_SEND -> {
+                val shared = intent.getStringExtra(Intent.EXTRA_TEXT).orEmpty().trim()
+                if (shared.contains("trackers-report#", ignoreCase = true)) {
+                    pendingTrackersUrl = shared
+                }
+            }
+        }
+    }
 
     private fun authenticate(afterSuccess: () -> Unit = { appLocked = false }) {
         if (promptShowing) return
@@ -99,20 +137,28 @@ class MainActivity : FragmentActivity() {
             BiometricManager.Authenticators.BIOMETRIC_WEAK
         }
         if (BiometricManager.from(this).canAuthenticate(authenticators) != BiometricManager.BIOMETRIC_SUCCESS) {
-            android.widget.Toast.makeText(this, "Set up biometrics or device screen lock first", android.widget.Toast.LENGTH_LONG).show()
+            android.widget.Toast.makeText(
+                this,
+                "Set up biometrics or device screen lock first",
+                android.widget.Toast.LENGTH_LONG
+            ).show()
             return
         }
         promptShowing = true
-        val prompt = BiometricPrompt(this, ContextCompat.getMainExecutor(this),
+        val prompt = BiometricPrompt(
+            this,
+            ContextCompat.getMainExecutor(this),
             object : BiometricPrompt.AuthenticationCallback() {
                 override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
                     promptShowing = false
                     afterSuccess()
                 }
+
                 override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
                     promptShowing = false
                 }
-            })
+            }
+        )
         val info = BiometricPrompt.PromptInfo.Builder()
             .setTitle("Unlock Mailx")
             .setSubtitle("Confirm your identity to access private aliases")
@@ -153,14 +199,14 @@ class MainActivity : FragmentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        pendingAliasId = intent.getStringExtra(AliasWatchWorker.EXTRA_WATCHED_ALIAS_ID)
+        handleIncomingIntent(intent)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         if (android.os.Build.VERSION.SDK_INT >= 33) setRecentsScreenshotEnabled(false)
-        pendingAliasId = intent?.getStringExtra(AliasWatchWorker.EXTRA_WATCHED_ALIAS_ID)
+        handleIncomingIntent(intent)
         val prefs = SecurePrefsManager(this)
         securePrefs = prefs
         lifecycleScope.launch {
@@ -187,7 +233,7 @@ class MainActivity : FragmentActivity() {
             AliasWatchWorker.schedule(this@MainActivity, enabled && watched.isNotEmpty())
             if (android.os.Build.VERSION.SDK_INT >= 33 &&
                 checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) !=
-                    android.content.pm.PackageManager.PERMISSION_GRANTED &&
+                android.content.pm.PackageManager.PERMISSION_GRANTED &&
                 enabled
             ) {
                 requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 3401)
@@ -208,6 +254,7 @@ class MainActivity : FragmentActivity() {
                 darkTheme = useDarkTheme,
                 dynamicColor = themeState.dynamicColorEnabled,
                 amoledDark = themeState.amoledDarkEnabled,
+                accentPalette = themeState.accentPalette,
                 expressiveMotion = themeState.expressiveMotionEnabled,
                 reducedMotion = themeState.reducedMotionEnabled
             ) {
@@ -218,21 +265,118 @@ class MainActivity : FragmentActivity() {
                     if (!initialPrefsLoaded) {
                         Box(Modifier.fillMaxSize())
                     } else if (appLocked && sessionConfigured) {
-                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                            Column(horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                                Text("Mailx is locked", style = MaterialTheme.typography.headlineSmall)
-                                Button(onClick = { authenticate() }) { Text("Unlock") }
-                            }
-                        }
+                        VaultLockScreen(onUnlock = { authenticate() })
                     } else {
-                        MailxAppScreen(vm = vm, biometricEnabled = biometricEnabled,
+                        MailxAppScreen(
+                            vm = vm,
+                            biometricEnabled = biometricEnabled,
                             onToggleBiometric = ::changeBiometric,
                             requestedAliasId = pendingAliasId,
-                            onAliasOpened = { pendingAliasId = null })
+                            onAliasOpened = { pendingAliasId = null },
+                            requestedTrackersUrl = pendingTrackersUrl,
+                            onTrackersUrlConsumed = { pendingTrackersUrl = null },
+                            requestedQuickCreate = pendingQuickCreate,
+                            onQuickCreateConsumed = { pendingQuickCreate = false }
+                        )
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun VaultLockScreen(onUnlock: () -> Unit) {
+    val scheme = MaterialTheme.colorScheme
+    val reducedMotion = LocalReducedMotion.current
+    val pulseScale = if (reducedMotion) {
+        1f
+    } else {
+        val transition = rememberInfiniteTransition(label = "vault_ring")
+        val anim by transition.animateFloat(
+            initialValue = 0.96f,
+            targetValue = 1.05f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(1800),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "vault_ring_scale"
+        )
+        anim
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(scheme.background)
+            .padding(24.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(18.dp)
+        ) {
+            Box(
+                modifier = Modifier.size(112.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Canvas(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .graphicsLayer {
+                            scaleX = pulseScale
+                            scaleY = pulseScale
+                        }
+                ) {
+                    drawCircle(
+                        color = scheme.outlineVariant.copy(alpha = 0.55f),
+                        radius = size.minDimension / 2f,
+                        style = Stroke(width = 1.dp.toPx())
+                    )
+                    drawCircle(
+                        color = scheme.outlineVariant.copy(alpha = 0.35f),
+                        radius = size.minDimension / 2.6f,
+                        style = Stroke(width = 1.dp.toPx())
+                    )
+                }
+                Surface(
+                    shape = RoundedCornerShape(18.dp),
+                    color = scheme.surfaceContainerLow,
+                    border = BorderStroke(0.75.dp, scheme.outlineVariant),
+                    modifier = Modifier.size(60.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = MailxIcons.MailxMark,
+                            contentDescription = "Mailx Vault",
+                            tint = scheme.primary,
+                            modifier = Modifier.size(30.dp)
+                        )
+                    }
+                }
+            }
+
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Text(
+                    text = "Mailx Vault Locked",
+                    style = MaterialTheme.typography.titleLarge,
+                    color = scheme.onSurface
+                )
+                Text(
+                    text = "Hardware-backed encrypted session",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = scheme.onSurfaceVariant
+                )
+            }
+
+            MailxPrimaryButton(
+                text = "Unlock with Biometrics",
+                icon = MailxIcons.Lock,
+                onClick = onUnlock
+            )
         }
     }
 }
@@ -244,7 +388,11 @@ fun MailxAppScreen(
     biometricEnabled: Boolean = false,
     onToggleBiometric: (Boolean) -> Unit = {},
     requestedAliasId: String? = null,
-    onAliasOpened: () -> Unit = {}
+    onAliasOpened: () -> Unit = {},
+    requestedTrackersUrl: String? = null,
+    onTrackersUrlConsumed: () -> Unit = {},
+    requestedQuickCreate: Boolean = false,
+    onQuickCreateConsumed: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val reducedMotion = LocalReducedMotion.current
@@ -255,6 +403,9 @@ fun MailxAppScreen(
 
     val authState by vm.authState.collectAsStateWithLifecycle()
     val currentTab by vm.currentTab.collectAsStateWithLifecycle()
+    val sessionCapability by vm.sessionCapability.collectAsStateWithLifecycle()
+    val overviewSnapshot by vm.overviewSnapshot.collectAsStateWithLifecycle()
+    val isQuickCreating by vm.isQuickCreating.collectAsStateWithLifecycle()
     val aliases by vm.aliases.collectAsStateWithLifecycle()
     val isLoading by vm.isLoadingAliases.collectAsStateWithLifecycle()
     val filterState by vm.filterState.collectAsStateWithLifecycle()
@@ -267,7 +418,6 @@ fun MailxAppScreen(
     val wildcardDomainInfo by vm.wildcardDomainInfo.collectAsStateWithLifecycle()
     val blocklist by vm.blocklist.collectAsStateWithLifecycle()
     val rules by vm.rules.collectAsStateWithLifecycle()
-    val userStats by vm.userStats.collectAsStateWithLifecycle()
     val diagnosticLogs by vm.diagnosticLogs.collectAsStateWithLifecycle()
     val serverHealthStatus by vm.serverHealthStatus.collectAsStateWithLifecycle()
     val accessKeys by vm.accessKeys.collectAsStateWithLifecycle()
@@ -277,13 +427,37 @@ fun MailxAppScreen(
     val activeSheet by vm.activeSheet.collectAsStateWithLifecycle()
     val toastMessage by vm.toastMessage.collectAsStateWithLifecycle()
 
+    val isWebSession = sessionCapability == SessionCapability.FULL_WEB
     val snackbarHostState = remember { SnackbarHostState() }
+
     LaunchedEffect(requestedAliasId, authState.isLoggedIn, aliases) {
         if (!requestedAliasId.isNullOrBlank() && authState.isLoggedIn &&
-            aliases.any { it.id == requestedAliasId }) {
+            aliases.any { it.id == requestedAliasId }
+        ) {
             vm.selectTab(MainNavTab.ALIASES)
             vm.openSheet(ActiveSheet.ManageAlias(requestedAliasId))
             onAliasOpened()
+        }
+    }
+
+    LaunchedEffect(requestedTrackersUrl, authState.isLoggedIn) {
+        if (!requestedTrackersUrl.isNullOrBlank() && authState.isLoggedIn) {
+            vm.openTrackersReportDeepLink(requestedTrackersUrl)
+            onTrackersUrlConsumed()
+        }
+    }
+
+    LaunchedEffect(requestedQuickCreate, authState.isLoggedIn) {
+        if (requestedQuickCreate && authState.isLoggedIn) {
+            onQuickCreateConsumed()
+            vm.createQuickAlias { createdName ->
+                copyToClipboard(
+                    context,
+                    "Mailx Alias",
+                    createdName,
+                    "Created & copied: $createdName"
+                )
+            }
         }
     }
 
@@ -336,11 +510,7 @@ fun MailxAppScreen(
 
     val displayedAliases = remember(typedAliasPage, aliasLookup, aliases) {
         val rows = typedAliasPage?.rows
-        if (rows != null) {
-            rows.mapNotNull { aliasLookup[it.id] }
-        } else {
-            aliases
-        }
+        if (rows != null) rows.mapNotNull { aliasLookup[it.id] } else aliases
     }
 
     LaunchedEffect(authState.isLoggedIn) {
@@ -376,19 +546,17 @@ fun MailxAppScreen(
         src.take(2).uppercase()
     }
 
+    val showCompactFab = (currentTab == MainNavTab.HOME || currentTab == MainNavTab.ALIASES) &&
+        overviewSnapshot.canCreateAlias
+
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
-            MailxCleanTopBar(
+            MailxCompactTopBar(
                 title = currentTab.label,
                 defaultDomain = defaultsState.defaultDomain,
                 userInitials = userInitials,
-                onPrivacyLabClick = { vm.openSheet(ActiveSheet.PrivacyLabSheet) },
-                onSendMailClick = {
-                    val firstActive = aliases.firstOrNull { it.enabled && !it.wildcard }?.name
-                        ?: "example.alias@${defaultsState.defaultDomain}"
-                    vm.openSheet(ActiveSheet.ReverseSend(firstActive))
-                },
+                isWebSession = isWebSession,
                 onRefreshClick = { vm.refreshAllData(showIndicator = true) },
                 onProfileClick = { vm.openSheet(ActiveSheet.ProfileMenu) }
             )
@@ -397,26 +565,37 @@ fun MailxAppScreen(
             SnackbarHost(hostState = snackbarHostState) { data ->
                 Snackbar(
                     snackbarData = data,
-                    shape = RoundedCornerShape(50),
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                    contentColor = MaterialTheme.colorScheme.onSurface
+                    shape = RoundedCornerShape(12.dp),
+                    containerColor = MaterialTheme.colorScheme.inverseSurface,
+                    contentColor = MaterialTheme.colorScheme.inverseOnSurface
                 )
             }
         },
         bottomBar = {
-            MailxModernBottomBar(
+            MailxFlushHairlineBottomBar(
                 currentTab = currentTab,
+                isWebSession = isWebSession,
                 onSelectTab = vm::selectTab
             )
         },
         floatingActionButton = {
-            if (currentTab == MainNavTab.ALIASES) {
-                MailxPrimaryButton(
-                    text = "New Alias",
-                    icon = MailxIcons.Plus,
+            if (showCompactFab) {
+                Surface(
                     onClick = { vm.openSheet(ActiveSheet.CreateAlias) },
-                    height = 50.dp
-                )
+                    shape = RoundedCornerShape(15.dp),
+                    color = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary,
+                    shadowElevation = 4.dp,
+                    modifier = Modifier.size(48.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = MailxIcons.Add,
+                            contentDescription = "Create Alias",
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
+                }
             }
         }
     ) { innerPadding ->
@@ -428,47 +607,38 @@ fun MailxAppScreen(
             AnimatedContent(
                 targetState = currentTab,
                 transitionSpec = {
-                    val direction = if (targetState.ordinal >= initialState.ordinal) 1 else -1
-                    when {
-                        reducedMotion -> EnterTransition.None togetherWith ExitTransition.None
-                        else -> {
-                            (fadeIn(animationSpec = tween(190)) +
-                                slideInHorizontally(animationSpec = tween(220)) { (it / 14) * direction } +
-                                scaleIn(initialScale = 0.985f, animationSpec = tween(210)))
-                                .togetherWith(
-                                    fadeOut(animationSpec = tween(140)) +
-                                        slideOutHorizontally(animationSpec = tween(180)) { -(it / 18) * direction }
-                                )
-                        }
+                    if (reducedMotion) {
+                        EnterTransition.None togetherWith ExitTransition.None
+                    } else {
+                        fadeIn(tween(150)).togetherWith(fadeOut(tween(110)))
                     }
                 },
                 label = "main_tab_transition"
             ) { targetTab ->
                 when (targetTab) {
                     MainNavTab.HOME -> HomeDashboardTab(
+                        snapshot = overviewSnapshot,
                         aliases = aliases,
-                        userStats = userStats,
+                        aliasRowsById = aliasRowsById,
                         isLoading = isLoading,
+                        isQuickCreating = isQuickCreating,
                         defaultDomain = defaultsState.defaultDomain,
-                        recipientCount = maxOf(
-                            recipients.size,
-                            defaultsState.availableRecipients.size.coerceAtLeast(
-                                if (defaultsState.defaultRecipient.isNotBlank()) 1 else 0
-                            )
-                        ),
-                        ruleCount = rules.count { it.active },
-                        blocklistCount = blocklist.size,
-                        blockTrackers = defaultsState.blockTrackers,
-                        removeHeader = defaultsState.removeHeader,
-                        pgpActive = recipients.any { it.hasPgpKey && it.pgpEnabled },
+                        defaultFormat = defaultsState.defaultFormat,
                         onRefresh = { vm.refreshAllData(showIndicator = true) },
+                        onQuickCreateAlias = { callback ->
+                            vm.createQuickAlias { createdName ->
+                                copyToClipboard(
+                                    context,
+                                    "Mailx Alias",
+                                    createdName,
+                                    "Created & copied: $createdName"
+                                )
+                                callback(createdName)
+                            }
+                        },
                         onNavigateToFilter = vm::navigateToFilteredAliases,
-                        onNavigateToRecipients = { vm.selectTab(MainNavTab.RECIPIENTS) },
-                        onNavigateToRules = { vm.selectTab(MainNavTab.RULES) },
-                        onOpenDiagnostics = { vm.openSheet(ActiveSheet.DiagnosticsSheet) },
+                        onOpenTrackersReport = { vm.openSheet(ActiveSheet.TrackersReportSheet()) },
                         onOpenAccountSheet = { vm.openSheet(ActiveSheet.AccountSheet) },
-                        onOpenTrackersReport = { vm.openSheet(ActiveSheet.TrackersReportSheet) },
-                        onOpenPrivacyLab = { vm.openSheet(ActiveSheet.PrivacyLabSheet) },
                         onSelectAlias = { vm.openSheet(ActiveSheet.ManageAlias(it.id)) },
                         onCopyOrWildcard = { alias ->
                             if (alias.wildcard) {
@@ -478,18 +648,16 @@ fun MailxAppScreen(
                             }
                         },
                         onToggleEnabled = vm::toggleAliasEnabled,
+                        onTogglePinned = vm::toggleAliasPinned,
                         onOpenCreateAlias = { vm.openSheet(ActiveSheet.CreateAlias) },
-                        onOpenReverseAliasTool = {
-                            val firstActive = aliases.firstOrNull { it.enabled && !it.wildcard }?.name
-                                ?: "example.alias@${defaultsState.defaultDomain}"
-                            vm.openSheet(ActiveSheet.ReverseSend(firstActive))
-                        }
+                        onRequestSwitchToWebSession = { vm.openSheet(ActiveSheet.ConfirmLogout) }
                     )
 
                     MainNavTab.ALIASES -> AliasesTab(
                         aliases = displayedAliases,
                         aliasRowsById = aliasRowsById,
                         isLoading = isLoading,
+                        isWebSession = isWebSession,
                         filterState = filterState,
                         onRefresh = { vm.refreshAliases(showIndicator = true) },
                         onSearchQueryChange = vm::updateSearchQuery,
@@ -504,6 +672,7 @@ fun MailxAppScreen(
                             }
                         },
                         onToggleEnabled = vm::toggleAliasEnabled,
+                        onTogglePinned = vm::toggleAliasPinned,
                         onBulkSetEnabled = vm::bulkSetAliasesEnabled,
                         onBulkSetPinned = vm::bulkSetAliasesPinned,
                         onBulkDelete = vm::bulkDeleteAliases,
@@ -519,6 +688,8 @@ fun MailxAppScreen(
                         dnsConfig = dnsConfig,
                         dnsCheckResults = dnsCheckResults,
                         defaultsState = defaultsState,
+                        isWebSession = isWebSession,
+                        onRequestSwitchToWebSession = { vm.openSheet(ActiveSheet.ConfirmLogout) },
                         onAddRecipient = vm::addRecipient,
                         onSendRecipientOtp = vm::sendRecipientOtp,
                         onVerifyRecipientOtp = vm::verifyRecipientOtp,
@@ -539,6 +710,8 @@ fun MailxAppScreen(
                         blocklist = blocklist,
                         recipients = recipients,
                         availableRecipients = defaultsState.availableRecipients,
+                        isWebSession = isWebSession,
+                        onRequestSwitchToWebSession = { vm.openSheet(ActiveSheet.ConfirmLogout) },
                         onSaveRule = vm::saveRule,
                         onToggleRuleActive = vm::toggleRuleActive,
                         onMoveRuleOrder = vm::moveRuleOrder,
@@ -553,6 +726,7 @@ fun MailxAppScreen(
 
                     MainNavTab.SETTINGS -> SettingsTab(
                         baseUrl = authState.baseUrl,
+                        isWebSession = isWebSession,
                         defaultsState = defaultsState,
                         themeState = themeState,
                         onUpdateDefaultDomain = vm::updateDefaultDomain,
@@ -566,6 +740,7 @@ fun MailxAppScreen(
                         onUpdateDarkModeMode = vm::updateDarkModeMode,
                         onToggleDynamicColor = vm::toggleDynamicColor,
                         onToggleAmoledDark = vm::toggleAmoledDark,
+                        onUpdateAccentPalette = vm::updateAccentPalette,
                         onToggleExpressiveMotion = vm::toggleExpressiveMotion,
                         onToggleReducedMotion = vm::toggleReducedMotion,
                         onSyncDefaults = { vm.syncServerDefaults(silent = false) },
@@ -574,8 +749,7 @@ fun MailxAppScreen(
                                 ?: "example.alias@${defaultsState.defaultDomain}"
                             vm.openSheet(ActiveSheet.ReverseSend(firstActive))
                         },
-                        onOpenPrivacyLabSheet = { vm.openSheet(ActiveSheet.PrivacyLabSheet) },
-                        onOpenTrackersReportSheet = { vm.openSheet(ActiveSheet.TrackersReportSheet) },
+                        onOpenTrackersReportSheet = { vm.openSheet(ActiveSheet.TrackersReportSheet()) },
                         onOpenDiagnosticsSheet = { vm.openSheet(ActiveSheet.DiagnosticsSheet) },
                         onOpenAccountSheet = { vm.openSheet(ActiveSheet.AccountSheet) },
                         onOpenAnnouncementsSheet = { vm.openSheet(ActiveSheet.AnnouncementsSheet) },
@@ -608,48 +782,25 @@ fun MailxAppScreen(
 
     when (val sheet = activeSheet) {
         ActiveSheet.None -> Unit
-        ActiveSheet.AppearanceSheet -> Unit
 
         ActiveSheet.ProfileMenu -> MailxCommandBottomSheet(
             baseUrl = authState.baseUrl,
+            isWebSession = isWebSession,
             defaultsState = defaultsState,
             userAccount = userAccount,
             aliasCount = aliases.size,
             userInitials = userInitials,
             onDismiss = vm::closeSheet,
-            onNavigateToAliases = { chip ->
-                vm.closeSheet()
-                vm.navigateToFilteredAliases(chip)
-            },
-            onNavigateToRecipients = {
-                vm.closeSheet()
-                vm.selectTab(MainNavTab.RECIPIENTS)
-            },
-            onNavigateToRules = {
-                vm.closeSheet()
-                vm.selectTab(MainNavTab.RULES)
-            },
-            onNavigateToSettings = {
-                vm.closeSheet()
-                vm.selectTab(MainNavTab.SETTINGS)
-            },
-            onOpenPrivacyLab = { vm.openSheet(ActiveSheet.PrivacyLabSheet) },
             onOpenDiagnostics = { vm.openSheet(ActiveSheet.DiagnosticsSheet) },
             onOpenAccount = { vm.openSheet(ActiveSheet.AccountSheet) },
             onOpenAnnouncements = { vm.openSheet(ActiveSheet.AnnouncementsSheet) },
-            onOpenTrackersReport = { vm.openSheet(ActiveSheet.TrackersReportSheet) },
+            onOpenTrackersReport = { vm.openSheet(ActiveSheet.TrackersReportSheet()) },
             onOpenReverseSend = {
                 val firstActive = aliases.firstOrNull { it.enabled && !it.wildcard }?.name
                     ?: "example.alias@${defaultsState.defaultDomain}"
                 vm.openSheet(ActiveSheet.ReverseSend(firstActive))
             },
             onRequestLogout = { vm.openSheet(ActiveSheet.ConfirmLogout) }
-        )
-
-        ActiveSheet.PrivacyLabSheet -> PrivacyLabBottomSheet(
-            aliases = aliases,
-            defaultDomain = defaultsState.defaultDomain,
-            onDismiss = vm::closeSheet
         )
 
         ActiveSheet.AccountSheet -> AccountBottomSheet(
@@ -676,6 +827,15 @@ fun MailxAppScreen(
             onConfirmDeleteAccount = vm::confirmAccountDeletion
         )
 
+        is ActiveSheet.StepUpAuth -> StepUpAuthBottomSheet(
+            pendingAction = sheet.action,
+            hasPassword = userAccount.hasPassword,
+            hasPasskeys = passkeys.isNotEmpty() || !userAccount.hasPassword,
+            onVerifyPassword = { pwd -> vm.performStepUpWithPassword(pwd, sheet.action) },
+            onVerifyPasskey = { ctx -> vm.performStepUpWithPasskey(ctx, sheet.action) },
+            onDismiss = vm::closeSheet
+        )
+
         ActiveSheet.DiagnosticsSheet -> DiagnosticsBottomSheet(
             logs = diagnosticLogs,
             logIssuesEnabled = defaultsState.logIssues,
@@ -693,7 +853,8 @@ fun MailxAppScreen(
             onDismiss = vm::closeSheet
         )
 
-        ActiveSheet.TrackersReportSheet -> TrackersReportBottomSheet(
+        is ActiveSheet.TrackersReportSheet -> TrackersReportBottomSheet(
+            initialUrl = sheet.initialUrl,
             onDismiss = vm::closeSheet
         )
 
@@ -732,6 +893,7 @@ fun MailxAppScreen(
                 }
                 ManageAliasBottomSheet(
                     alias = target,
+                    isWebSession = isWebSession,
                     availableRecipients = defaultsState.availableRecipients,
                     onDismiss = vm::closeSheet,
                     onToggleEnabled = { vm.toggleAliasEnabled(target, it) },
@@ -777,7 +939,7 @@ fun MailxAppScreen(
             title = "Delete Alias",
             subtitle = "Move ${sheet.alias.name} to Trash? Incoming emails will be rejected and the alias can be restored within 90 days.",
             icon = MailxIcons.Trash2,
-            iconTint = MailxPalette.BlockedRose,
+            iconTint = MaterialTheme.colorScheme.error,
             confirmText = "Delete",
             isDestructive = true,
             onConfirm = { vm.deleteAliasConfirmed(sheet.alias) },
@@ -788,7 +950,7 @@ fun MailxAppScreen(
             title = "Sign Out & Clear Cache",
             subtitle = "This clears your encrypted local session tokens and offline alias cache on this device.",
             icon = MailxIcons.LogOut,
-            iconTint = MailxPalette.BlockedRose,
+            iconTint = MaterialTheme.colorScheme.error,
             confirmText = "Sign Out",
             isDestructive = true,
             onConfirm = vm::logoutConfirmed,
@@ -797,127 +959,110 @@ fun MailxAppScreen(
     }
 }
 
+/**
+ * Carbon Slate v3 Flush Hairline Bottom Bar (58dp):
+ * Full-width edge-to-edge surface, 0.75dp top hairline, sliding 28x2.5dp top indicator,
+ * 5 full untruncated 12sp labels, and lock indicator for Access Key Lite web-only tabs.
+ */
 @Composable
-private fun MailxModernBottomBar(
+private fun MailxFlushHairlineBottomBar(
     currentTab: MainNavTab,
+    isWebSession: Boolean,
     onSelectTab: (MainNavTab) -> Unit
 ) {
+    val scheme = MaterialTheme.colorScheme
     val reducedMotion = LocalReducedMotion.current
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(Color.Transparent)
-            .windowInsetsPadding(WindowInsets.navigationBars)
-            .padding(horizontal = 16.dp, vertical = 10.dp),
-        contentAlignment = Alignment.Center
+
+    Surface(
+        color = scheme.surfaceContainerLow,
+        tonalElevation = 0.dp,
+        shadowElevation = 0.dp,
+        modifier = Modifier.fillMaxWidth()
     ) {
-        Surface(
-            shape = RoundedCornerShape(32.dp),
-            color = MaterialTheme.colorScheme.surfaceContainerLow,
-            tonalElevation = 0.dp,
-            shadowElevation = 0.dp,
-            border = BorderStroke(
-                width = 1.dp,
-                color = MaterialTheme.colorScheme.outlineVariant
-            ),
-            modifier = Modifier.fillMaxWidth()
-        ) {
+        Column(modifier = Modifier.windowInsetsPadding(WindowInsets.navigationBars)) {
+            HorizontalDivider(
+                thickness = 0.75.dp,
+                color = scheme.outlineVariant
+            )
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 8.dp, vertical = 7.dp),
-                horizontalArrangement = Arrangement.SpaceEvenly,
+                    .height(58.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 MainNavTab.entries.forEach { tab ->
                     val selected = currentTab == tab
-                    val indicatorWidth by animateDpAsState(
-                        targetValue = if (selected) 56.dp else 36.dp,
-                        animationSpec = if (reducedMotion) snap() else spring(
-                            dampingRatio = Spring.DampingRatioLowBouncy,
-                            stiffness = Spring.StiffnessMedium
-                        ),
-                        label = "nav_pill_w_${tab.name}"
-                    )
-                    val scale by animateFloatAsState(
-                        targetValue = if (selected && !reducedMotion) 1.05f else 1f,
-                        animationSpec = if (reducedMotion) snap() else spring(
-                            dampingRatio = Spring.DampingRatioLowBouncy,
-                            stiffness = Spring.StiffnessMedium
-                        ),
-                        label = "nav_item_scale_${tab.name}"
-                    )
-                    val pillColor by animateColorAsState(
-                        targetValue = if (selected) {
-                            MaterialTheme.colorScheme.secondaryContainer
-                        } else {
-                            Color.Transparent
-                        },
-                        animationSpec = if (reducedMotion) snap() else tween(180),
-                        label = "nav_item_pill_${tab.name}"
-                    )
-                    val iconColor by animateColorAsState(
-                        targetValue = if (selected) {
-                            MaterialTheme.colorScheme.onSecondaryContainer
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        },
-                        animationSpec = if (reducedMotion) snap() else tween(180),
-                        label = "nav_item_icon_${tab.name}"
-                    )
-                    val labelColor by animateColorAsState(
-                        targetValue = if (selected) {
-                            MaterialTheme.colorScheme.onSurface
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.85f)
-                        },
-                        animationSpec = if (reducedMotion) snap() else tween(180),
-                        label = "nav_item_lbl_${tab.name}"
-                    )
-                    val interactionSource = remember { MutableInteractionSource() }
+                    val locked = !isWebSession && (tab == MainNavTab.RECIPIENTS || tab == MainNavTab.RULES)
 
-                    Column(
+                    val indicatorWidth by animateDpAsState(
+                        targetValue = if (selected) 28.dp else 0.dp,
+                        animationSpec = if (reducedMotion) snap() else tween(160),
+                        label = "nav_bar_line_${tab.name}"
+                    )
+                    val tint by animateColorAsState(
+                        targetValue = when {
+                            selected -> scheme.primary
+                            locked -> scheme.outline
+                            else -> scheme.onSurfaceVariant
+                        },
+                        animationSpec = if (reducedMotion) snap() else tween(140),
+                        label = "nav_bar_tint_${tab.name}"
+                    )
+
+                    val interactionSource = remember { MutableInteractionSource() }
+                    Box(
                         modifier = Modifier
                             .weight(1f)
-                            .clip(RoundedCornerShape(22.dp))
+                            .fillMaxHeight()
                             .clickable(
                                 interactionSource = interactionSource,
                                 indication = null,
                                 onClick = { onSelectTab(tab) }
-                            )
-                            .padding(vertical = 3.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(3.dp)
+                            ),
+                        contentAlignment = Alignment.Center
                     ) {
                         Box(
                             modifier = Modifier
+                                .align(Alignment.TopCenter)
                                 .width(indicatorWidth)
-                                .height(30.dp)
-                                .graphicsLayer {
-                                    scaleX = scale
-                                    scaleY = scale
-                                }
-                                .clip(RoundedCornerShape(50))
-                                .background(pillColor)
-,
-                            contentAlignment = Alignment.Center
+                                .height(2.5.dp)
+                                .clip(RoundedCornerShape(bottomStart = 2.dp, bottomEnd = 2.dp))
+                                .background(scheme.primary)
+                        )
+
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(3.dp),
+                            modifier = Modifier.padding(top = 4.dp)
                         ) {
-                            Icon(
-                                imageVector = if (selected) tab.selectedIcon else tab.icon,
-                                contentDescription = tab.label,
-                                tint = iconColor,
-                                modifier = Modifier.size(18.dp)
+                            Box(contentAlignment = Alignment.TopEnd) {
+                                Icon(
+                                    imageVector = if (selected) tab.selectedIcon else tab.icon,
+                                    contentDescription = tab.label,
+                                    tint = tint,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                                if (locked) {
+                                    Icon(
+                                        imageVector = MailxIcons.Lock,
+                                        contentDescription = "Requires Web Session",
+                                        tint = scheme.outline,
+                                        modifier = Modifier
+                                            .offset(x = 6.dp, y = (-3).dp)
+                                            .size(10.dp)
+                                    )
+                                }
+                            }
+                            Text(
+                                text = tab.label,
+                                fontSize = 12.sp,
+                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                color = tint,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
-
-                        Text(
-                            text = tab.label,
-                            fontSize = 11.sp,
-                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                            color = labelColor,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
                     }
                 }
             }
@@ -925,205 +1070,132 @@ private fun MailxModernBottomBar(
     }
 }
 
+/**
+ * Carbon Slate v3 Compact Single-Row TopBar (50dp content height + status bar inset).
+ * Clean, calm, >=48dp touch targets on the two right-hand actions (Sync + Command Hub Avatar).
+ */
 @Composable
-private fun MailxCleanTopBar(
+private fun MailxCompactTopBar(
     title: String,
     defaultDomain: String,
     userInitials: String,
-    onPrivacyLabClick: () -> Unit,
-    onSendMailClick: () -> Unit,
+    isWebSession: Boolean,
     onRefreshClick: () -> Unit,
     onProfileClick: () -> Unit
 ) {
+    val scheme = MaterialTheme.colorScheme
     val reducedMotion = LocalReducedMotion.current
     var refreshTapCount by remember { mutableIntStateOf(0) }
     val refreshRotation by animateFloatAsState(
         targetValue = refreshTapCount * 360f,
-        animationSpec = if (reducedMotion) snap() else spring(
-            dampingRatio = Spring.DampingRatioNoBouncy,
-            stiffness = Spring.StiffnessMediumLow
-        ),
+        animationSpec = if (reducedMotion) snap() else tween(420),
         label = "topbar_refresh_spin"
     )
 
     Surface(
-        color = MaterialTheme.colorScheme.background,
-        contentColor = MaterialTheme.colorScheme.onBackground,
+        color = scheme.background,
+        contentColor = scheme.onBackground,
         modifier = Modifier.fillMaxWidth()
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .windowInsetsPadding(WindowInsets.statusBars)
-                .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 10.dp),
+                .height(54.dp)
+                .padding(start = 16.dp, end = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(9.dp),
-                modifier = Modifier.weight(1f)
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier
+                    .weight(1f)
+                    .clickable(onClick = onProfileClick)
             ) {
-                Surface(
-                    shape = RoundedCornerShape(11.dp),
-                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
-                    border = BorderStroke(
-                        width = 1.dp,
-                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.26f)
-                    ),
-                    modifier = Modifier.size(30.dp)
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = MailxIcons.MailxMark,
-                            contentDescription = "Mailx",
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(21.dp)
-                        )
-                    }
-                }
-
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .clickable(onClick = onProfileClick),
-                    verticalArrangement = Arrangement.spacedBy(1.dp)
-                ) {
+                Icon(
+                    imageVector = MailxIcons.MailxMark,
+                    contentDescription = "Mailx",
+                    tint = scheme.primary,
+                    modifier = Modifier.size(22.dp)
+                )
+                Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = title,
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onBackground,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = scheme.onSurface,
                         maxLines = 1,
-                        softWrap = false,
                         overflow = TextOverflow.Ellipsis
                     )
                     if (defaultDomain.isNotBlank()) {
                         Text(
-                            text = "@$defaultDomain",
-                            fontSize = 11.5.sp,
+                            text = if (isWebSession) "@$defaultDomain" else "@$defaultDomain · Lite",
+                            fontSize = 12.sp,
                             fontFamily = FontFamily.Monospace,
-                            fontWeight = FontWeight.Medium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = scheme.onSurfaceVariant,
                             maxLines = 1,
-                            softWrap = false,
                             overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
             }
 
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Surface(
-                    shape = RoundedCornerShape(50),
-                    color = MaterialTheme.colorScheme.surfaceContainer,
-                    border = BorderStroke(
-                        width = 1.dp,
-                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.82f)
-                    )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(
+                    onClick = {
+                        refreshTapCount++
+                        onRefreshClick()
+                    },
+                    modifier = Modifier.size(48.dp)
                 ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 5.dp, vertical = 4.dp),
-                        horizontalArrangement = Arrangement.spacedBy(2.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Surface(
-                            onClick = onPrivacyLabClick,
-                            shape = CircleShape,
-                            color = MailxPalette.BrandTertiaryNeutralDark.copy(alpha = 0.14f),
-                            modifier = Modifier.size(32.dp)
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    imageVector = MailxIcons.Sparkles,
-                                    contentDescription = "Rust Privacy Lab",
-                                    tint = MailxPalette.BrandTertiaryNeutralDark,
-                                    modifier = Modifier.size(15.dp)
-                                )
-                            }
-                        }
-
-                        Surface(
-                            onClick = onSendMailClick,
-                            shape = CircleShape,
-                            color = MailxPalette.ReplySky.copy(alpha = 0.14f),
-                            modifier = Modifier.size(32.dp)
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    imageVector = MailxIcons.Send,
-                                    contentDescription = "Send from Alias",
-                                    tint = MailxPalette.ReplySky,
-                                    modifier = Modifier.size(15.dp)
-                                )
-                            }
-                        }
-
-                        Surface(
-                            onClick = {
-                                refreshTapCount++
-                                onRefreshClick()
-                            },
-                            shape = CircleShape,
-                            color = Color.Transparent,
-                            modifier = Modifier.size(32.dp)
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    imageVector = MailxIcons.RefreshCw,
-                                    contentDescription = "Refresh",
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier
-                                        .size(15.dp)
-                                        .graphicsLayer { rotationZ = refreshRotation }
-                                )
-                            }
-                        }
-                    }
+                    Icon(
+                        imageVector = MailxIcons.Refresh,
+                        contentDescription = "Sync now",
+                        tint = scheme.onSurfaceVariant,
+                        modifier = Modifier
+                            .size(19.dp)
+                            .graphicsLayer { rotationZ = refreshRotation }
+                    )
                 }
 
                 Box(
                     modifier = Modifier
-                        .size(34.dp)
+                        .size(48.dp)
                         .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.secondaryContainer)
-                        .border(
-                            width = 1.dp,
-                            color = MaterialTheme.colorScheme.outlineVariant,
-                            shape = CircleShape
-                        )
                         .clickable(onClick = onProfileClick),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text(
-                        text = userInitials,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSecondaryContainer
-                    )
+                    Box(
+                        modifier = Modifier
+                            .size(32.dp)
+                            .clip(CircleShape)
+                            .background(scheme.surfaceContainerHigh)
+                            .border(0.75.dp, scheme.outlineVariant, CircleShape),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = userInitials,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = scheme.onSurface
+                        )
+                    }
                 }
             }
         }
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun MailxCommandBottomSheet(
     baseUrl: String,
+    isWebSession: Boolean,
     defaultsState: DefaultsUiState,
     userAccount: UiUserAccount,
     aliasCount: Int,
     userInitials: String,
     onDismiss: () -> Unit,
-    onNavigateToAliases: (String) -> Unit,
-    onNavigateToRecipients: () -> Unit,
-    onNavigateToRules: () -> Unit,
-    onNavigateToSettings: () -> Unit,
-    onOpenPrivacyLab: () -> Unit,
     onOpenDiagnostics: () -> Unit,
     onOpenAccount: () -> Unit,
     onOpenAnnouncements: () -> Unit,
@@ -1131,52 +1203,43 @@ private fun MailxCommandBottomSheet(
     onOpenReverseSend: () -> Unit,
     onRequestLogout: () -> Unit
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val scheme = MaterialTheme.colorScheme
+    val semantic = LocalMailxSemanticColors.current
 
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-        containerColor = MaterialTheme.colorScheme.surface,
-        dragHandle = { BottomSheetDefaults.DragHandle() }
+    MailxSheetScaffold(
+        title = "Command Hub",
+        subtitle = if (isWebSession) "Full Web Session · $aliasCount aliases" else "Access Key Lite · $aliasCount aliases",
+        onDismiss = onDismiss
     ) {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp)
-                .padding(bottom = 26.dp),
+            modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Surface(
-                shape = RoundedCornerShape(22.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerLow,
-                border = BorderStroke(
-                    width = 1.dp,
-                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)
-                ),
+                shape = RoundedCornerShape(16.dp),
+                color = scheme.surfaceContainer,
+                border = BorderStroke(0.75.dp, scheme.outlineVariant),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(15.dp),
+                        .padding(14.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(13.dp)
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(46.dp)
+                            .size(42.dp)
                             .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.secondaryContainer)
-                            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape),
+                            .background(scheme.surfaceContainerHigh)
+                            .border(0.75.dp, scheme.outlineVariant, CircleShape),
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
                             text = userInitials,
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSecondaryContainer
+                            style = MaterialTheme.typography.titleSmall,
+                            color = scheme.onSurface
                         )
                     }
 
@@ -1185,94 +1248,77 @@ private fun MailxCommandBottomSheet(
                             text = userAccount.email.ifBlank {
                                 defaultsState.defaultRecipient.ifBlank { "@${defaultsState.defaultDomain}" }
                             },
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface,
+                            style = MaterialTheme.typography.titleSmall,
+                            color = scheme.onSurface,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
-                            text = "@${defaultsState.defaultDomain} • $aliasCount aliases • ${userAccount.subStatus}",
-                            fontSize = 12.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            text = "@${defaultsState.defaultDomain} · ${if (isWebSession) userAccount.subStatus else "Access Key"}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = scheme.onSurfaceVariant
                         )
                     }
                 }
             }
 
-            Surface(
-                shape = RoundedCornerShape(22.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerLow,
-                border = BorderStroke(
-                    width = 1.dp,
-                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
-                ),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    CompactMenuItemRow(
-                        icon = MailxIcons.Sparkles,
-                        title = "Rust Privacy & Security Lab",
-                        subtitle = "URL sanitizer, phishing guard, header/MIME & hygiene radar",
-                        iconTint = MailxPalette.BrandTertiaryNeutralDark,
-                        onClick = onOpenPrivacyLab
-                    )
-                    MailxGroupDivider()
-                    CompactMenuItemRow(
-                        icon = MailxIcons.Send,
-                        title = "Send via Reverse Alias",
-                        subtitle = "Compose outgoing email from any alias",
-                        iconTint = MailxPalette.ReplySky,
-                        onClick = onOpenReverseSend
-                    )
-                    MailxGroupDivider()
-                    CompactMenuItemRow(
-                        icon = MailxIcons.ShieldCheck,
-                        title = "Trackers Report Decoder",
-                        subtitle = "Inspect removed email trackers & vendor intelligence in Rust",
-                        iconTint = MailxPalette.ForwardedGreen,
-                        onClick = onOpenTrackersReport
-                    )
-                    MailxGroupDivider()
-                    CompactMenuItemRow(
-                        icon = MailxIcons.Bug,
-                        title = "Delivery & Bounce Logs",
-                        subtitle = "Server health check & RFC-3463 MTA bounce analyzer",
-                        iconTint = MailxPalette.PausedAmber,
-                        onClick = onOpenDiagnostics
-                    )
-                    MailxGroupDivider()
-                    CompactMenuItemRow(
-                        icon = MailxIcons.UserCog,
-                        title = "Account, 2FA, Keys & CSV",
-                        subtitle = "TOTP, passkeys, API access keys & CSV backup",
-                        iconTint = MailxPalette.SentSlate,
-                        onClick = onOpenAccount
-                    )
-                    MailxGroupDivider()
-                    CompactMenuItemRow(
-                        icon = MailxIcons.Megaphone,
-                        title = "Service Announcements",
-                        subtitle = "Updates from your Mailx instance",
-                        iconTint = MailxPalette.ReplySky,
-                        onClick = onOpenAnnouncements
-                    )
-                    MailxGroupDivider()
-                    CompactMenuItemRow(
-                        icon = MailxIcons.LogOut,
-                        title = "Sign Out & Clear Cache",
-                        subtitle = "Wipe local credentials and offline cache",
-                        iconTint = MailxPalette.BlockedRose,
-                        titleColor = MailxPalette.BlockedRose,
-                        onClick = onRequestLogout
-                    )
-                }
+            MailxSettingsGroupCard {
+                CompactMenuItemRow(
+                    icon = MailxIcons.Send,
+                    title = "Send via Reverse Alias",
+                    subtitle = "Compose outgoing mail from any active alias",
+                    iconTint = semantic.relay,
+                    onClick = onOpenReverseSend
+                )
+                MailxGroupDivider()
+                CompactMenuItemRow(
+                    icon = MailxIcons.ShieldCheck,
+                    title = "Trackers Report Decoder",
+                    subtitle = "Decode removed email trackers locally in Rust",
+                    iconTint = semantic.forwarded,
+                    onClick = onOpenTrackersReport
+                )
+                MailxGroupDivider()
+                CompactMenuItemRow(
+                    icon = MailxIcons.Bug,
+                    title = "Delivery & Bounce Logs",
+                    subtitle = if (isWebSession) "Server health & RFC-3463 bounce analyzer" else "Requires Email or Passkey session",
+                    iconTint = semantic.paused,
+                    enabled = isWebSession,
+                    onClick = onOpenDiagnostics
+                )
+                MailxGroupDivider()
+                CompactMenuItemRow(
+                    icon = MailxIcons.User,
+                    title = "Account, 2FA, Passkeys & CSV",
+                    subtitle = if (isWebSession) "TOTP, passkeys, API keys & CSV backup" else "Requires Email or Passkey session",
+                    iconTint = scheme.onSurface,
+                    enabled = isWebSession,
+                    onClick = onOpenAccount
+                )
+                MailxGroupDivider()
+                CompactMenuItemRow(
+                    icon = MailxIcons.Megaphone,
+                    title = "Service Announcements",
+                    subtitle = "Updates from your Mailx instance",
+                    iconTint = semantic.relay,
+                    onClick = onOpenAnnouncements
+                )
+                MailxGroupDivider()
+                CompactMenuItemRow(
+                    icon = MailxIcons.LogOut,
+                    title = "Sign Out & Clear Cache",
+                    subtitle = "Wipe local credentials and offline cache",
+                    iconTint = scheme.error,
+                    titleColor = scheme.error,
+                    onClick = onRequestLogout
+                )
             }
 
             Text(
-                text = "$baseUrl • Rust Core v0.5.0 • Material 3 Expressive",
-                fontSize = 11.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f),
+                text = "$baseUrl · Rust Core v0.5.0 · Carbon Slate v3",
+                style = MaterialTheme.typography.bodySmall,
+                color = scheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.fillMaxWidth()
             )
@@ -1287,42 +1333,45 @@ private fun CompactMenuItemRow(
     subtitle: String,
     iconTint: Color = MaterialTheme.colorScheme.primary,
     titleColor: Color = MaterialTheme.colorScheme.onSurface,
+    enabled: Boolean = true,
     onClick: () -> Unit
 ) {
+    val scheme = MaterialTheme.colorScheme
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(horizontal = 15.dp, vertical = 12.5.dp),
+            .heightIn(min = 56.dp)
+            .clickable(enabled = enabled, onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 11.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Surface(
-            shape = RoundedCornerShape(12.dp),
-            color = iconTint.copy(alpha = 0.15f),
-            border = BorderStroke(0.75.dp, iconTint.copy(alpha = 0.30f)),
-            modifier = Modifier.size(38.dp)
+            shape = RoundedCornerShape(10.dp),
+            color = scheme.surfaceContainerHigh,
+            modifier = Modifier.size(34.dp)
         ) {
             Box(contentAlignment = Alignment.Center) {
                 Icon(
-                    imageVector = icon,
-                    contentDescription = title,
-                    tint = iconTint,
+                    imageVector = if (enabled) icon else MailxIcons.Lock,
+                    contentDescription = null,
+                    tint = if (enabled) iconTint else scheme.outline,
                     modifier = Modifier.size(18.dp)
                 )
             }
         }
-        Spacer(modifier = Modifier.width(13.dp))
+        Spacer(modifier = Modifier.width(12.dp))
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = title,
-                fontSize = 14.5.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = titleColor
+                style = MaterialTheme.typography.titleSmall,
+                color = if (enabled) titleColor else scheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
             Text(
                 text = subtitle,
-                fontSize = 12.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.85f),
+                style = MaterialTheme.typography.bodySmall,
+                color = scheme.onSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
@@ -1330,8 +1379,20 @@ private fun CompactMenuItemRow(
         Icon(
             imageVector = MailxIcons.ChevronRight,
             contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f),
-            modifier = Modifier.size(17.dp)
+            tint = scheme.onSurfaceVariant,
+            modifier = Modifier.size(16.dp)
         )
     }
+}
+
+private fun copyToClipboard(
+    context: android.content.Context,
+    label: String,
+    text: String,
+    toastMsg: String = "Copied: $text"
+) {
+    val cm = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE)
+        as? android.content.ClipboardManager
+    cm?.setPrimaryClip(android.content.ClipData.newPlainText(label, text))
+    android.widget.Toast.makeText(context, toastMsg, android.widget.Toast.LENGTH_SHORT).show()
 }

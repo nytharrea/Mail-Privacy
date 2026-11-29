@@ -1,7 +1,18 @@
 //! Typed, pure application-shell state machine owned by Rust.
-//! Compose renders `AppState`; every transition is decided here.
+//! Compose renders `AppState`; every transition and capability rule is decided here.
 
 use std::fmt;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum SessionCapability {
+    FullWeb,
+    AccessKeyLite,
+}
+
+impl SessionCapability {
+    pub const ALL: [SessionCapability; 2] =
+        [SessionCapability::FullWeb, SessionCapability::AccessKeyLite];
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Route {
@@ -21,6 +32,12 @@ impl Route {
         Route::Rules,
         Route::Settings,
     ];
+
+    /// Routes whose server-side resources exist only under `/v1/*` Web Sessions
+    /// (not exposed by the 7-endpoint `/v1/api/*` Access Key API).
+    pub const fn requires_full_web(&self) -> bool {
+        matches!(self, Route::Recipients | Route::Rules)
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -28,41 +45,46 @@ pub enum Sheet {
     CreateAlias,
     FilterOptions,
     ProfileMenu,
-    Appearance,
     Diagnostics,
     Account,
     Announcements,
     TrackersReport,
-    PrivacyLab,
     ManageAlias,
     WildcardGen,
     ReverseSend,
+    StepUpAuth,
     ConfirmDelete,
     ConfirmLogout,
 }
 
 impl Sheet {
-    pub const ALL: [Sheet; 14] = [
+    pub const ALL: [Sheet; 13] = [
         Sheet::CreateAlias,
         Sheet::FilterOptions,
         Sheet::ProfileMenu,
-        Sheet::Appearance,
         Sheet::Diagnostics,
         Sheet::Account,
         Sheet::Announcements,
         Sheet::TrackersReport,
-        Sheet::PrivacyLab,
         Sheet::ManageAlias,
         Sheet::WildcardGen,
         Sheet::ReverseSend,
+        Sheet::StepUpAuth,
         Sheet::ConfirmDelete,
         Sheet::ConfirmLogout,
     ];
+
+    pub const fn requires_full_web(&self) -> bool {
+        matches!(
+            self,
+            Sheet::Diagnostics | Sheet::Account | Sheet::StepUpAuth
+        )
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum AppEvent {
-    Authenticate,
+    Authenticate(SessionCapability),
     SignOut,
     Navigate(Route),
     OpenSheet(Sheet),
@@ -73,6 +95,7 @@ pub enum AppEvent {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum AppError {
     AuthenticationRequired,
+    WebSessionRequired,
     NothingToGoBack,
 }
 
@@ -80,6 +103,7 @@ impl fmt::Display for AppError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(match self {
             AppError::AuthenticationRequired => "Authentication is required",
+            AppError::WebSessionRequired => "This feature requires a full Email or Passkey session",
             AppError::NothingToGoBack => "There is nothing to go back to",
         })
     }
@@ -92,6 +116,7 @@ pub struct AppState {
     pub route: Route,
     pub sheet: Option<Sheet>,
     pub authenticated: bool,
+    pub capability: SessionCapability,
     pub revision: u64,
 }
 
@@ -101,6 +126,7 @@ impl Default for AppState {
             route: Route::START,
             sheet: None,
             authenticated: false,
+            capability: SessionCapability::FullWeb,
             revision: 0,
         }
     }
@@ -111,16 +137,45 @@ impl AppState {
         self.sheet.is_some() || self.route != Route::START
     }
 
+    pub fn is_route_restricted(&self, route: Route) -> bool {
+        self.authenticated
+            && self.capability == SessionCapability::AccessKeyLite
+            && route.requires_full_web()
+    }
+
+    pub fn is_current_route_restricted(&self) -> bool {
+        self.is_route_restricted(self.route)
+    }
+
+    pub fn can_open_sheet(&self, sheet: Sheet) -> bool {
+        self.authenticated
+            && !(self.capability == SessionCapability::AccessKeyLite && sheet.requires_full_web())
+    }
+
     pub fn reduce(self, event: AppEvent) -> Result<AppState, AppError> {
         let next = match event {
-            AppEvent::Authenticate => Self {
-                authenticated: true,
-                ..self
-            },
+            AppEvent::Authenticate(capability) => {
+                let sheet = match self.sheet {
+                    Some(active)
+                        if capability == SessionCapability::AccessKeyLite
+                            && active.requires_full_web() =>
+                    {
+                        None
+                    }
+                    other => other,
+                };
+                Self {
+                    authenticated: true,
+                    capability,
+                    sheet,
+                    ..self
+                }
+            }
             AppEvent::SignOut => Self {
                 route: Route::START,
                 sheet: None,
                 authenticated: false,
+                capability: SessionCapability::FullWeb,
                 ..self
             },
             AppEvent::Navigate(route) => {
@@ -133,6 +188,10 @@ impl AppState {
             }
             AppEvent::OpenSheet(sheet) => {
                 self.require_authentication()?;
+                if self.capability == SessionCapability::AccessKeyLite && sheet.requires_full_web()
+                {
+                    return Err(AppError::WebSessionRequired);
+                }
                 Self {
                     sheet: Some(sheet),
                     ..self
@@ -180,13 +239,20 @@ mod tests {
 
     fn signed_in() -> AppState {
         AppState::default()
-            .reduce(AppEvent::Authenticate)
+            .reduce(AppEvent::Authenticate(SessionCapability::FullWeb))
+            .expect("authenticate is always accepted")
+    }
+
+    fn signed_in_lite() -> AppState {
+        AppState::default()
+            .reduce(AppEvent::Authenticate(SessionCapability::AccessKeyLite))
             .expect("authenticate is always accepted")
     }
 
     fn all_events() -> Vec<AppEvent> {
         let mut events = vec![
-            AppEvent::Authenticate,
+            AppEvent::Authenticate(SessionCapability::FullWeb),
+            AppEvent::Authenticate(SessionCapability::AccessKeyLite),
             AppEvent::SignOut,
             AppEvent::CloseSheet,
             AppEvent::Back,
@@ -214,11 +280,49 @@ mod tests {
     }
 
     #[test]
+    fn access_key_lite_rejects_web_only_sheets_and_marks_restricted_routes() {
+        let lite = signed_in_lite();
+        assert_eq!(
+            lite.reduce(AppEvent::OpenSheet(Sheet::Account)),
+            Err(AppError::WebSessionRequired)
+        );
+        assert_eq!(
+            lite.reduce(AppEvent::OpenSheet(Sheet::Diagnostics)),
+            Err(AppError::WebSessionRequired)
+        );
+        assert_eq!(
+            lite.reduce(AppEvent::OpenSheet(Sheet::StepUpAuth)),
+            Err(AppError::WebSessionRequired)
+        );
+        assert!(lite.reduce(AppEvent::OpenSheet(Sheet::CreateAlias)).is_ok());
+        assert!(lite
+            .reduce(AppEvent::OpenSheet(Sheet::TrackersReport))
+            .is_ok());
+
+        let on_recipients = lite.reduce(AppEvent::Navigate(Route::Recipients)).unwrap();
+        assert!(on_recipients.is_current_route_restricted());
+        assert!(!lite.is_current_route_restricted());
+    }
+
+    #[test]
+    fn downgrading_session_to_access_key_lite_closes_web_only_sheet() {
+        let state = signed_in()
+            .reduce(AppEvent::OpenSheet(Sheet::Account))
+            .unwrap();
+        let downgraded = state
+            .reduce(AppEvent::Authenticate(SessionCapability::AccessKeyLite))
+            .unwrap();
+        assert_eq!(downgraded.capability, SessionCapability::AccessKeyLite);
+        assert_eq!(downgraded.sheet, None);
+    }
+
+    #[test]
     fn authenticated_navigation_updates_route_and_closes_sheet() {
         let state = AppState {
             route: Route::Home,
             sheet: Some(Sheet::ProfileMenu),
             authenticated: true,
+            capability: SessionCapability::FullWeb,
             revision: 4,
         };
         let next = state.reduce(AppEvent::Navigate(Route::Aliases)).unwrap();
@@ -239,17 +343,19 @@ mod tests {
     }
 
     #[test]
-    fn sign_out_resets_route_and_sheet() {
+    fn sign_out_resets_route_sheet_and_capability() {
         let state = AppState {
             route: Route::Settings,
-            sheet: Some(Sheet::Account),
+            sheet: Some(Sheet::CreateAlias),
             authenticated: true,
+            capability: SessionCapability::AccessKeyLite,
             revision: 9,
         };
         let next = state.reduce(AppEvent::SignOut).unwrap();
         assert_eq!(next.route, Route::Home);
         assert_eq!(next.sheet, None);
         assert!(!next.authenticated);
+        assert_eq!(next.capability, SessionCapability::FullWeb);
         assert_eq!(next.revision, 10);
     }
 
@@ -301,7 +407,10 @@ mod tests {
             ..AppState::default()
         };
         assert_eq!(
-            state.reduce(AppEvent::Authenticate).unwrap().revision,
+            state
+                .reduce(AppEvent::Authenticate(SessionCapability::FullWeb))
+                .unwrap()
+                .revision,
             u64::MAX
         );
     }
@@ -309,16 +418,16 @@ mod tests {
     #[test]
     fn route_and_sheet_catalogs_are_complete_and_distinct() {
         assert_eq!(Route::ALL.into_iter().collect::<HashSet<_>>().len(), 5);
-        assert_eq!(Sheet::ALL.into_iter().collect::<HashSet<_>>().len(), 14);
+        assert_eq!(Sheet::ALL.into_iter().collect::<HashSet<_>>().len(), 13);
         assert_eq!(Route::ALL[0], Route::START);
     }
 
     #[test]
     fn reachable_states_always_satisfy_the_shell_invariants() {
         let events = all_events();
-        let mut seen: HashSet<(Route, Option<Sheet>, bool)> = HashSet::new();
+        let mut seen: HashSet<(Route, Option<Sheet>, bool, SessionCapability)> = HashSet::new();
         let mut frontier = vec![AppState::default()];
-        seen.insert((Route::Home, None, false));
+        seen.insert((Route::Home, None, false, SessionCapability::FullWeb));
 
         while let Some(state) = frontier.pop() {
             if !state.authenticated {
@@ -326,15 +435,29 @@ mod tests {
                 assert_eq!(state.sheet, None);
                 assert!(!state.can_go_back());
             }
+            if state.capability == SessionCapability::AccessKeyLite {
+                if let Some(sheet) = state.sheet {
+                    assert!(!sheet.requires_full_web());
+                }
+            }
             for event in &events {
                 match state.reduce(*event) {
                     Ok(next) => {
                         assert_eq!(next.revision, state.revision + 1);
-                        if seen.insert((next.route, next.sheet, next.authenticated)) {
+                        if seen.insert((
+                            next.route,
+                            next.sheet,
+                            next.authenticated,
+                            next.capability,
+                        )) {
                             frontier.push(next);
                         }
                     }
                     Err(AppError::AuthenticationRequired) => assert!(!state.authenticated),
+                    Err(AppError::WebSessionRequired) => {
+                        assert!(state.authenticated);
+                        assert_eq!(state.capability, SessionCapability::AccessKeyLite);
+                    }
                     Err(AppError::NothingToGoBack) => {
                         assert!(!state.can_go_back());
                         assert_eq!(*event, AppEvent::Back);
@@ -343,6 +466,8 @@ mod tests {
             }
         }
 
-        assert_eq!(seen.len(), 1 + 5 * 15);
+        let web_sheets = Sheet::ALL.len() + 1; // None + 13 sheets = 14
+        let lite_sheets = Sheet::ALL.iter().filter(|s| !s.requires_full_web()).count() + 1; // None + 10 sheets = 11
+        assert_eq!(seen.len(), 1 + 5 * web_sheets + 5 * lite_sheets);
     }
 }

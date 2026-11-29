@@ -732,9 +732,17 @@ data class ThemeUiState(
     val darkModeMode: Int = 1,
     val dynamicColorEnabled: Boolean = false,
     val amoledDarkEnabled: Boolean = false,
+    val accentPalette: net.mailx.android.ui.theme.MailxAccentPalette =
+        net.mailx.android.ui.theme.MailxAccentPalette.MONOCHROME,
     val expressiveMotionEnabled: Boolean = false,
     val reducedMotionEnabled: Boolean = false
 )
+
+@Immutable
+sealed interface StepUpPendingAction {
+    data class ChangeEmail(val newEmail: String) : StepUpPendingAction
+    data object RequestDeleteAccount : StepUpPendingAction
+}
 
 @Immutable
 sealed interface ActiveSheet {
@@ -742,15 +750,14 @@ sealed interface ActiveSheet {
     data object CreateAlias : ActiveSheet
     data object FilterOptions : ActiveSheet
     data object ProfileMenu : ActiveSheet
-    data object AppearanceSheet : ActiveSheet
     data object DiagnosticsSheet : ActiveSheet
     data object AccountSheet : ActiveSheet
     data object AnnouncementsSheet : ActiveSheet
-    data object TrackersReportSheet : ActiveSheet
-    data object PrivacyLabSheet : ActiveSheet
+    data class TrackersReportSheet(val initialUrl: String = "") : ActiveSheet
     data class ManageAlias(val aliasId: String) : ActiveSheet
     data class WildcardGen(val alias: UiAlias) : ActiveSheet
     data class ReverseSend(val initialAlias: String) : ActiveSheet
+    data class StepUpAuth(val action: StepUpPendingAction) : ActiveSheet
     data class ConfirmDelete(val alias: UiAlias) : ActiveSheet
     data object ConfirmLogout : ActiveSheet
 }

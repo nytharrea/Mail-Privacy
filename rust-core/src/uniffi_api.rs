@@ -1,16 +1,43 @@
 //! Typed UniFFI boundary.
 //!
-//! The records, enums and errors below mirror the pure `mailx_runtime` types so
-//! that the state machine itself stays free of FFI dependencies. Every mapping
-//! is an exhaustive `match`, so adding a variant on either side fails to compile
-//! until the mirror is updated.
+//! The records, enums and errors below mirror the pure `mailx_runtime` and
+//! `mailx_domain` types so that the core crates stay free of FFI dependencies.
+//! Every mapping is an exhaustive `match`, so adding a variant on either side
+//! fails to compile until the mirror is updated.
 use crate::secure_store_port::{SecureStorePort, SecureStorePortError};
 use mailx_domain::alias_engine as domain_alias;
+use mailx_domain::models as domain_models;
+use mailx_domain::tracker_db as domain_tracker;
 use mailx_runtime::app_shell as shell;
+use mailx_runtime::skeleton;
 use mailx_security::secure_store::validate_secure_store_key;
 use mailx_utils::SecretString;
 use std::fmt;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum SessionCapability {
+    FullWeb,
+    AccessKeyLite,
+}
+
+impl From<shell::SessionCapability> for SessionCapability {
+    fn from(cap: shell::SessionCapability) -> Self {
+        match cap {
+            shell::SessionCapability::FullWeb => Self::FullWeb,
+            shell::SessionCapability::AccessKeyLite => Self::AccessKeyLite,
+        }
+    }
+}
+
+impl From<SessionCapability> for shell::SessionCapability {
+    fn from(cap: SessionCapability) -> Self {
+        match cap {
+            SessionCapability::FullWeb => Self::FullWeb,
+            SessionCapability::AccessKeyLite => Self::AccessKeyLite,
+        }
+    }
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
 pub enum Route {
@@ -50,15 +77,14 @@ pub enum Sheet {
     CreateAlias,
     FilterOptions,
     ProfileMenu,
-    Appearance,
     Diagnostics,
     Account,
     Announcements,
     TrackersReport,
-    PrivacyLab,
     ManageAlias,
     WildcardGen,
     ReverseSend,
+    StepUpAuth,
     ConfirmDelete,
     ConfirmLogout,
 }
@@ -69,15 +95,14 @@ impl From<shell::Sheet> for Sheet {
             shell::Sheet::CreateAlias => Self::CreateAlias,
             shell::Sheet::FilterOptions => Self::FilterOptions,
             shell::Sheet::ProfileMenu => Self::ProfileMenu,
-            shell::Sheet::Appearance => Self::Appearance,
             shell::Sheet::Diagnostics => Self::Diagnostics,
             shell::Sheet::Account => Self::Account,
             shell::Sheet::Announcements => Self::Announcements,
             shell::Sheet::TrackersReport => Self::TrackersReport,
-            shell::Sheet::PrivacyLab => Self::PrivacyLab,
             shell::Sheet::ManageAlias => Self::ManageAlias,
             shell::Sheet::WildcardGen => Self::WildcardGen,
             shell::Sheet::ReverseSend => Self::ReverseSend,
+            shell::Sheet::StepUpAuth => Self::StepUpAuth,
             shell::Sheet::ConfirmDelete => Self::ConfirmDelete,
             shell::Sheet::ConfirmLogout => Self::ConfirmLogout,
         }
@@ -90,15 +115,14 @@ impl From<Sheet> for shell::Sheet {
             Sheet::CreateAlias => Self::CreateAlias,
             Sheet::FilterOptions => Self::FilterOptions,
             Sheet::ProfileMenu => Self::ProfileMenu,
-            Sheet::Appearance => Self::Appearance,
             Sheet::Diagnostics => Self::Diagnostics,
             Sheet::Account => Self::Account,
             Sheet::Announcements => Self::Announcements,
             Sheet::TrackersReport => Self::TrackersReport,
-            Sheet::PrivacyLab => Self::PrivacyLab,
             Sheet::ManageAlias => Self::ManageAlias,
             Sheet::WildcardGen => Self::WildcardGen,
             Sheet::ReverseSend => Self::ReverseSend,
+            Sheet::StepUpAuth => Self::StepUpAuth,
             Sheet::ConfirmDelete => Self::ConfirmDelete,
             Sheet::ConfirmLogout => Self::ConfirmLogout,
         }
@@ -110,6 +134,8 @@ pub struct AppState {
     pub route: Route,
     pub sheet: Option<Sheet>,
     pub authenticated: bool,
+    pub capability: SessionCapability,
+    pub is_current_route_restricted: bool,
     pub can_go_back: bool,
     pub revision: u64,
 }
@@ -120,6 +146,8 @@ impl From<shell::AppState> for AppState {
             route: state.route.into(),
             sheet: state.sheet.map(Sheet::from),
             authenticated: state.authenticated,
+            capability: state.capability.into(),
+            is_current_route_restricted: state.is_current_route_restricted(),
             can_go_back: state.can_go_back(),
             revision: state.revision,
         }
@@ -128,7 +156,7 @@ impl From<shell::AppState> for AppState {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
 pub enum AppEvent {
-    Authenticate,
+    Authenticate { capability: SessionCapability },
     SignOut,
     Navigate { route: Route },
     OpenSheet { sheet: Sheet },
@@ -139,7 +167,7 @@ pub enum AppEvent {
 impl From<AppEvent> for shell::AppEvent {
     fn from(event: AppEvent) -> Self {
         match event {
-            AppEvent::Authenticate => Self::Authenticate,
+            AppEvent::Authenticate { capability } => Self::Authenticate(capability.into()),
             AppEvent::SignOut => Self::SignOut,
             AppEvent::Navigate { route } => Self::Navigate(route.into()),
             AppEvent::OpenSheet { sheet } => Self::OpenSheet(sheet.into()),
@@ -152,6 +180,7 @@ impl From<AppEvent> for shell::AppEvent {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Error)]
 pub enum MailxCoreError {
     AuthenticationRequired,
+    WebSessionRequired,
     NothingToGoBack,
 }
 
@@ -159,6 +188,9 @@ impl fmt::Display for MailxCoreError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::AuthenticationRequired => f.write_str("Authentication is required"),
+            Self::WebSessionRequired => {
+                f.write_str("This feature requires a full Email or Passkey session")
+            }
             Self::NothingToGoBack => f.write_str("There is nothing to go back to"),
         }
     }
@@ -170,6 +202,7 @@ impl From<shell::AppError> for MailxCoreError {
     fn from(error: shell::AppError) -> Self {
         match error {
             shell::AppError::AuthenticationRequired => Self::AuthenticationRequired,
+            shell::AppError::WebSessionRequired => Self::WebSessionRequired,
             shell::AppError::NothingToGoBack => Self::NothingToGoBack,
         }
     }
@@ -186,6 +219,7 @@ const DEFAULT_API_BASE_URL: &str = "https://api.mailx.net";
 pub struct SessionSnapshot {
     pub authenticated: bool,
     pub is_web_session: bool,
+    pub capability: SessionCapability,
     pub has_access_key: bool,
     pub base_url: String,
     pub account_email: String,
@@ -239,11 +273,25 @@ struct ActiveSession {
 }
 
 impl ActiveSession {
+    fn capability(&self) -> shell::SessionCapability {
+        if self.bearer_token.expose().starts_with("cookie:") {
+            shell::SessionCapability::FullWeb
+        } else {
+            shell::SessionCapability::AccessKeyLite
+        }
+    }
+
     fn snapshot(&self) -> SessionSnapshot {
         let token = self.bearer_token.expose();
+        let is_web = token.starts_with("cookie:");
         SessionSnapshot {
             authenticated: !token.is_empty(),
-            is_web_session: token.starts_with("cookie:"),
+            is_web_session: is_web,
+            capability: if is_web {
+                SessionCapability::FullWeb
+            } else {
+                SessionCapability::AccessKeyLite
+            },
             has_access_key: self.access_key.is_some(),
             base_url: self.base_url.clone(),
             account_email: self.account_email.clone(),
@@ -276,6 +324,7 @@ fn empty_session_snapshot(base_url: String) -> SessionSnapshot {
     SessionSnapshot {
         authenticated: false,
         is_web_session: false,
+        capability: SessionCapability::FullWeb,
         has_access_key: false,
         base_url,
         account_email: String::new(),
@@ -283,7 +332,25 @@ fn empty_session_snapshot(base_url: String) -> SessionSnapshot {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum AliasOrigin {
+    Manual,
+    Inbound,
+    Import,
+}
+
+impl From<domain_alias::AliasOrigin> for AliasOrigin {
+    fn from(origin: domain_alias::AliasOrigin) -> Self {
+        match origin {
+            domain_alias::AliasOrigin::Manual => Self::Manual,
+            domain_alias::AliasOrigin::Inbound => Self::Inbound,
+            domain_alias::AliasOrigin::Import => Self::Import,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
 pub enum AliasChip {
+    BrokenDomain,
     HighSpam,
     Paused { days_left: u32 },
     Disabled,
@@ -293,6 +360,7 @@ pub enum AliasChip {
 impl From<domain_alias::AliasChip> for AliasChip {
     fn from(chip: domain_alias::AliasChip) -> Self {
         match chip {
+            domain_alias::AliasChip::BrokenDomain => Self::BrokenDomain,
             domain_alias::AliasChip::HighSpam => Self::HighSpam,
             domain_alias::AliasChip::Paused { days_left } => Self::Paused { days_left },
             domain_alias::AliasChip::Disabled => Self::Disabled,
@@ -323,6 +391,10 @@ pub struct AliasRow {
     pub domain: String,
     pub description: String,
     pub kind: AliasKind,
+    pub origin: AliasOrigin,
+    pub domain_broken: bool,
+    pub enabled: bool,
+    pub deleted: bool,
     pub chip: Option<AliasChip>,
     pub pinned: bool,
     pub tint: u8,
@@ -340,6 +412,10 @@ impl From<domain_alias::AliasRow> for AliasRow {
             domain: row.domain,
             description: row.description,
             kind: row.kind.into(),
+            origin: row.origin.into(),
+            domain_broken: row.domain_broken,
+            enabled: row.enabled,
+            deleted: row.deleted,
             chip: row.chip.map(AliasChip::from),
             pinned: row.pinned,
             tint: row.tint,
@@ -387,6 +463,174 @@ impl From<domain_alias::AliasPage> for AliasPage {
     }
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
+pub enum SubscriptionBanner {
+    None,
+    GracePeriod { active_until: String },
+    LimitedAccess { active_until: String },
+    PendingDelete { terminated_at: String },
+    Outage,
+}
+
+impl From<domain_models::SubscriptionBanner> for SubscriptionBanner {
+    fn from(banner: domain_models::SubscriptionBanner) -> Self {
+        match banner {
+            domain_models::SubscriptionBanner::None => Self::None,
+            domain_models::SubscriptionBanner::GracePeriod { active_until } => {
+                Self::GracePeriod { active_until }
+            }
+            domain_models::SubscriptionBanner::LimitedAccess { active_until } => {
+                Self::LimitedAccess { active_until }
+            }
+            domain_models::SubscriptionBanner::PendingDelete { terminated_at } => {
+                Self::PendingDelete { terminated_at }
+            }
+            domain_models::SubscriptionBanner::Outage => Self::Outage,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct DailyTelemetryPoint {
+    pub date_iso: String,
+    pub label: String,
+    pub forwards: i64,
+    pub blocks: i64,
+    pub replies: i64,
+    pub sends: i64,
+    pub fail_bounces: i64,
+}
+
+impl From<domain_models::DailyStatPoint> for DailyTelemetryPoint {
+    fn from(pt: domain_models::DailyStatPoint) -> Self {
+        Self {
+            date_iso: pt.date_iso,
+            label: pt.label,
+            forwards: pt.forwards,
+            blocks: pt.blocks,
+            replies: pt.replies,
+            sends: pt.sends,
+            fail_bounces: pt.fail_bounces,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct OverviewSnapshot {
+    pub is_web_session: bool,
+    pub total_events_90d: u64,
+    pub forwards_90d: u64,
+    pub blocks_90d: u64,
+    pub replies_90d: u64,
+    pub sends_90d: u64,
+    pub delivered_rate_pct: u8,
+    pub blocked_rate_pct: u8,
+    pub outbound_rate_pct: u8,
+    pub total_aliases: u32,
+    pub active_aliases: u32,
+    pub inactive_aliases: u32,
+    pub pinned_aliases: u32,
+    pub wildcard_aliases: u32,
+    pub high_spam_aliases: u32,
+    pub broken_domain_aliases: u32,
+    pub daily_points: Vec<DailyTelemetryPoint>,
+    pub week_total_events: u64,
+    pub week_forwards: u64,
+    pub week_blocks: u64,
+    pub week_replies: u64,
+    pub week_sends: u64,
+    pub trackers_blocked: bool,
+    pub pgp_active: bool,
+    pub header_stripped: bool,
+    pub subscription_banner: SubscriptionBanner,
+    pub can_create_alias: bool,
+    pub spotlight_rows: Vec<AliasRow>,
+}
+
+impl From<skeleton::OverviewSnapshot> for OverviewSnapshot {
+    fn from(snap: skeleton::OverviewSnapshot) -> Self {
+        Self {
+            is_web_session: snap.is_web_session,
+            total_events_90d: snap.total_events_90d,
+            forwards_90d: snap.forwards_90d,
+            blocks_90d: snap.blocks_90d,
+            replies_90d: snap.replies_90d,
+            sends_90d: snap.sends_90d,
+            delivered_rate_pct: snap.delivered_rate_pct,
+            blocked_rate_pct: snap.blocked_rate_pct,
+            outbound_rate_pct: snap.outbound_rate_pct,
+            total_aliases: snap.total_aliases,
+            active_aliases: snap.active_aliases,
+            inactive_aliases: snap.inactive_aliases,
+            pinned_aliases: snap.pinned_aliases,
+            wildcard_aliases: snap.wildcard_aliases,
+            high_spam_aliases: snap.high_spam_aliases,
+            broken_domain_aliases: snap.broken_domain_aliases,
+            daily_points: snap
+                .daily_points
+                .into_iter()
+                .map(DailyTelemetryPoint::from)
+                .collect(),
+            week_total_events: snap.week_total_events,
+            week_forwards: snap.week_forwards,
+            week_blocks: snap.week_blocks,
+            week_replies: snap.week_replies,
+            week_sends: snap.week_sends,
+            trackers_blocked: snap.trackers_blocked,
+            pgp_active: snap.pgp_active,
+            header_stripped: snap.header_stripped,
+            subscription_banner: snap.subscription_banner.into(),
+            can_create_alias: snap.can_create_alias,
+            spotlight_rows: snap
+                .spotlight_rows
+                .into_iter()
+                .map(AliasRow::from)
+                .collect(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct TrackerFindingRecord {
+    pub domain: String,
+    pub element: String,
+    pub element_label: String,
+    pub reason: String,
+    pub reason_label: String,
+    pub vendor_name: String,
+    pub category: String,
+    pub severity: String,
+    pub technical_summary: String,
+}
+
+impl From<domain_tracker::EnrichedTrackerFinding> for TrackerFindingRecord {
+    fn from(f: domain_tracker::EnrichedTrackerFinding) -> Self {
+        Self {
+            domain: f.domain,
+            element: f.element,
+            element_label: f.element_label,
+            reason: f.reason,
+            reason_label: f.reason_label,
+            vendor_name: f.vendor_name,
+            category: f.category,
+            severity: f.severity,
+            technical_summary: f.technical_summary,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct TrackersReportResult {
+    pub ok: bool,
+    pub error: Option<String>,
+    pub total: u32,
+    pub high_severity_count: u32,
+    pub pixel_beacon_count: u32,
+    pub link_redirect_count: u32,
+    pub unique_domains: Vec<String>,
+    pub findings: Vec<TrackerFindingRecord>,
+}
+
 #[derive(uniffi::Object)]
 pub struct MailxCore {
     inner: mailx_runtime::MailxCore,
@@ -423,6 +667,76 @@ impl MailxCore {
         let guard = self.aliases_slot();
         let spec: domain_alias::AliasQuerySpec = query.into();
         domain_alias::build_alias_page(&guard, &spec, now_unix).into()
+    }
+
+    pub fn autofill_suggestions(
+        &self,
+        query_host_or_package: String,
+        now_unix: i64,
+    ) -> Vec<AliasRow> {
+        let guard = self.aliases_slot();
+        domain_alias::resolve_autofill_suggestions(&guard, &query_host_or_package, now_unix, 5)
+            .into_iter()
+            .map(AliasRow::from)
+            .collect()
+    }
+
+    pub fn extract_service_label(&self, raw_host_or_package: String) -> String {
+        domain_alias::extract_service_label(&raw_host_or_package)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn compute_overview_snapshot(
+        &self,
+        raw_stats_json: String,
+        raw_subscription_json: String,
+        trackers_blocked: bool,
+        pgp_active: bool,
+        header_stripped: bool,
+        now_unix: i64,
+    ) -> OverviewSnapshot {
+        let is_web_session = self.session_snapshot().is_web_session;
+        let guard = self.aliases_slot();
+        skeleton::compute_overview_snapshot(
+            &guard,
+            &raw_stats_json,
+            &raw_subscription_json,
+            is_web_session,
+            trackers_blocked,
+            pgp_active,
+            header_stripped,
+            now_unix,
+        )
+        .into()
+    }
+
+    pub fn decode_trackers_deep_link(&self, raw_url_or_fragment: String) -> TrackersReportResult {
+        match skeleton::decode_trackers_snapshot(&raw_url_or_fragment) {
+            Ok(snap) => TrackersReportResult {
+                ok: true,
+                error: None,
+                total: snap.total,
+                high_severity_count: snap.high_severity_count,
+                pixel_beacon_count: snap.pixel_beacon_count,
+                link_redirect_count: snap.link_redirect_count,
+                unique_domains: snap.unique_domains,
+                findings: snap
+                    .findings
+                    .into_iter()
+                    .map(TrackerFindingRecord::from)
+                    .collect(),
+            },
+            Err(err) => TrackersReportResult {
+                ok: false,
+                error: Some(err),
+                total: 0,
+                high_severity_count: 0,
+                pixel_beacon_count: 0,
+                link_redirect_count: 0,
+                unique_domains: Vec::new(),
+                findings: Vec::new(),
+            },
+        }
     }
 
     pub fn clear_cached_aliases(&self) {
@@ -491,9 +805,10 @@ impl MailxCore {
             #[cfg(feature = "network")]
             client: None,
         };
+        let cap = active.capability();
         let snapshot = active.snapshot();
         *self.session_slot() = Some(active);
-        let _ = self.inner.dispatch(shell::AppEvent::Authenticate);
+        let _ = self.inner.dispatch(shell::AppEvent::Authenticate(cap));
         Ok(snapshot)
     }
 
@@ -535,9 +850,10 @@ impl MailxCore {
             #[cfg(feature = "network")]
             client: None,
         };
+        let cap = active.capability();
         let snapshot = active.snapshot();
         *self.session_slot() = Some(active);
-        let _ = self.inner.dispatch(shell::AppEvent::Authenticate);
+        let _ = self.inner.dispatch(shell::AppEvent::Authenticate(cap));
         Ok(snapshot)
     }
 
@@ -752,6 +1068,97 @@ impl MailxCore {
         }
     }
 
+    pub fn step_up_password(&self, password: String) -> ApiCallResult {
+        #[cfg(feature = "network")]
+        {
+            let (client, orig) = match self.build_session_client() {
+                Ok(pair) => pair,
+                Err(err) => return err,
+            };
+            let res = client.step_up_password(&password);
+            self.sync_client_rotation(&client, &orig);
+            match res {
+                Ok(val) => ApiCallResult::success(&val),
+                Err(e) => ApiCallResult::from_mailx_error(&e),
+            }
+        }
+        #[cfg(not(feature = "network"))]
+        {
+            let _ = password;
+            ApiCallResult::failure("Network support is disabled in this build.", None)
+        }
+    }
+
+    pub fn step_up_passkey_begin(&self) -> ApiCallResult {
+        #[cfg(feature = "network")]
+        {
+            let (client, orig) = match self.build_session_client() {
+                Ok(pair) => pair,
+                Err(err) => return err,
+            };
+            let res = client.step_up_passkey_begin();
+            self.sync_client_rotation(&client, &orig);
+            match res {
+                Ok(val) => ApiCallResult::success(&val),
+                Err(e) => ApiCallResult::from_mailx_error(&e),
+            }
+        }
+        #[cfg(not(feature = "network"))]
+        {
+            ApiCallResult::failure("Network support is disabled in this build.", None)
+        }
+    }
+
+    pub fn step_up_passkey_finish(
+        &self,
+        ceremony_cookie: String,
+        credential_json: String,
+    ) -> ApiCallResult {
+        #[cfg(feature = "network")]
+        {
+            let (client, orig) = match self.build_session_client() {
+                Ok(pair) => pair,
+                Err(err) => return err,
+            };
+            let res = client.step_up_passkey_finish(&ceremony_cookie, &credential_json);
+            self.sync_client_rotation(&client, &orig);
+            match res {
+                Ok(val) => ApiCallResult::success(&val),
+                Err(e) => ApiCallResult::from_mailx_error(&e),
+            }
+        }
+        #[cfg(not(feature = "network"))]
+        {
+            let _ = (ceremony_cookie, credential_json);
+            ApiCallResult::failure("Network support is disabled in this build.", None)
+        }
+    }
+
+    pub fn execute_controller_action(&self, action: String, params_json: String) -> ApiCallResult {
+        #[cfg(feature = "network")]
+        {
+            let (client, orig) = match self.build_session_client() {
+                Ok(pair) => pair,
+                Err(err) => return err,
+            };
+            let res = mailx_application::controller::execute_controller_action(
+                &client,
+                &action,
+                &params_json,
+            );
+            self.sync_client_rotation(&client, &orig);
+            match res {
+                Ok(val) => ApiCallResult::success(&val),
+                Err(e) => ApiCallResult::from_mailx_error(&e),
+            }
+        }
+        #[cfg(not(feature = "network"))]
+        {
+            let _ = (action, params_json);
+            ApiCallResult::failure("Network support is disabled in this build.", None)
+        }
+    }
+
     pub fn api_request(&self, method: String, path: String, body_json: String) -> ApiCallResult {
         #[cfg(feature = "network")]
         {
@@ -853,6 +1260,76 @@ impl MailxCore {
         }
     }
 
+    /// Creates a real server-backed alias in one call (used by Overview Bento,
+    /// Quick Settings Tile, Widget, Launcher Shortcut, and AutofillService) and
+    /// immediately updates Rust's in-memory `aliases_cache`.
+    pub fn create_quick_alias(
+        &self,
+        domain: String,
+        recipient: String,
+        alias_format: String,
+        description: String,
+    ) -> ApiCallResult {
+        #[cfg(feature = "network")]
+        {
+            let (client, orig) = match self.build_session_client() {
+                Ok(pair) => pair,
+                Err(err) => return err,
+            };
+            let mut clean_domain = domain.trim().to_string();
+            let mut clean_recipient = recipient.trim().to_string();
+            let mut clean_format = alias_format.trim().to_ascii_lowercase();
+            if clean_domain.is_empty() || clean_recipient.is_empty() || clean_format.is_empty() {
+                if let Ok(def) = client.fetch_defaults() {
+                    if clean_domain.is_empty() {
+                        clean_domain = def.domain;
+                    }
+                    if clean_recipient.is_empty() {
+                        clean_recipient = def.recipient;
+                    }
+                    if clean_format.is_empty() {
+                        clean_format = def.alias_format;
+                    }
+                }
+            }
+            if clean_domain.is_empty() {
+                clean_domain = "mailx.net".to_string();
+            }
+            if !matches!(clean_format.as_str(), "words" | "random" | "uuid") {
+                clean_format = "words".to_string();
+            }
+            let req = mailx_domain::models::AliasRequest {
+                description: description.trim().to_string(),
+                enabled: true,
+                recipients: clean_recipient,
+                from_name: String::new(),
+                format: clean_format,
+                domain: clean_domain,
+                wildcard_local_part: None,
+                wildcard_delimiter: None,
+                local_part: None,
+            };
+            let res = client.create_alias(&req);
+            self.sync_client_rotation(&client, &orig);
+            match res {
+                Ok(val) => {
+                    let mut cache = self.aliases_slot();
+                    if !val.alias.id.is_empty() && !cache.iter().any(|a| a.id == val.alias.id) {
+                        cache.insert(0, val.alias.clone());
+                    }
+                    drop(cache);
+                    ApiCallResult::success(&val)
+                }
+                Err(e) => ApiCallResult::from_mailx_error(&e),
+            }
+        }
+        #[cfg(not(feature = "network"))]
+        {
+            let _ = (domain, recipient, alias_format, description);
+            ApiCallResult::failure("Network support is disabled in this build.", None)
+        }
+    }
+
     pub fn create_alias(&self, request_json: String) -> ApiCallResult {
         #[cfg(feature = "network")]
         {
@@ -868,7 +1345,14 @@ impl MailxCore {
             let res = client.create_alias(&req);
             self.sync_client_rotation(&client, &orig);
             match res {
-                Ok(val) => ApiCallResult::success(&val),
+                Ok(val) => {
+                    let mut cache = self.aliases_slot();
+                    if !val.alias.id.is_empty() && !cache.iter().any(|a| a.id == val.alias.id) {
+                        cache.insert(0, val.alias.clone());
+                    }
+                    drop(cache);
+                    ApiCallResult::success(&val)
+                }
                 Err(e) => ApiCallResult::from_mailx_error(&e),
             }
         }
@@ -1096,7 +1580,7 @@ pub fn uniffi_generate_wildcard(wildcard_alias: String, prefix: String) -> Strin
 
 #[uniffi::export]
 pub fn uniffi_decode_trackers_report(raw_input: String) -> String {
-    match mailx_runtime::skeleton::decode_and_audit_trackers(&raw_input) {
+    match skeleton::decode_and_audit_trackers(&raw_input) {
         Ok(report) => json_ok(report),
         Err(error) => json_err(error),
     }
@@ -1122,31 +1606,6 @@ pub fn uniffi_generate_random_suffix(length: i32) -> String {
     ))
 }
 
-#[allow(clippy::too_many_arguments)]
-#[uniffi::export]
-pub fn uniffi_compute_privacy_posture(
-    forwards: i32,
-    blocks: i32,
-    active_aliases: i32,
-    total_aliases: i32,
-    pgp_active: bool,
-    trackers_blocked: bool,
-    header_stripped: bool,
-    rules_active: i32,
-) -> String {
-    let input = mailx_utils::utils::PrivacyPostureInput {
-        forwards: forwards.max(0) as u64,
-        blocks: blocks.max(0) as u64,
-        active_aliases: active_aliases.max(0) as usize,
-        total_aliases: total_aliases.max(0) as usize,
-        pgp_active,
-        trackers_blocked,
-        header_stripped,
-        rules_active: rules_active.max(0) as usize,
-    };
-    json_ok(mailx_utils::utils::compute_privacy_posture(input))
-}
-
 #[uniffi::export]
 pub fn uniffi_filter_and_sort_aliases(
     aliases_json: String,
@@ -1156,7 +1615,7 @@ pub fn uniffi_filter_and_sort_aliases(
     sort_descending: bool,
     pinned_first: bool,
 ) -> String {
-    let res = mailx_runtime::skeleton::filter_and_sort_aliases(
+    let res = skeleton::filter_and_sort_aliases(
         &aliases_json,
         &search_query,
         &selected_chip,
@@ -1176,11 +1635,8 @@ pub fn uniffi_compute_seven_day_telemetry(
     aliases_json: String,
     reference_epoch_secs: i64,
 ) -> String {
-    let res = mailx_runtime::skeleton::compute_seven_day_telemetry(
-        &raw_stats_json,
-        &aliases_json,
-        reference_epoch_secs,
-    );
+    let res =
+        skeleton::compute_seven_day_telemetry(&raw_stats_json, &aliases_json, reference_epoch_secs);
     match res {
         Ok(summary) => json_ok(summary),
         Err(error) => json_err(error),
@@ -1189,7 +1645,7 @@ pub fn uniffi_compute_seven_day_telemetry(
 
 #[uniffi::export]
 pub fn uniffi_format_aliases_csv(aliases_json: String) -> String {
-    match mailx_runtime::skeleton::format_aliases_csv_export(&aliases_json) {
+    match skeleton::format_aliases_csv_export(&aliases_json) {
         Ok(csv) => json_ok(csv),
         Err(error) => json_err(error),
     }
@@ -1201,11 +1657,8 @@ pub fn uniffi_parse_aliases_csv_import(
     custom_domains_json: String,
     default_recipient: String,
 ) -> String {
-    let res = mailx_runtime::skeleton::parse_aliases_csv_import(
-        &csv_text,
-        &custom_domains_json,
-        &default_recipient,
-    );
+    let res =
+        skeleton::parse_aliases_csv_import(&csv_text, &custom_domains_json, &default_recipient);
     match res {
         Ok(plan) => json_ok(plan),
         Err(error) => json_err(error),
@@ -1214,62 +1667,17 @@ pub fn uniffi_parse_aliases_csv_import(
 
 #[uniffi::export]
 pub fn uniffi_get_skeleton_info() -> String {
-    json_ok(mailx_runtime::skeleton::get_skeleton_info())
-}
-
-#[uniffi::export]
-pub fn uniffi_sanitize_tracking_urls(raw_text: String) -> String {
-    json_ok(mailx_runtime::skeleton::sanitize_tracking_urls(&raw_text))
-}
-
-#[uniffi::export]
-pub fn uniffi_analyze_email_headers(raw_headers: String) -> String {
-    json_ok(mailx_runtime::skeleton::analyze_email_headers(&raw_headers))
-}
-
-#[uniffi::export]
-pub fn uniffi_generate_contextual_aliases(
-    service_input: String,
-    domain: String,
-    count: i32,
-) -> String {
-    let aliases = mailx_runtime::skeleton::generate_contextual_aliases(
-        &service_input,
-        &domain,
-        count.max(0) as usize,
-    );
-    json_ok(aliases)
-}
-
-#[uniffi::export]
-pub fn uniffi_audit_alias_hygiene(aliases_json: String) -> String {
-    json_ok(mailx_runtime::skeleton::audit_alias_hygiene(&aliases_json))
+    json_ok(skeleton::get_skeleton_info())
 }
 
 #[uniffi::export]
 pub fn uniffi_inspect_openpgp_key(armored_key: String) -> String {
-    json_ok(mailx_runtime::skeleton::inspect_openpgp_key_armor(
-        &armored_key,
-    ))
-}
-
-#[uniffi::export]
-pub fn uniffi_evaluate_phishing_risk(
-    from_header: String,
-    reply_to_header: String,
-    return_path_header: String,
-) -> String {
-    let report = mailx_runtime::skeleton::evaluate_phishing_and_domain_risk(
-        &from_header,
-        &reply_to_header,
-        &return_path_header,
-    );
-    json_ok(report)
+    json_ok(skeleton::inspect_openpgp_key_armor(&armored_key))
 }
 
 #[uniffi::export]
 pub fn uniffi_simulate_rule(rule_json: String, email_context_json: String) -> String {
-    match mailx_runtime::skeleton::simulate_rule_evaluation(&rule_json, &email_context_json) {
+    match skeleton::simulate_rule_evaluation(&rule_json, &email_context_json) {
         Ok(res) => json_ok(res),
         Err(error) => json_err(error),
     }
@@ -1283,7 +1691,7 @@ pub fn uniffi_analyze_mta_bounce(
     remote_mta: String,
     raw_bounce: String,
 ) -> String {
-    let report = mailx_runtime::skeleton::analyze_mta_bounce_log(
+    let report = skeleton::analyze_mta_bounce_log(
         &log_type,
         &status_text,
         &message_text,
@@ -1296,24 +1704,10 @@ pub fn uniffi_analyze_mta_bounce(
 #[uniffi::export]
 pub fn uniffi_generate_totp_token(base32_secret: String, unix_seconds: i64) -> String {
     let secs = unix_seconds.max(0) as u64;
-    match mailx_runtime::skeleton::generate_totp_token(&base32_secret, secs) {
+    match skeleton::generate_totp_token(&base32_secret, secs) {
         Ok(res) => json_ok(res),
         Err(error) => json_err(error),
     }
-}
-
-#[uniffi::export]
-pub fn uniffi_generate_passphrase_and_candidate(
-    format: String,
-    domain: String,
-    word_count: i32,
-) -> String {
-    let res = mailx_runtime::skeleton::generate_passphrase_and_candidate(
-        &format,
-        &domain,
-        word_count.max(0) as usize,
-    );
-    json_ok(res)
 }
 
 #[cfg(test)]
@@ -1365,8 +1759,13 @@ mod tests {
     #[test]
     fn typed_api_preserves_state_between_calls() {
         let core = MailxCore::new();
-        let authenticated = core.dispatch(AppEvent::Authenticate).unwrap();
+        let authenticated = core
+            .dispatch(AppEvent::Authenticate {
+                capability: SessionCapability::FullWeb,
+            })
+            .unwrap();
         assert!(authenticated.authenticated);
+        assert_eq!(authenticated.capability, SessionCapability::FullWeb);
         assert_eq!(authenticated.revision, 1);
 
         let aliases = core
@@ -1394,12 +1793,26 @@ mod tests {
             Err(MailxCoreError::NothingToGoBack)
         );
         assert_eq!(core.state().revision, 0);
+
+        core.dispatch(AppEvent::Authenticate {
+            capability: SessionCapability::AccessKeyLite,
+        })
+        .unwrap();
+        assert_eq!(
+            core.dispatch(AppEvent::OpenSheet {
+                sheet: Sheet::Account
+            }),
+            Err(MailxCoreError::WebSessionRequired)
+        );
     }
 
     #[test]
     fn back_unwinds_sheet_then_route_through_the_boundary() {
         let core = MailxCore::new();
-        core.dispatch(AppEvent::Authenticate).unwrap();
+        core.dispatch(AppEvent::Authenticate {
+            capability: SessionCapability::FullWeb,
+        })
+        .unwrap();
         core.dispatch(AppEvent::Navigate {
             route: Route::Settings,
         })
@@ -1420,6 +1833,12 @@ mod tests {
 
     #[test]
     fn mirror_enums_round_trip_every_variant() {
+        for cap in shell::SessionCapability::ALL {
+            assert_eq!(
+                shell::SessionCapability::from(SessionCapability::from(cap)),
+                cap
+            );
+        }
         for route in shell::Route::ALL {
             assert_eq!(shell::Route::from(Route::from(route)), route);
         }
@@ -1448,9 +1867,9 @@ mod tests {
         );
         assert_eq!(
             shell::AppEvent::from(AppEvent::OpenSheet {
-                sheet: Sheet::PrivacyLab
+                sheet: Sheet::StepUpAuth
             }),
-            shell::AppEvent::OpenSheet(shell::Sheet::PrivacyLab)
+            shell::AppEvent::OpenSheet(shell::Sheet::StepUpAuth)
         );
         assert_eq!(shell::AppEvent::from(AppEvent::Back), shell::AppEvent::Back);
         assert_eq!(
@@ -1559,9 +1978,11 @@ mod tests {
             .unwrap();
         assert!(saved.authenticated);
         assert!(!saved.is_web_session);
+        assert_eq!(saved.capability, SessionCapability::AccessKeyLite);
         assert_eq!(saved.base_url, DEFAULT_API_BASE_URL);
         assert_eq!(saved.account_email, "user@example.com");
         assert!(core.state().authenticated);
+        assert_eq!(core.state().capability, SessionCapability::AccessKeyLite);
 
         let restarted = MailxCore::new();
         restarted.attach_secure_store(store);
@@ -1592,6 +2013,7 @@ mod tests {
         )
         .unwrap();
         assert!(core.session_snapshot().is_web_session);
+        assert_eq!(core.state().capability, SessionCapability::FullWeb);
 
         assert_eq!(
             core.rotate_session_token("cookie:sess_1".into(), "cookie:sess_2".into()),
@@ -1740,7 +2162,7 @@ mod tests {
     }
 
     #[test]
-    fn uniffi_local_helpers_valid_round_trips() {
+    fn uniffi_local_helpers_and_typed_overview_round_trips() {
         let valid_key = concat!(
             "550e8400-e29b-41d4-a716-446655440000.",
             "a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6"
@@ -1754,24 +2176,26 @@ mod tests {
         assert_eq!(suffix["ok"], true);
         assert_eq!(suffix["data"].as_str().unwrap().len(), 8);
 
-        let sanitized: serde_json::Value = serde_json::from_str(&uniffi_sanitize_tracking_urls(
-            "https://example.com/?utm_source=test&id=42".into(),
-        ))
-        .unwrap();
-        assert_eq!(sanitized["ok"], true);
-
         let totp: serde_json::Value =
             serde_json::from_str(&uniffi_generate_totp_token("JBSWY3DPEHPK3PXP".into(), 59))
                 .unwrap();
         assert_eq!(totp["ok"], true);
+
+        let core = MailxCore::new();
+        let encoded = "eyJuIjoyLCJ0IjpbeyJkIjoidHJhY2suZXhhbXBsZS5jb20iLCJlIjoiaW1nIiwiciI6ImRvbWFpbiJ9LHsiZCI6Im1haWxjaGltcC5jb20iLCJlIjoiaW1nIiwiciI6InRpbnkifV19";
+        let trackers =
+            core.decode_trackers_deep_link(format!("https://mailx.net/trackers-report#{encoded}"));
+        assert!(trackers.ok);
+        assert_eq!(trackers.total, 2);
+        assert_eq!(trackers.findings.len(), 2);
     }
 
     #[test]
-    fn uniffi_alias_rows_filters_sorts_and_computes_chips() {
+    fn uniffi_alias_rows_overview_and_autofill_work_end_to_end() {
         let core = MailxCore::new();
         let sample = concat!(
             r#"[{"id":"a1","name":"quiet.haze16@mailx.net","enabled":true,"pinned":true,"#,
-            r#""description":"Orders","stats":{"forwards":12,"blocks":0,"replies":1,"sends":0}},"#,
+            r#""description":"GitHub","stats":{"forwards":12,"blocks":0,"replies":1,"sends":0}},"#,
             r#"{"id":"a2","name":"spam.trap@mailx.net","enabled":true,"pinned":false,"#,
             r#""description":"Forum","stats":{"forwards":2,"blocks":5,"replies":0,"sends":0}}]"#
         );
@@ -1792,6 +2216,33 @@ mod tests {
         assert_eq!(page.rows[0].chip, None);
         assert_eq!(page.rows[1].id, "a2");
         assert_eq!(page.rows[1].chip, Some(AliasChip::HighSpam));
+
+        let autofill = core.autofill_suggestions("com.github.android".into(), 1_795_700_000);
+        assert_eq!(autofill.len(), 1);
+        assert_eq!(autofill[0].id, "a1");
+        assert_eq!(
+            core.extract_service_label("https://login.stripe.com".into()),
+            "stripe"
+        );
+
+        let overview = core.compute_overview_snapshot(
+            r#"{"forwards":14,"blocks":5,"replies":1,"sends":0,"aliases":2,"messages":[{"created_at":"2026-11-17T12:00:00Z","type":0},{"created_at":"2026-11-17T13:00:00Z","type":1}]}"#.into(),
+            r#"{"status":"grace_period","active_until":"2026-12-01T00:00:00Z"}"#.into(),
+            true,
+            false,
+            true,
+            1_794_916_800,
+        );
+        assert_eq!(overview.total_events_90d, 20);
+        assert_eq!(overview.week_forwards, 1);
+        assert_eq!(overview.week_blocks, 1);
+        assert_eq!(overview.high_spam_aliases, 1);
+        assert_eq!(
+            overview.subscription_banner,
+            SubscriptionBanner::GracePeriod {
+                active_until: "2026-12-01T00:00:00Z".into()
+            }
+        );
 
         core.clear_cached_aliases();
         let empty = core.alias_rows(

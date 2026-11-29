@@ -1,16 +1,23 @@
 package net.mailx.android.ui.screens
 
+import android.content.Intent
+import android.net.Uri
 import android.os.Build
+import android.provider.Settings
+import android.view.autofill.AutofillManager
+import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -18,22 +25,27 @@ import androidx.compose.ui.unit.sp
 import net.mailx.android.ui.components.MailxGroupDivider
 import net.mailx.android.ui.components.MailxModernDialog
 import net.mailx.android.ui.components.MailxOptionPickerDialog
+import net.mailx.android.ui.components.MailxPrimaryButton
 import net.mailx.android.ui.components.MailxSectionHeader
 import net.mailx.android.ui.components.MailxSectionRow
 import net.mailx.android.ui.components.MailxSegmentedControl
 import net.mailx.android.ui.components.MailxSettingsGroupCard
+import net.mailx.android.ui.components.MailxSheetScaffold
+import net.mailx.android.ui.components.MailxTonalButton
 import net.mailx.android.ui.components.mailxTextFieldColors
 import net.mailx.android.ui.model.DefaultsUiState
 import net.mailx.android.ui.model.MailxRuleCatalog
 import net.mailx.android.ui.model.ThemeUiState
 import net.mailx.android.ui.model.formatAliasTypeLabel
+import net.mailx.android.ui.theme.LocalMailxSemanticColors
+import net.mailx.android.ui.theme.MailxAccentPalette
 import net.mailx.android.ui.theme.MailxIcons
-import net.mailx.android.ui.theme.MailxPalette
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsTab(
     baseUrl: String,
+    isWebSession: Boolean = true,
     defaultsState: DefaultsUiState,
     themeState: ThemeUiState,
     onUpdateDefaultDomain: (String) -> Unit,
@@ -47,11 +59,11 @@ fun SettingsTab(
     onUpdateDarkModeMode: (Int) -> Unit = {},
     onToggleDynamicColor: (Boolean) -> Unit,
     onToggleAmoledDark: (Boolean) -> Unit,
+    onUpdateAccentPalette: (MailxAccentPalette) -> Unit = {},
     onToggleExpressiveMotion: (Boolean) -> Unit = {},
     onToggleReducedMotion: (Boolean) -> Unit = {},
     onSyncDefaults: () -> Unit,
     onOpenReverseAliasTool: () -> Unit,
-    onOpenPrivacyLabSheet: () -> Unit = {},
     onOpenTrackersReportSheet: () -> Unit = {},
     onOpenDiagnosticsSheet: () -> Unit = {},
     onOpenAccountSheet: () -> Unit = {},
@@ -63,12 +75,25 @@ fun SettingsTab(
     onOpenBackupDialog: () -> Unit = {},
     onRequestLogout: () -> Unit
 ) {
-    var showInterfaceSheet by remember { mutableStateOf(false) }
+    val context = LocalContext.current
+    val scheme = MaterialTheme.colorScheme
+    val semantics = LocalMailxSemanticColors.current
+
     var showDomainDialog by remember { mutableStateOf(false) }
     var showRecipientDialog by remember { mutableStateOf(false) }
     var showFormatDialog by remember { mutableStateOf(false) }
     var showFromNameDialog by remember { mutableStateOf(false) }
     var showUnsubscribeDialog by remember { mutableStateOf(false) }
+
+    val autofillEnabled = remember(context) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            runCatching {
+                context.getSystemService(AutofillManager::class.java)?.hasEnabledAutofillServices() == true
+            }.getOrDefault(false)
+        } else {
+            false
+        }
+    }
 
     val darkModeLabel = when (themeState.darkModeMode) {
         1 -> "Dark"
@@ -87,7 +112,6 @@ fun SettingsTab(
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 40.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-
         item(key = "header_appearance") {
             MailxSectionHeader(title = "Appearance & Display")
         }
@@ -95,12 +119,14 @@ fun SettingsTab(
         item(key = "group_appearance") {
             val colorModes = listOf(1 to "Dark", -1 to "System", 0 to "Light")
             val selectedColorIdx = colorModes.indexOfFirst { it.first == themeState.darkModeMode }.coerceAtLeast(0)
+            val palettes = MailxAccentPalette.entries
+            val selectedAccentIdx = palettes.indexOf(themeState.accentPalette).coerceAtLeast(0)
 
             MailxSettingsGroupCard {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                        .padding(horizontal = 14.dp, vertical = 14.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Row(
@@ -110,15 +136,14 @@ fun SettingsTab(
                     ) {
                         Text(
                             text = "Color Mode",
-                            fontSize = 14.5.sp,
+                            style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onSurface
+                            color = scheme.onSurface
                         )
                         Text(
                             text = "$darkModeLabel · $motionModeLabel",
-                            fontSize = 11.5.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            style = MaterialTheme.typography.bodySmall,
+                            color = scheme.onSurfaceVariant
                         )
                     }
                     MailxSegmentedControl(
@@ -130,9 +155,51 @@ fun SettingsTab(
                 }
 
                 MailxGroupDivider(startIndent = false)
+
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 14.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "Accent Palette",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = scheme.onSurface
+                        )
+                        Text(
+                            text = if (themeState.dynamicColorEnabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                                "Dynamic Override"
+                            } else {
+                                themeState.accentPalette.label
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = scheme.onSurfaceVariant
+                        )
+                    }
+                    MailxSegmentedControl(
+                        options = listOf("Monochrome", "Cobalt", "Copper"),
+                        selectedIndex = selectedAccentIdx,
+                        onSelect = { idx ->
+                            if (themeState.dynamicColorEnabled) {
+                                onToggleDynamicColor(false)
+                            }
+                            onUpdateAccentPalette(palettes[idx])
+                        },
+                        compact = true
+                    )
+                }
+
+                MailxGroupDivider(startIndent = false)
                 MailxSectionRow(
                     title = "Pure Black Surface (AMOLED)",
-                    description = "True #000000 OLED background with high-contrast carbon cards",
+                    description = "True #000000 OLED background with matte carbon cards",
                     startIcon = MailxIcons.Contrast,
                     showSwitch = true,
                     switchChecked = themeState.amoledDarkEnabled,
@@ -144,7 +211,7 @@ fun SettingsTab(
                     MailxGroupDivider()
                     MailxSectionRow(
                         title = "Dynamic Wallpaper Accents",
-                        description = "Adapt accent colors to wallpaper while keeping carbon surfaces",
+                        description = "Adapt primary accent to Android wallpaper while keeping Carbon Slate surfaces",
                         startIcon = MailxIcons.Palette,
                         showSwitch = true,
                         switchChecked = themeState.dynamicColorEnabled,
@@ -156,7 +223,7 @@ fun SettingsTab(
                 MailxGroupDivider()
                 MailxSectionRow(
                     title = "Expressive Spring Motion",
-                    description = "Fluid spring physics across navigation, sheets, and cards",
+                    description = "Optional spring physics across sheets and navigation",
                     startIcon = MailxIcons.Sparkles,
                     showSwitch = true,
                     enabled = !themeState.reducedMotionEnabled,
@@ -168,7 +235,7 @@ fun SettingsTab(
                 MailxGroupDivider()
                 MailxSectionRow(
                     title = "Reduced Motion",
-                    description = "Minimize transitions and disable pulsing animations",
+                    description = "Disable non-essential animations and transitions",
                     startIcon = MailxIcons.MotionOff,
                     showSwitch = true,
                     switchChecked = themeState.reducedMotionEnabled,
@@ -180,29 +247,44 @@ fun SettingsTab(
 
         item(key = "header_privacy_tools") {
             MailxSectionHeader(
-                title = "Privacy & Relay Tools",
-                modifier = Modifier.padding(top = 6.dp)
+                title = "Relay & Android Tools",
+                modifier = Modifier.padding(top = 4.dp)
             )
         }
 
         item(key = "group_privacy_tools") {
             MailxSettingsGroupCard {
-                MailxSectionRow(
-                    title = "Rust Privacy & Security Lab",
-                    description = "URL sanitizer, phishing guard, header/MIME & hygiene radar",
-                    startIcon = MailxIcons.Sparkles,
-                    iconTint = MaterialTheme.colorScheme.secondary,
-                    trailingBadge = "5 Tools",
-                    endIcon = MailxIcons.ChevronRight,
-                    grouped = true,
-                    onClick = onOpenPrivacyLabSheet
-                )
-                MailxGroupDivider()
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    MailxSectionRow(
+                        title = "Android Autofill Service",
+                        description = "Fill or create Mailx aliases directly inside email fields in browsers & apps",
+                        startIcon = MailxIcons.Autofill,
+                        iconTint = if (autofillEnabled) semantics.forwarded else scheme.primary,
+                        trailingBadge = if (autofillEnabled) "Active" else "Setup",
+                        endIcon = MailxIcons.ChevronRight,
+                        grouped = true,
+                        onClick = {
+                            runCatching {
+                                val intent = Intent(Settings.ACTION_REQUEST_SET_AUTOFILL_SERVICE).apply {
+                                    data = Uri.parse("package:${context.packageName}")
+                                }
+                                context.startActivity(intent)
+                            }.onFailure {
+                                Toast.makeText(
+                                    context,
+                                    "Open Android Settings → Passwords & Autofill to enable Mailx",
+                                    Toast.LENGTH_LONG
+                                ).show()
+                            }
+                        }
+                    )
+                    MailxGroupDivider()
+                }
                 MailxSectionRow(
                     title = "Send via Reverse Alias",
                     description = "Generate outbound relay addresses for any recipient",
                     startIcon = MailxIcons.Send,
-                    iconTint = MailxPalette.BrandAccentTeal,
+                    iconTint = semantics.relay,
                     endIcon = MailxIcons.ChevronRight,
                     grouped = true,
                     onClick = onOpenReverseAliasTool
@@ -210,9 +292,9 @@ fun SettingsTab(
                 MailxGroupDivider()
                 MailxSectionRow(
                     title = "Trackers Report Decoder",
-                    description = "Decode removed email tracker fragments & vendor intelligence in Rust",
+                    description = "Decode removed email tracker fragments locally in Rust",
                     startIcon = MailxIcons.ShieldCheck,
-                    iconTint = MailxPalette.ForwardEmerald,
+                    iconTint = semantics.forwarded,
                     endIcon = MailxIcons.ChevronRight,
                     grouped = true,
                     onClick = onOpenTrackersReportSheet
@@ -223,23 +305,47 @@ fun SettingsTab(
         item(key = "header_defaults") {
             MailxSectionHeader(
                 title = "Server Forwarding Defaults",
-                actionText = "Sync",
-                onActionClick = onSyncDefaults,
-                modifier = Modifier.padding(top = 6.dp)
+                actionText = if (isWebSession) "Sync" else null,
+                onActionClick = if (isWebSession) onSyncDefaults else null,
+                modifier = Modifier.padding(top = 4.dp)
             )
         }
 
         item(key = "group_forwarding_defaults") {
             MailxSettingsGroupCard {
+                if (!isWebSession) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(8.dp)
+                                .clip(CircleShape)
+                                .background(semantics.paused)
+                        )
+                        Text(
+                            text = "Access Key Lite session: server-side defaults require an Email/Passkey web session.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = scheme.onSurfaceVariant
+                        )
+                    }
+                    MailxGroupDivider(startIndent = false)
+                }
+
                 MailxSectionRow(
                     title = "Default Domain",
                     description = "Primary domain used when creating new aliases",
                     startIcon = MailxIcons.Globe,
-                    iconTint = MailxPalette.ReplySky,
+                    iconTint = semantics.relay,
                     trailingBadge = "@${defaultsState.defaultDomain}",
-                    endIcon = MailxIcons.Edit3,
+                    endIcon = if (isWebSession) MailxIcons.Edit3 else MailxIcons.Lock,
+                    enabled = isWebSession,
                     grouped = true,
-                    onClick = { showDomainDialog = true }
+                    onClick = if (isWebSession) ({ showDomainDialog = true }) else null
                 )
 
                 MailxGroupDivider()
@@ -247,10 +353,11 @@ fun SettingsTab(
                     title = "Default Recipient",
                     description = defaultsState.defaultRecipient.ifBlank { "Select default forwarding recipient" },
                     startIcon = MailxIcons.Inbox,
-                    iconTint = MailxPalette.BrandAccentTeal,
-                    endIcon = MailxIcons.Edit3,
+                    iconTint = semantics.forwarded,
+                    endIcon = if (isWebSession) MailxIcons.Edit3 else MailxIcons.Lock,
+                    enabled = isWebSession,
                     grouped = true,
-                    onClick = { showRecipientDialog = true }
+                    onClick = if (isWebSession) ({ showRecipientDialog = true }) else null
                 )
 
                 MailxGroupDivider()
@@ -258,11 +365,12 @@ fun SettingsTab(
                     title = "Default Alias Format",
                     description = formatAliasTypeLabel(defaultsState.defaultFormat),
                     startIcon = MailxIcons.AtSign,
-                    iconTint = MailxPalette.SentSlate,
+                    iconTint = scheme.secondary,
                     trailingBadge = defaultsState.defaultFormat.uppercase(),
-                    endIcon = MailxIcons.Edit3,
+                    endIcon = if (isWebSession) MailxIcons.Edit3 else MailxIcons.Lock,
+                    enabled = isWebSession,
                     grouped = true,
-                    onClick = { showFormatDialog = true }
+                    onClick = if (isWebSession) ({ showFormatDialog = true }) else null
                 )
 
                 MailxGroupDivider()
@@ -272,10 +380,11 @@ fun SettingsTab(
                         "Uses the alias address when left blank"
                     },
                     startIcon = MailxIcons.User,
-                    iconTint = MailxPalette.ReplySky,
-                    endIcon = MailxIcons.Edit3,
+                    iconTint = semantics.relay,
+                    endIcon = if (isWebSession) MailxIcons.Edit3 else MailxIcons.Lock,
+                    enabled = isWebSession,
                     grouped = true,
-                    onClick = { showFromNameDialog = true }
+                    onClick = if (isWebSession) ({ showFromNameDialog = true }) else null
                 )
 
                 MailxGroupDivider()
@@ -284,8 +393,9 @@ fun SettingsTab(
                     title = "Include Relay Banner Header",
                     description = "Show 'Sent to <alias> from <sender>' header in forwarded emails",
                     startIcon = MailxIcons.Mail,
-                    iconTint = MailxPalette.BrandAccentTeal,
+                    iconTint = semantics.relay,
                     showSwitch = true,
+                    enabled = isWebSession,
                     switchChecked = includeHeader,
                     onSwitchChange = onUpdateIncludeMailxHeader,
                     grouped = true
@@ -296,8 +406,9 @@ fun SettingsTab(
                     title = "Strip Spy Pixels & Trackers",
                     description = "Automatically remove tracking pixels and spy links before forwarding",
                     startIcon = MailxIcons.ShieldCheck,
-                    iconTint = MailxPalette.ForwardEmerald,
+                    iconTint = semantics.forwarded,
                     showSwitch = true,
+                    enabled = isWebSession,
                     switchChecked = defaultsState.blockTrackers,
                     onSwitchChange = onUpdateBlockTrackers,
                     grouped = true
@@ -308,10 +419,11 @@ fun SettingsTab(
                     title = "List-Unsubscribe Action",
                     description = MailxRuleCatalog.unsubscribeLabel(defaultsState.unsubscribeBehaviour),
                     startIcon = MailxIcons.Ban,
-                    iconTint = MailxPalette.PausedAmber,
-                    endIcon = MailxIcons.Edit3,
+                    iconTint = semantics.paused,
+                    endIcon = if (isWebSession) MailxIcons.Edit3 else MailxIcons.Lock,
+                    enabled = isWebSession,
                     grouped = true,
-                    onClick = { showUnsubscribeDialog = true }
+                    onClick = if (isWebSession) ({ showUnsubscribeDialog = true }) else null
                 )
             }
         }
@@ -319,7 +431,7 @@ fun SettingsTab(
         item(key = "header_diagnostics") {
             MailxSectionHeader(
                 title = "Diagnostics & Delivery Logs",
-                modifier = Modifier.padding(top = 6.dp)
+                modifier = Modifier.padding(top = 4.dp)
             )
         }
 
@@ -327,10 +439,15 @@ fun SettingsTab(
             MailxSettingsGroupCard {
                 MailxSectionRow(
                     title = "Diagnostic Issue Logging",
-                    description = "Record delivery errors, bounces, and rule blocks",
+                    description = if (isWebSession) {
+                        "Record delivery errors, bounces, and rule blocks"
+                    } else {
+                        "Requires Email or Passkey web session"
+                    },
                     startIcon = MailxIcons.Bug,
-                    iconTint = MailxPalette.PausedAmber,
+                    iconTint = semantics.paused,
                     showSwitch = true,
+                    enabled = isWebSession,
                     switchChecked = defaultsState.logIssues,
                     onSwitchChange = onUpdateLogIssues,
                     grouped = true
@@ -338,12 +455,17 @@ fun SettingsTab(
                 MailxGroupDivider()
                 MailxSectionRow(
                     title = "Inspect Delivery & Bounce Logs",
-                    description = "View MTA delivery logs, raw bounce files & server health",
+                    description = if (isWebSession) {
+                        "View MTA delivery logs, raw bounce files & server health"
+                    } else {
+                        "Requires Email or Passkey web session"
+                    },
                     startIcon = MailxIcons.Notes,
-                    iconTint = MailxPalette.ReplySky,
-                    endIcon = MailxIcons.ChevronRight,
+                    iconTint = semantics.relay,
+                    endIcon = if (isWebSession) MailxIcons.ChevronRight else MailxIcons.Lock,
+                    enabled = isWebSession,
                     grouped = true,
-                    onClick = onOpenDiagnosticsSheet
+                    onClick = if (isWebSession) onOpenDiagnosticsSheet else null
                 )
             }
         }
@@ -351,7 +473,7 @@ fun SettingsTab(
         item(key = "header_manage_data") {
             MailxSectionHeader(
                 title = "Account, Security & Backup",
-                modifier = Modifier.padding(top = 6.dp)
+                modifier = Modifier.padding(top = 4.dp)
             )
         }
 
@@ -359,16 +481,21 @@ fun SettingsTab(
             MailxSettingsGroupCard {
                 MailxSectionRow(
                     title = "Account, 2FA, Passkeys & CSV",
-                    description = "Manage TOTP, passkeys, API access keys, and CSV import/export",
+                    description = if (isWebSession) {
+                        "Manage TOTP, passkeys, API access keys, and CSV import/export"
+                    } else {
+                        "Requires Email or Passkey web session"
+                    },
                     startIcon = MailxIcons.UserCog,
-                    iconTint = MailxPalette.SentSlate,
-                    endIcon = MailxIcons.ChevronRight,
+                    iconTint = scheme.secondary,
+                    endIcon = if (isWebSession) MailxIcons.ChevronRight else MailxIcons.Lock,
+                    enabled = isWebSession,
                     grouped = true,
-                    onClick = onOpenAccountSheet
+                    onClick = if (isWebSession) onOpenAccountSheet else null
                 )
                 MailxGroupDivider()
                 MailxSectionRow(
-                    title = "App lock",
+                    title = "App Lock",
                     description = "Require biometrics or device screen lock when reopening Mailx",
                     startIcon = MailxIcons.Lock,
                     showSwitch = true,
@@ -378,8 +505,8 @@ fun SettingsTab(
                 )
                 MailxGroupDivider()
                 MailxSectionRow(
-                    title = "Alias system search & shortcuts",
-                    description = "Optional: exposes alias addresses to device search and launcher. Off by default.",
+                    title = "Alias System Search & Shortcuts",
+                    description = "Optional: exposes alias addresses to device search and launcher",
                     startIcon = MailxIcons.Search,
                     showSwitch = true,
                     switchChecked = aliasSearchEnabled,
@@ -388,7 +515,7 @@ fun SettingsTab(
                 )
                 MailxGroupDivider()
                 MailxSectionRow(
-                    title = "Encrypted settings backup",
+                    title = "Encrypted Settings Backup",
                     description = "Export or restore a password-protected local backup",
                     startIcon = MailxIcons.ShieldCheck,
                     endIcon = MailxIcons.ChevronRight,
@@ -400,7 +527,7 @@ fun SettingsTab(
                     title = "Service Announcements",
                     description = "Instance updates and operational notices",
                     startIcon = MailxIcons.Megaphone,
-                    iconTint = MailxPalette.BrandAccentTeal,
+                    iconTint = semantics.relay,
                     endIcon = MailxIcons.ChevronRight,
                     grouped = true,
                     onClick = onOpenAnnouncementsSheet
@@ -413,7 +540,7 @@ fun SettingsTab(
                 title = "Sign Out & Clear Cache",
                 description = "Wipe encrypted credentials and local cache from this device",
                 startIcon = MailxIcons.LogOut,
-                accentColor = MailxPalette.BlockedRose,
+                accentColor = scheme.error,
                 onClick = onRequestLogout,
                 modifier = Modifier.padding(top = 2.dp)
             )
@@ -428,127 +555,17 @@ fun SettingsTab(
                 verticalArrangement = Arrangement.spacedBy(2.dp)
             ) {
                 Text(
-                    text = "Mailx • Rust Core (16 KB aligned)",
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    text = "Mailx · Rust Core (Carbon Slate v3)",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = scheme.onSurfaceVariant,
                     textAlign = TextAlign.Center
                 )
                 Text(
-                    text = "v0.5.0 • Material 3 Expressive • $baseUrl",
-                    fontSize = 11.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
+                    text = "${if (isWebSession) "Full Web Session" else "Access Key Lite"} · $baseUrl",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = scheme.onSurfaceVariant,
                     textAlign = TextAlign.Center
                 )
-            }
-        }
-    }
-
-    if (showInterfaceSheet) {
-        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-        val colorModes = listOf(1 to "Dark", -1 to "System", 0 to "Light")
-        val selectedColorIdx = colorModes.indexOfFirst { it.first == themeState.darkModeMode }.coerceAtLeast(0)
-
-        ModalBottomSheet(
-            onDismissRequest = { showInterfaceSheet = false },
-            sheetState = sheetState,
-            shape = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp),
-            containerColor = MaterialTheme.colorScheme.surface,
-            dragHandle = { BottomSheetDefaults.DragHandle() }
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = 26.dp)
-            ) {
-                Text(
-                    text = "Theme & Motion",
-                    fontSize = 16.5.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(bottom = 12.dp)
-                )
-
-                HorizontalDivider(
-                    thickness = 0.75.dp,
-                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.30f)
-                )
-
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 14.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    Text(
-                        text = "COLOR MODE",
-                        fontSize = 11.5.sp,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = 0.75.sp,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-
-                    MailxSegmentedControl(
-                        options = colorModes.map { it.second },
-                        selectedIndex = selectedColorIdx,
-                        onSelect = { idx -> onUpdateDarkModeMode(colorModes[idx].first) }
-                    )
-
-                    MailxSettingsGroupCard {
-                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                            MailxSectionRow(
-                                title = "Material You Surface Harmonization",
-                                description = "Harmonize surfaces with wallpaper while keeping Mailx Teal",
-                                startIcon = MailxIcons.Palette,
-                                iconTint = MailxPalette.ReplySky,
-                                showSwitch = true,
-                                switchChecked = themeState.dynamicColorEnabled,
-                                onSwitchChange = onToggleDynamicColor,
-                                grouped = true
-                            )
-                            MailxGroupDivider()
-                        }
-
-                        MailxSectionRow(
-                            title = "Pure Black Surface (AMOLED)",
-                            description = "True black background with WCAG AA contrast",
-                            startIcon = MailxIcons.Contrast,
-                            iconTint = MailxPalette.BrandAccentTeal,
-                            showSwitch = true,
-                            switchChecked = themeState.amoledDarkEnabled,
-                            onSwitchChange = onToggleAmoledDark,
-                            grouped = true
-                        )
-
-                        MailxGroupDivider()
-                        MailxSectionRow(
-                            title = "Reduced Motion",
-                            description = "Disable non-essential animations",
-                            startIcon = MailxIcons.MotionOff,
-                            iconTint = MailxPalette.SentSlate,
-                            showSwitch = true,
-                            switchChecked = themeState.reducedMotionEnabled,
-                            onSwitchChange = onToggleReducedMotion,
-                            grouped = true
-                        )
-
-                        MailxGroupDivider()
-                        MailxSectionRow(
-                            title = "Expressive Motion Physics",
-                            description = "Optional spring overshoot (default is standard motion)",
-                            startIcon = MailxIcons.Sparkles,
-                            iconTint = MailxPalette.SentSlate,
-                            showSwitch = true,
-                            enabled = !themeState.reducedMotionEnabled,
-                            switchChecked = themeState.expressiveMotionEnabled && !themeState.reducedMotionEnabled,
-                            onSwitchChange = onToggleExpressiveMotion,
-                            grouped = true
-                        )
-                    }
-                }
             }
         }
     }
@@ -623,41 +640,19 @@ fun SettingsTab(
 
     if (showFromNameDialog) {
         var nameInput by remember { mutableStateOf(defaultsState.defaultFromName) }
-        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-        ModalBottomSheet(
-            onDismissRequest = { showFromNameDialog = false },
-            sheetState = sheetState,
-            shape = RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp),
-            containerColor = MaterialTheme.colorScheme.surface,
-            dragHandle = { BottomSheetDefaults.DragHandle() }
+        MailxSheetScaffold(
+            title = "Default Sender Name",
+            subtitle = "Display name used when replying or sending via an alias (leave blank to use the alias address).",
+            onDismiss = { showFromNameDialog = false }
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 18.dp)
-                    .padding(bottom = 28.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp)
-            ) {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(
-                        text = "Default Sender Name",
-                        fontSize = 18.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Text(
-                        text = "Display name used when replying or sending via an alias (leave blank to use the alias address).",
-                        fontSize = 13.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
+            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 OutlinedTextField(
                     value = nameInput,
                     onValueChange = { nameInput = it },
                     label = { Text("Sender Display Name") },
                     placeholder = { Text("e.g. Alex Privacy") },
                     singleLine = true,
-                    shape = RoundedCornerShape(13.dp),
+                    shape = RoundedCornerShape(14.dp),
                     colors = mailxTextFieldColors(),
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -665,23 +660,21 @@ fun SettingsTab(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    FilledTonalButton(
+                    MailxTonalButton(
+                        text = "Cancel",
                         onClick = { showFromNameDialog = false },
-                        shape = RoundedCornerShape(13.dp),
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Text("Cancel", fontWeight = FontWeight.SemiBold)
-                    }
-                    Button(
+                        modifier = Modifier.weight(1f),
+                        height = 48.dp
+                    )
+                    MailxPrimaryButton(
+                        text = "Save Name",
                         onClick = {
                             showFromNameDialog = false
                             onUpdateDefaultFromName(nameInput.trim())
                         },
-                        shape = RoundedCornerShape(13.dp),
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Text("Save Name", fontWeight = FontWeight.Bold)
-                    }
+                        modifier = Modifier.weight(1f),
+                        height = 48.dp
+                    )
                 }
             }
         }

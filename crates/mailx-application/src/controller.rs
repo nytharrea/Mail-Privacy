@@ -471,9 +471,7 @@ pub fn execute_controller_action(
                 .and_then(|v| v.as_str())
                 .unwrap_or_default();
             if !current_password.is_empty() {
-                let step_body = json!({ "password": current_password }).to_string();
-                let _ =
-                    client.execute_raw_json("POST", "/v1/user/stepup/password", Some(&step_body));
+                client.step_up_password(current_password)?;
             }
             let email = params
                 .get("email")
@@ -489,9 +487,7 @@ pub fn execute_controller_action(
                 .and_then(|v| v.as_str())
                 .unwrap_or_default();
             if !current_password.is_empty() {
-                let step_body = json!({ "password": current_password }).to_string();
-                let _ =
-                    client.execute_raw_json("POST", "/v1/user/stepup/password", Some(&step_body));
+                client.step_up_password(current_password)?;
             }
             client.execute_raw_json("POST", "/v1/user/delete/request", None)
         }

@@ -6,7 +6,6 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -14,19 +13,19 @@ import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import net.mailx.android.core.uniffi.AliasRow
 import net.mailx.android.ui.components.AliasCard
 import net.mailx.android.ui.components.EmptyStateBox
 import net.mailx.android.ui.components.MailxAliasSkeletonList
+import net.mailx.android.ui.components.MailxGroupDivider
 import net.mailx.android.ui.components.MailxSectionHeader
+import net.mailx.android.ui.components.MailxSettingsGroupCard
 import net.mailx.android.ui.model.FilterUiState
-import net.mailx.android.core.uniffi.AliasRow
 import net.mailx.android.ui.model.UiAlias
 import net.mailx.android.ui.theme.MailxIcons
-import net.mailx.android.ui.theme.MailxPalette
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -34,6 +33,7 @@ fun AliasesTab(
     aliases: List<UiAlias>,
     aliasRowsById: Map<String, AliasRow> = emptyMap(),
     isLoading: Boolean,
+    isWebSession: Boolean = true,
     filterState: FilterUiState,
     onRefresh: () -> Unit,
     onSearchQueryChange: (String) -> Unit,
@@ -42,6 +42,7 @@ fun AliasesTab(
     onSelectAlias: (UiAlias) -> Unit,
     onCopyOrWildcard: (UiAlias) -> Unit,
     onToggleEnabled: (UiAlias, Boolean) -> Unit,
+    onTogglePinned: (UiAlias, Boolean) -> Unit = { _, _ -> },
     onBulkSetEnabled: (List<String>, Boolean) -> Unit = { _, _ -> },
     onBulkSetPinned: (List<String>, Boolean) -> Unit = { _, _ -> },
     onBulkDelete: (List<String>) -> Unit = {},
@@ -51,6 +52,7 @@ fun AliasesTab(
 ) {
     var selectionMode by remember { mutableStateOf(false) }
     var selectedIds by remember { mutableStateOf(setOf<String>()) }
+    val scheme = MaterialTheme.colorScheme
 
     BackHandler(enabled = selectionMode) {
         selectionMode = false
@@ -77,7 +79,7 @@ fun AliasesTab(
                 Icon(
                     imageVector = MailxIcons.Search,
                     contentDescription = "Search",
-                    tint = MaterialTheme.colorScheme.primary,
+                    tint = scheme.onSurfaceVariant,
                     modifier = Modifier.size(18.dp)
                 )
             },
@@ -86,46 +88,40 @@ fun AliasesTab(
                     if (filterState.searchQuery.isNotEmpty()) {
                         IconButton(
                             onClick = { onSearchQueryChange("") },
-                            modifier = Modifier.size(34.dp)
+                            modifier = Modifier.size(44.dp)
                         ) {
                             Icon(
-                                imageVector = MailxIcons.X,
-                                contentDescription = "Clear",
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(17.dp)
+                                imageVector = MailxIcons.Close,
+                                contentDescription = "Clear search",
+                                tint = scheme.onSurfaceVariant,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
+                    if (isWebSession) {
+                        IconButton(
+                            onClick = {
+                                selectionMode = !selectionMode
+                                if (!selectionMode) selectedIds = emptySet()
+                            },
+                            modifier = Modifier.size(44.dp)
+                        ) {
+                            Icon(
+                                imageVector = MailxIcons.CheckBox,
+                                contentDescription = "Bulk Select",
+                                tint = if (selectionMode) scheme.primary else scheme.onSurfaceVariant,
+                                modifier = Modifier.size(18.dp)
                             )
                         }
                     }
                     IconButton(
-                        onClick = {
-                            selectionMode = !selectionMode
-                            if (!selectionMode) selectedIds = emptySet()
-                        },
-                        modifier = Modifier.size(34.dp)
-                    ) {
-                        Icon(
-                            imageVector = MailxIcons.CheckBox,
-                            contentDescription = "Bulk Select",
-                            tint = if (selectionMode) {
-                                MaterialTheme.colorScheme.primary
-                            } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant
-                            },
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
-                    IconButton(
                         onClick = onOpenFilterSheet,
-                        modifier = Modifier.size(34.dp)
+                        modifier = Modifier.size(44.dp)
                     ) {
                         Icon(
-                            imageVector = MailxIcons.SlidersHorizontal,
+                            imageVector = MailxIcons.Sliders,
                             contentDescription = "Filter and Sort",
-                            tint = if (filterState.isCustomFilterActive) {
-                                MaterialTheme.colorScheme.primary
-                            } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant
-                            },
+                            tint = if (filterState.isCustomFilterActive) scheme.primary else scheme.onSurfaceVariant,
                             modifier = Modifier.size(18.dp)
                         )
                     }
@@ -133,33 +129,36 @@ fun AliasesTab(
             },
             placeholder = {
                 Text(
-                    text = "Search aliases, domains or notes...",
-                    fontSize = 13.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    text = "Search aliases, domains, notes...",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = scheme.onSurfaceVariant
                 )
             },
             singleLine = true,
-            shape = RoundedCornerShape(50),
+            shape = RoundedCornerShape(14.dp),
             colors = OutlinedTextFieldDefaults.colors(
-                focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                disabledContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                focusedBorderColor = MaterialTheme.colorScheme.primary,
-                unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)
+                focusedContainerColor = scheme.surfaceContainerLow,
+                unfocusedContainerColor = scheme.surfaceContainerLow,
+                focusedBorderColor = scheme.primary,
+                unfocusedBorderColor = scheme.outlineVariant
             ),
             modifier = Modifier.fillMaxWidth()
         )
 
         Spacer(modifier = Modifier.height(8.dp))
 
-        val filterChips = listOf(
-            "active_inactive" to "All",
-            "pinned_only" to "Pinned",
-            "active" to "Active",
-            "inactive" to "Disabled",
-            "wildcard_only" to "Wildcard (*)",
-            "deleted" to "Trash"
-        )
+        val filterChips = remember(isWebSession) {
+            buildList {
+                add("active_inactive" to "All")
+                add("pinned_only" to "Pinned")
+                add("high_spam" to "High Spam")
+                add("active" to "Active")
+                add("wildcard_only" to "Wildcard")
+                add("catch_all" to "Catch-all")
+                add("inactive" to "Disabled")
+                if (isWebSession) add("deleted" to "Trash")
+            }
+        }
 
         Row(
             modifier = Modifier
@@ -172,66 +171,42 @@ fun AliasesTab(
                 FilterChip(
                     selected = isSelected,
                     onClick = { onSelectFilterChip(key) },
-                    shape = RoundedCornerShape(50),
+                    shape = RoundedCornerShape(10.dp),
                     colors = FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = MaterialTheme.colorScheme.primary,
-                        selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
-                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                        labelColor = MaterialTheme.colorScheme.onSurfaceVariant
+                        selectedContainerColor = scheme.primary,
+                        selectedLabelColor = scheme.onPrimary,
+                        containerColor = scheme.surfaceContainerLow,
+                        labelColor = scheme.onSurfaceVariant
                     ),
                     border = FilterChipDefaults.filterChipBorder(
                         enabled = true,
                         selected = isSelected,
-                        borderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
-                        selectedBorderColor = MaterialTheme.colorScheme.primary
+                        borderColor = scheme.outlineVariant,
+                        selectedBorderColor = scheme.primary
                     ),
                     label = {
                         Text(
                             text = label,
                             fontSize = 12.sp,
-                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
+                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium
                         )
                     }
                 )
             }
-
-            FilterChip(
-                selected = filterState.isCustomFilterActive,
-                onClick = onOpenFilterSheet,
-                shape = RoundedCornerShape(50),
-                colors = FilterChipDefaults.filterChipColors(
-                    selectedContainerColor = MaterialTheme.colorScheme.primary,
-                    selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
-                    selectedLeadingIconColor = MaterialTheme.colorScheme.onPrimary,
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                    labelColor = MaterialTheme.colorScheme.onSurfaceVariant
-                ),
-                leadingIcon = {
-                    Icon(
-                        imageVector = MailxIcons.ArrowUpDown,
-                        contentDescription = null,
-                        modifier = Modifier.size(14.dp)
-                    )
-                },
-                label = { Text("Sort", fontSize = 12.sp, fontWeight = FontWeight.SemiBold) }
-            )
         }
 
-        AnimatedVisibility(visible = selectionMode) {
+        AnimatedVisibility(visible = selectionMode && isWebSession) {
             Surface(
-                shape = RoundedCornerShape(20.dp),
-                color = MaterialTheme.colorScheme.surfaceContainer,
-                border = BorderStroke(
-                    width = 1.dp,
-                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)
-                ),
+                shape = RoundedCornerShape(16.dp),
+                color = scheme.surfaceContainer,
+                border = BorderStroke(0.75.dp, scheme.outlineVariant),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = 6.dp)
+                    .padding(top = 6.dp, bottom = 4.dp)
             ) {
                 Column(
-                    modifier = Modifier.padding(10.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -240,11 +215,11 @@ fun AliasesTab(
                     ) {
                         Text(
                             text = "${selectedIds.size} selected",
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.primary
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold,
+                            color = scheme.onSurface
                         )
-                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
                             TextButton(
                                 onClick = {
                                     selectedIds = if (selectedIds.size == aliases.size) {
@@ -253,19 +228,12 @@ fun AliasesTab(
                                         aliases.map { it.id }.toSet()
                                     }
                                 },
-                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
+                                modifier = Modifier.heightIn(min = 48.dp)
                             ) {
-                                Icon(
-                                    MailxIcons.DoneAll,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(15.dp)
-                                )
-                                Spacer(modifier = Modifier.width(4.dp))
                                 Text(
                                     text = if (selectedIds.size == aliases.size) "Clear" else "Select All",
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.SemiBold
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = scheme.primary
                                 )
                             }
                             IconButton(
@@ -273,13 +241,13 @@ fun AliasesTab(
                                     selectionMode = false
                                     selectedIds = emptySet()
                                 },
-                                modifier = Modifier.size(26.dp)
+                                modifier = Modifier.size(48.dp)
                             ) {
                                 Icon(
-                                    MailxIcons.X,
-                                    contentDescription = "Close Selection",
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(15.dp)
+                                    imageVector = MailxIcons.Close,
+                                    contentDescription = "Exit bulk selection",
+                                    tint = scheme.onSurfaceVariant,
+                                    modifier = Modifier.size(18.dp)
                                 )
                             }
                         }
@@ -294,131 +262,47 @@ fun AliasesTab(
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         if (!isDeletedView) {
-                            FilledTonalButton(
-                                enabled = idsList.isNotEmpty(),
-                                onClick = {
-                                    onBulkSetEnabled(idsList, true)
-                                    selectionMode = false
-                                    selectedIds = emptySet()
-                                },
-                                shape = RoundedCornerShape(50),
-                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
-                                modifier = Modifier.height(32.dp)
-                            ) {
-                                Text("Enable", fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                            BulkActionChip("Enable", idsList.isNotEmpty()) {
+                                onBulkSetEnabled(idsList, true)
+                                selectionMode = false
+                                selectedIds = emptySet()
                             }
-                            FilledTonalButton(
-                                enabled = idsList.isNotEmpty(),
-                                onClick = {
-                                    onBulkSetEnabled(idsList, false)
-                                    selectionMode = false
-                                    selectedIds = emptySet()
-                                },
-                                shape = RoundedCornerShape(50),
-                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
-                                modifier = Modifier.height(32.dp)
-                            ) {
-                                Text("Disable", fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                            BulkActionChip("Disable", idsList.isNotEmpty()) {
+                                onBulkSetEnabled(idsList, false)
+                                selectionMode = false
+                                selectedIds = emptySet()
                             }
-                            FilledTonalButton(
-                                enabled = idsList.isNotEmpty(),
-                                onClick = {
-                                    onBulkSetPinned(idsList, true)
-                                    selectionMode = false
-                                    selectedIds = emptySet()
-                                },
-                                shape = RoundedCornerShape(50),
-                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
-                                modifier = Modifier.height(32.dp)
-                            ) {
-                                Icon(MailxIcons.Pin, contentDescription = null, modifier = Modifier.size(13.dp))
-                                Spacer(modifier = Modifier.width(3.dp))
-                                Text("Pin", fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                            BulkActionChip("Pin", idsList.isNotEmpty()) {
+                                onBulkSetPinned(idsList, true)
+                                selectionMode = false
+                                selectedIds = emptySet()
                             }
-                            FilledTonalButton(
-                                enabled = idsList.isNotEmpty(),
-                                onClick = {
-                                    onBulkSetPinned(idsList, false)
-                                    selectionMode = false
-                                    selectedIds = emptySet()
-                                },
-                                shape = RoundedCornerShape(50),
-                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
-                                modifier = Modifier.height(32.dp)
-                            ) {
-                                Text("Unpin", fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                            BulkActionChip("Unpin", idsList.isNotEmpty()) {
+                                onBulkSetPinned(idsList, false)
+                                selectionMode = false
+                                selectedIds = emptySet()
                             }
-                            FilledTonalButton(
-                                enabled = idsList.isNotEmpty(),
-                                onClick = {
-                                    onBulkDelete(idsList)
-                                    selectionMode = false
-                                    selectedIds = emptySet()
-                                },
-                                shape = RoundedCornerShape(50),
-                                colors = ButtonDefaults.filledTonalButtonColors(
-                                    containerColor = MailxPalette.BlockedRose.copy(alpha = 0.16f),
-                                    contentColor = MailxPalette.BlockedRose
-                                ),
-                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
-                                modifier = Modifier.height(32.dp)
-                            ) {
-                                Icon(MailxIcons.Trash2, contentDescription = null, modifier = Modifier.size(13.dp))
-                                Spacer(modifier = Modifier.width(3.dp))
-                                Text("Delete", fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                            BulkActionChip("Delete", idsList.isNotEmpty(), destructive = true) {
+                                onBulkDelete(idsList)
+                                selectionMode = false
+                                selectedIds = emptySet()
                             }
                         } else {
-                            FilledTonalButton(
-                                enabled = idsList.isNotEmpty(),
-                                onClick = {
-                                    onBulkRestore(idsList)
-                                    selectionMode = false
-                                    selectedIds = emptySet()
-                                },
-                                shape = RoundedCornerShape(50),
-                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
-                                modifier = Modifier.height(32.dp)
-                            ) {
-                                Icon(MailxIcons.RotateCcw, contentDescription = null, modifier = Modifier.size(13.dp))
-                                Spacer(modifier = Modifier.width(3.dp))
-                                Text("Restore", fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                            BulkActionChip("Restore", idsList.isNotEmpty()) {
+                                onBulkRestore(idsList)
+                                selectionMode = false
+                                selectedIds = emptySet()
                             }
-                            FilledTonalButton(
-                                enabled = idsList.isNotEmpty(),
-                                onClick = {
-                                    onBulkForget(idsList)
-                                    selectionMode = false
-                                    selectedIds = emptySet()
-                                },
-                                shape = RoundedCornerShape(50),
-                                colors = ButtonDefaults.filledTonalButtonColors(
-                                    containerColor = MailxPalette.BlockedRose.copy(alpha = 0.16f),
-                                    contentColor = MailxPalette.BlockedRose
-                                ),
-                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
-                                modifier = Modifier.height(32.dp)
-                            ) {
-                                Icon(MailxIcons.Trash2, contentDescription = null, modifier = Modifier.size(13.dp))
-                                Spacer(modifier = Modifier.width(3.dp))
-                                Text("Forget", fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                            BulkActionChip("Forget", idsList.isNotEmpty(), destructive = true) {
+                                onBulkForget(idsList)
+                                selectionMode = false
+                                selectedIds = emptySet()
                             }
                         }
                     }
                 }
             }
         }
-
-        MailxSectionHeader(
-            title = if (filterState.isCustomFilterActive || filterState.searchQuery.isNotEmpty()) {
-                "Filtered Aliases"
-            } else {
-                "Aliases"
-            },
-            countBadge = aliases.size,
-            actionText = "+ New Alias",
-            onActionClick = onOpenCreateSheet,
-            modifier = Modifier.padding(top = 6.dp, bottom = 4.dp)
-        )
 
         PullToRefreshBox(
             isRefreshing = isLoading,
@@ -428,13 +312,13 @@ fun AliasesTab(
             if (isLoading && aliases.isEmpty()) {
                 MailxAliasSkeletonList(
                     count = 6,
-                    modifier = Modifier.padding(top = 4.dp)
+                    modifier = Modifier.padding(top = 8.dp)
                 )
             } else if (aliases.isEmpty()) {
                 EmptyStateBox(
                     icon = MailxIcons.AtSign,
                     title = if (filterState.searchQuery.isNotEmpty()) {
-                        "No aliases match \u0022${filterState.searchQuery}\u0022"
+                        "No aliases match \"${filterState.searchQuery}\""
                     } else {
                         "No aliases in this view"
                     },
@@ -445,73 +329,120 @@ fun AliasesTab(
             } else {
                 val pinnedAliases = remember(aliases) { aliases.filter { it.pinned } }
                 val regularAliases = remember(aliases) { aliases.filterNot { it.pinned } }
-                val showSections = pinnedAliases.isNotEmpty() && regularAliases.isNotEmpty()
 
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
-                    verticalArrangement = Arrangement.spacedBy(2.dp),
-                    contentPadding = PaddingValues(top = 4.dp, bottom = 88.dp)
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    contentPadding = PaddingValues(top = 6.dp, bottom = 92.dp)
                 ) {
-                    if (showSections) {
-                        item(key = "section_pinned", contentType = "section_header") {
-                            Text(
-                                text = "PINNED",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(start = 16.dp, top = 8.dp, bottom = 4.dp)
+                    if (pinnedAliases.isNotEmpty()) {
+                        item(key = "section_pinned_header") {
+                            MailxSectionHeader(
+                                title = "Pinned",
+                                countBadge = pinnedAliases.size
                             )
                         }
-                    }
-                    items(pinnedAliases, key = { it.id }, contentType = { "alias_card" }) { alias ->
-                        val isSelected = selectedIds.contains(alias.id)
-                        AliasCard(
-                            alias = alias,
-                            aliasRow = aliasRowsById[alias.id],
-                            selectionMode = selectionMode,
-                            isSelected = isSelected,
-                            onClick = { onSelectAlias(alias) },
-                            onToggleSelect = {
-                                selectedIds = if (isSelected) {
-                                    selectedIds - alias.id
-                                } else {
-                                    selectedIds + alias.id
+                        item(key = "section_pinned_group") {
+                            MailxSettingsGroupCard {
+                                pinnedAliases.forEachIndexed { idx, alias ->
+                                    val isSelected = selectedIds.contains(alias.id)
+                                    AliasCard(
+                                        alias = alias,
+                                        aliasRow = aliasRowsById[alias.id],
+                                        selectionMode = selectionMode,
+                                        isSelected = isSelected,
+                                        onClick = { onSelectAlias(alias) },
+                                        onLongClick = if (isWebSession) {
+                                            {
+                                                selectionMode = true
+                                                selectedIds = selectedIds + alias.id
+                                            }
+                                        } else null,
+                                        onToggleSelect = {
+                                            selectedIds = if (isSelected) selectedIds - alias.id else selectedIds + alias.id
+                                        },
+                                        onCopyOrWildcard = { onCopyOrWildcard(alias) },
+                                        onToggleEnabled = { newState -> onToggleEnabled(alias, newState) },
+                                        onTogglePinned = { newPin -> onTogglePinned(alias, newPin) }
+                                    )
+                                    if (idx < pinnedAliases.lastIndex) {
+                                        MailxGroupDivider(startIndent = false)
+                                    }
                                 }
-                            },
-                            onCopyOrWildcard = { onCopyOrWildcard(alias) },
-                            onToggleEnabled = { newState -> onToggleEnabled(alias, newState) }
-                        )
-                    }
-                    if (showSections) {
-                        item(key = "section_all", contentType = "section_header") {
-                            Text(
-                                text = "ALL ALIASES",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(start = 16.dp, top = 12.dp, bottom = 4.dp)
-                            )
+                            }
                         }
                     }
-                    items(regularAliases, key = { it.id }, contentType = { "alias_card" }) { alias ->
-                        val isSelected = selectedIds.contains(alias.id)
-                        AliasCard(
-                            alias = alias,
-                            aliasRow = aliasRowsById[alias.id],
-                            selectionMode = selectionMode,
-                            isSelected = isSelected,
-                            onClick = { onSelectAlias(alias) },
-                            onToggleSelect = {
-                                selectedIds = if (isSelected) {
-                                    selectedIds - alias.id
+
+                    if (regularAliases.isNotEmpty()) {
+                        item(key = "section_all_header") {
+                            MailxSectionHeader(
+                                title = if (filterState.isCustomFilterActive || filterState.searchQuery.isNotEmpty()) {
+                                    "Filtered Aliases"
                                 } else {
-                                    selectedIds + alias.id
+                                    "All Aliases"
+                                },
+                                countBadge = regularAliases.size
+                            )
+                        }
+                        item(key = "section_all_group") {
+                            MailxSettingsGroupCard {
+                                regularAliases.forEachIndexed { idx, alias ->
+                                    val isSelected = selectedIds.contains(alias.id)
+                                    AliasCard(
+                                        alias = alias,
+                                        aliasRow = aliasRowsById[alias.id],
+                                        selectionMode = selectionMode,
+                                        isSelected = isSelected,
+                                        onClick = { onSelectAlias(alias) },
+                                        onLongClick = if (isWebSession) {
+                                            {
+                                                selectionMode = true
+                                                selectedIds = selectedIds + alias.id
+                                            }
+                                        } else null,
+                                        onToggleSelect = {
+                                            selectedIds = if (isSelected) selectedIds - alias.id else selectedIds + alias.id
+                                        },
+                                        onCopyOrWildcard = { onCopyOrWildcard(alias) },
+                                        onToggleEnabled = { newState -> onToggleEnabled(alias, newState) },
+                                        onTogglePinned = { newPin -> onTogglePinned(alias, newPin) }
+                                    )
+                                    if (idx < regularAliases.lastIndex) {
+                                        MailxGroupDivider(startIndent = false)
+                                    }
                                 }
-                            },
-                            onCopyOrWildcard = { onCopyOrWildcard(alias) },
-                            onToggleEnabled = { newState -> onToggleEnabled(alias, newState) }
-                        )
+                            }
+                        }
                     }
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun BulkActionChip(
+    label: String,
+    enabled: Boolean,
+    destructive: Boolean = false,
+    onClick: () -> Unit
+) {
+    val scheme = MaterialTheme.colorScheme
+    FilledTonalButton(
+        enabled = enabled,
+        onClick = onClick,
+        shape = RoundedCornerShape(10.dp),
+        colors = ButtonDefaults.filledTonalButtonColors(
+            containerColor = if (destructive) scheme.errorContainer else scheme.surfaceContainerHigh,
+            contentColor = if (destructive) scheme.onErrorContainer else scheme.onSurface
+        ),
+        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+        modifier = Modifier.heightIn(min = 36.dp)
+    ) {
+        Text(
+            text = label,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.SemiBold
+        )
     }
 }

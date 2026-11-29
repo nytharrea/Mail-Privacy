@@ -42,13 +42,14 @@ impl MailxCore {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::app_shell::{Route, Sheet};
+    use crate::app_shell::{Route, SessionCapability, Sheet};
     use std::sync::Arc;
 
     #[test]
     fn core_keeps_state_between_events() {
         let core = MailxCore::new();
-        core.dispatch(AppEvent::Authenticate).unwrap();
+        core.dispatch(AppEvent::Authenticate(SessionCapability::FullWeb))
+            .unwrap();
         let state = core.dispatch(AppEvent::Navigate(Route::Aliases)).unwrap();
         assert_eq!(state.route, Route::Aliases);
         assert_eq!(state.revision, 2);
@@ -68,7 +69,8 @@ mod tests {
     #[test]
     fn a_poisoned_lock_still_yields_the_last_committed_state() {
         let core = Arc::new(MailxCore::new());
-        core.dispatch(AppEvent::Authenticate).unwrap();
+        core.dispatch(AppEvent::Authenticate(SessionCapability::FullWeb))
+            .unwrap();
 
         let poisoner = Arc::clone(&core);
         let _ = std::thread::spawn(move || {
@@ -86,7 +88,8 @@ mod tests {
     #[test]
     fn concurrent_dispatch_never_loses_a_revision() {
         let core = Arc::new(MailxCore::new());
-        core.dispatch(AppEvent::Authenticate).unwrap();
+        core.dispatch(AppEvent::Authenticate(SessionCapability::FullWeb))
+            .unwrap();
 
         let workers: Vec<_> = (0..8)
             .map(|_| {
