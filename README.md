@@ -17,7 +17,8 @@ An independent, Rust-core open-source Android client for the [IVPN Mailx](https:
 
 </div>
 
-> **Unofficial Client Notice:** **Mailx for Android** ([`nytharrea/Mail-Privacy`](https://github.com/nytharrea/Mail-Privacy)) is an independent community client built against the public API of the open-source [IVPN Mailx](https://github.com/ivpn/mailx) server (hosted at `mailx.net` or self-hosted). It is **not affiliated with, sponsored by, or endorsed by IVPN, addy.io, or SimpleLogin**.
+> [!NOTE]
+> **Unofficial Client Notice:** **Mailx for Android** ([`nytharrea/Mail-Privacy`](https://github.com/nytharrea/Mail-Privacy)) is an independent community client built against the public API of the open-source [IVPN Mailx](https://github.com/ivpn/mailx) server (hosted at `mailx.net` or self-hosted). It is **not affiliated with, sponsored by, or endorsed by IVPN**.
 
 ---
 
