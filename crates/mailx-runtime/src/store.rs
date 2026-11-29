@@ -15,18 +15,19 @@ use crate::skeleton::{
 use crate::workflows::write_cached_aliases;
 use crate::workflows::{
     read_bool_or, read_cached_aliases, read_i32_or, read_raw_str, read_str_or, KeyValueStore,
-    KEY_ACCENT_PALETTE, KEY_ACCESS_KEY, KEY_ACCOUNT_EMAIL, KEY_ALIAS_WATCH_ENABLED,
-    KEY_AMOLED_DARK, KEY_BASE_URL, KEY_BEARER_TOKEN, KEY_CACHED_ALIASES, KEY_DARK_MODE,
-    KEY_DEFAULT_DOMAIN, KEY_DEFAULT_FORMAT, KEY_DEFAULT_FROM_NAME, KEY_DEFAULT_RECIPIENT,
-    KEY_DYNAMIC_COLOR, KEY_PREVIOUS_WATCHED_ALIASES, KEY_WATCHED_ALIAS_IDS,
+    KEY_ACCENT_PALETTE, KEY_ACCESS_KEY, KEY_ACCOUNT_EMAIL, KEY_ALIAS_NOTE_COLOR,
+    KEY_ALIAS_WATCH_ENABLED, KEY_AMOLED_DARK, KEY_BASE_URL, KEY_BEARER_TOKEN, KEY_CACHED_ALIASES,
+    KEY_DARK_MODE, KEY_DEFAULT_DOMAIN, KEY_DEFAULT_FORMAT, KEY_DEFAULT_FROM_NAME,
+    KEY_DEFAULT_RECIPIENT, KEY_DYNAMIC_COLOR, KEY_PREVIOUS_WATCHED_ALIASES, KEY_WATCHED_ALIAS_IDS,
 };
 use mailx_domain::alias_engine::{build_alias_page, AliasPage, AliasQuerySpec};
 use mailx_domain::entities::{
     apply_optimistic_alias_metadata, apply_optimistic_alias_pin, apply_optimistic_alias_toggle,
     apply_optimistic_bulk_enabled, apply_optimistic_bulk_pinned, build_alias_update_request,
-    build_rule_payload_json, normalize_api_base_url, reorder_rule_ids, AccessKey, AccountDefaults,
-    Announcement, BlocklistItem, DiagnosticLog, DnsCheckResult, DnsConfig, PasskeyCredential,
-    Recipient, Rule, RuleAction, RuleCondition, ThemePreferences, UserAccount, WildcardDomainInfo,
+    build_rule_payload_json, normalize_alias_note_color, normalize_api_base_url, reorder_rule_ids,
+    AccessKey, AccountDefaults, Announcement, BlocklistItem, DiagnosticLog, DnsCheckResult,
+    DnsConfig, PasskeyCredential, Recipient, Rule, RuleAction, RuleCondition, ThemePreferences,
+    UserAccount, WildcardDomainInfo,
 };
 #[cfg(feature = "network")]
 use mailx_domain::entities::{
@@ -405,6 +406,11 @@ impl AppStore {
             dynamic_color_enabled: read_bool_or(store, KEY_DYNAMIC_COLOR, false),
             amoled_dark_enabled: read_bool_or(store, KEY_AMOLED_DARK, false),
             accent_palette_key: read_str_or(store, KEY_ACCENT_PALETTE, "monochrome"),
+            alias_note_color_key: normalize_alias_note_color(&read_str_or(
+                store,
+                KEY_ALIAS_NOTE_COLOR,
+                "sky",
+            )),
             expressive_motion_enabled: read_bool_or(store, KEY_EXPRESSIVE_MOTION, false),
             reduced_motion_enabled: read_bool_or(store, KEY_REDUCED_MOTION, false),
         };
@@ -481,6 +487,7 @@ impl AppStore {
         dynamic_color_enabled: Option<bool>,
         amoled_dark_enabled: Option<bool>,
         accent_palette_key: Option<String>,
+        alias_note_color_key: Option<String>,
         expressive_motion_enabled: Option<bool>,
         reduced_motion_enabled: Option<bool>,
     ) -> AppSnapshot {
@@ -506,6 +513,13 @@ impl AppStore {
             self.theme.accent_palette_key = v.clone();
             if let Some(s) = store {
                 let _ = s.put_string(KEY_ACCENT_PALETTE, &v);
+            }
+        }
+        if let Some(v) = alias_note_color_key {
+            let norm = normalize_alias_note_color(&v);
+            self.theme.alias_note_color_key = norm.clone();
+            if let Some(s) = store {
+                let _ = s.put_string(KEY_ALIAS_NOTE_COLOR, &norm);
             }
         }
         if let Some(v) = expressive_motion_enabled {
@@ -2980,16 +2994,22 @@ mod tests {
             Some(true),
             Some(true),
             Some("emerald".into()),
+            Some("amber".into()),
             Some(false),
             Some(true),
         );
         assert_eq!(snap.theme.dark_mode_mode, 0);
         assert!(snap.theme.dynamic_color_enabled);
         assert_eq!(snap.theme.accent_palette_key, "emerald");
+        assert_eq!(snap.theme.alias_note_color_key, "amber");
         assert!(snap.theme.reduced_motion_enabled);
         assert_eq!(
             kv.get_string(KEY_ACCENT_PALETTE).unwrap().as_deref(),
             Some("emerald")
+        );
+        assert_eq!(
+            kv.get_string(KEY_ALIAS_NOTE_COLOR).unwrap().as_deref(),
+            Some("amber")
         );
     }
 

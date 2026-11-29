@@ -31,6 +31,7 @@ pub const KEY_DARK_MODE: &str = "dark_mode_v3_mode";
 pub const KEY_DYNAMIC_COLOR: &str = "dynamic_color_v6_enabled";
 pub const KEY_AMOLED_DARK: &str = "amoled_dark_v3_enabled";
 pub const KEY_ACCENT_PALETTE: &str = "accent_palette_v3";
+pub const KEY_ALIAS_NOTE_COLOR: &str = "alias_note_color_v1";
 pub const MAX_WATCHED_ALIASES: usize = 25;
 
 /// Pure-Rust key/value storage abstraction bridged to Android's Keystore/Tink store.
@@ -376,13 +377,20 @@ fn persist_rotated_token(
     Ok(original_token.to_string())
 }
 
+/// Returns the cleaned optional description for quick alias creation.
+/// Leaves the note blank when no explicit service label (such as a browser Autofill host) is given,
+/// so Widget and Quick Settings Tile aliases are created without noisy auto-notes.
+pub fn resolve_quick_alias_description(description_hint: &str) -> String {
+    description_hint.trim().to_string()
+}
+
 /// Executes one-tap alias creation for Widget, Quick Settings Tile, or Autofill:
 /// reads session & defaults from secure store, creates alias via Rust HTTP client,
 /// persists any rotated session token, prepends alias into `cached_aliases`, and returns result.
 pub fn execute_quick_alias_workflow(
     store: &dyn KeyValueStore,
     description_hint: &str,
-    source_tag: &str,
+    _source_tag: &str,
 ) -> QuickAliasWorkflowOutcome {
     let bearer = read_str_or(store, KEY_BEARER_TOKEN, "");
     if bearer.is_empty() {
@@ -437,16 +445,7 @@ pub fn execute_quick_alias_workflow(
             format = "words".to_string();
         }
 
-        let description = if !description_hint.trim().is_empty() {
-            description_hint.trim().to_string()
-        } else {
-            let tag = if source_tag.trim().is_empty() {
-                "Quick Alias"
-            } else {
-                source_tag.trim()
-            };
-            format!("{tag} ({})", current_epoch_secs())
-        };
+        let description = resolve_quick_alias_description(description_hint);
 
         let req = mailx_domain::models::AliasRequest {
             description,
@@ -492,7 +491,10 @@ pub fn execute_quick_alias_workflow(
 
     #[cfg(not(feature = "network"))]
     {
-        let _ = (description_hint, source_tag, current_epoch_secs());
+        let _ = (
+            resolve_quick_alias_description(description_hint),
+            current_epoch_secs(),
+        );
         QuickAliasWorkflowOutcome {
             ok: false,
             configured: true,
@@ -1001,5 +1003,8 @@ mod tests {
         assert!(!out.ok);
         assert!(!out.configured);
         assert!(out.error.is_some());
+        assert_eq!(resolve_quick_alias_description(""), "");
+        assert_eq!(resolve_quick_alias_description("   "), "");
+        assert_eq!(resolve_quick_alias_description("  GitHub  "), "GitHub");
     }
 }

@@ -7,14 +7,15 @@ use crate::uniffi_api::{
 };
 use crate::uniffi_records::{
     ActionOutcomeRecord, ActivityRingSegmentRecord, AliasCreateDraftRecord,
-    AliasCreatePayloadRecord, AliasWatchPollRecord, AppSnapshotRecord, AutofillFieldSignalsRecord,
-    AutofillFillPlanRecord, BackupCodecException, BackupRestorePlanRecord, ComputedAddressRecord,
-    DnsConfigRecord, DnsSetupCardListRecord, FilterUpdateRecord, LabeledOptionRecord,
-    MtaBounceRecord, PasskeyBeginRecord, PgpInspectionRecord, PhoneticPairRecord,
-    PinnedWidgetRowRecord, PrivacyStatsWidgetRecord, QrMatrixRecord, QuickAliasWorkflowRecord,
-    QuickTileStateRecord, QuickWidgetStateRecord, ReverseAliasBootstrapRecord, RuleActionRecord,
-    RuleCatalogRecord, RuleConditionRecord, RuleRecord, RuleSimulationInputRecord,
-    RuleSimulationRecord, TotpLivePreviewRecord, WidgetRefreshRecord,
+    AliasCreatePayloadRecord, AliasNoteColorRecord, AliasWatchPollRecord, AppSnapshotRecord,
+    AutofillFieldSignalsRecord, AutofillFillPlanRecord, BackupCodecException,
+    BackupRestorePlanRecord, ComputedAddressRecord, DnsConfigRecord, DnsSetupCardListRecord,
+    FilterUpdateRecord, LabeledOptionRecord, MtaBounceRecord, PasskeyBeginRecord,
+    PgpInspectionRecord, PhoneticPairRecord, PinnedWidgetRowRecord, PrivacyStatsWidgetRecord,
+    QrMatrixRecord, QuickAliasWorkflowRecord, QuickTileStateRecord, QuickWidgetStateRecord,
+    ReverseAliasBootstrapRecord, RuleActionRecord, RuleCatalogRecord, RuleConditionRecord,
+    RuleRecord, RuleSimulationInputRecord, RuleSimulationRecord, TotpLivePreviewRecord,
+    WidgetRefreshRecord,
 };
 use mailx_domain::entities;
 use mailx_runtime::presenters;
@@ -201,12 +202,14 @@ impl MailxAppEngine {
         }
     }
 
+    #[allow(clippy::too_many_arguments)]
     pub fn update_theme_pref(
         &self,
         dark_mode_mode: Option<i32>,
         dynamic_color_enabled: Option<bool>,
         amoled_dark_enabled: Option<bool>,
         accent_palette_key: Option<String>,
+        alias_note_color_key: Option<String>,
         expressive_motion_enabled: Option<bool>,
         reduced_motion_enabled: Option<bool>,
     ) -> AppSnapshotRecord {
@@ -218,6 +221,7 @@ impl MailxAppEngine {
                 dynamic_color_enabled,
                 amoled_dark_enabled,
                 accent_palette_key,
+                alias_note_color_key,
                 expressive_motion_enabled,
                 reduced_motion_enabled,
             )
@@ -1305,9 +1309,18 @@ mod tests {
         assert_eq!(snap.aliases.len(), 1);
         assert_eq!(snap.overview.active_aliases, 1);
 
-        let updated = engine.update_theme_pref(Some(0), None, Some(true), None, None, None);
+        let updated = engine.update_theme_pref(
+            Some(0),
+            None,
+            Some(true),
+            None,
+            Some("amber".into()),
+            None,
+            None,
+        );
         assert_eq!(updated.theme.dark_mode_mode, 0);
         assert!(updated.theme.amoled_dark_enabled);
+        assert_eq!(updated.theme.alias_note_color_key, "amber");
 
         let widget = uniffi_read_privacy_stats_widget(port.clone());
         assert_eq!(widget.forwards, 7);
@@ -1335,6 +1348,7 @@ mod tests {
         );
         assert_eq!(uniffi_format_grouped_int(42_500), "42,500");
         assert_eq!(uniffi_alias_format_catalog().len(), 5);
+        assert_eq!(uniffi_alias_note_color_catalog().len(), 6);
         assert!(uniffi_validate_wildcard_suffix("abc12345".into()));
         assert_eq!(uniffi_activity_ring_segments(10, 5, 0, 5).len(), 3);
 
@@ -1347,4 +1361,12 @@ mod tests {
         assert!(!plan.restored_session);
         assert!(!plan.entries.is_empty());
     }
+}
+
+#[uniffi::export]
+pub fn uniffi_alias_note_color_catalog() -> Vec<AliasNoteColorRecord> {
+    entities::alias_note_color_catalog()
+        .into_iter()
+        .map(Into::into)
+        .collect()
 }

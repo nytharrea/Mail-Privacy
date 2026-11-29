@@ -365,6 +365,7 @@ class MailxViewModel(val prefs: SecurePrefsManager) : ViewModel() {
     fun toggleDynamicColor(enabled: Boolean) = updateTheme(dynamicColor = enabled)
     fun toggleAmoledDark(enabled: Boolean) = updateTheme(amoledDark = enabled)
     fun updateAccentPalette(palette: MailxAccentPalette) = updateTheme(accentPalette = palette.key)
+    fun updateAliasNoteColor(color: net.mailx.android.ui.theme.MailxAliasNoteColor) = updateTheme(aliasNoteColor = color.key)
     fun toggleExpressiveMotion(enabled: Boolean) = updateTheme(expressiveMotion = enabled)
     fun toggleReducedMotion(enabled: Boolean) = updateTheme(reducedMotion = enabled)
 
@@ -373,12 +374,13 @@ class MailxViewModel(val prefs: SecurePrefsManager) : ViewModel() {
         dynamicColor: Boolean? = null,
         amoledDark: Boolean? = null,
         accentPalette: String? = null,
+        aliasNoteColor: String? = null,
         expressiveMotion: Boolean? = null,
         reducedMotion: Boolean? = null
     ) {
         viewModelScope.launch {
             val snap = withContext(Dispatchers.IO) {
-                engine.updateThemePref(darkMode, dynamicColor, amoledDark, accentPalette, expressiveMotion, reducedMotion)
+                engine.updateThemePref(darkMode, dynamicColor, amoledDark, accentPalette, aliasNoteColor, expressiveMotion, reducedMotion)
             }
             applySnapshot(snap)
         }

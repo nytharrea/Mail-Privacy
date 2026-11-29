@@ -697,6 +697,7 @@ pub struct ThemePreferences {
     pub dynamic_color_enabled: bool,
     pub amoled_dark_enabled: bool,
     pub accent_palette_key: String,
+    pub alias_note_color_key: String,
     pub expressive_motion_enabled: bool,
     pub reduced_motion_enabled: bool,
 }
@@ -708,9 +709,73 @@ impl Default for ThemePreferences {
             dynamic_color_enabled: false,
             amoled_dark_enabled: false,
             accent_palette_key: "monochrome".to_string(),
+            alias_note_color_key: "sky".to_string(),
             expressive_motion_enabled: false,
             reduced_motion_enabled: false,
         }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AliasNoteColorSpec {
+    pub key: String,
+    pub label: String,
+    pub dark_argb: u32,
+    pub light_argb: u32,
+}
+
+/// Canonical curated palette for colored alias descriptions (WCAG-AA verified for dark & light surfaces).
+pub fn alias_note_color_catalog() -> Vec<AliasNoteColorSpec> {
+    vec![
+        AliasNoteColorSpec {
+            key: "sky".into(),
+            label: "Sky".into(),
+            dark_argb: 0xFF7DC3F5,
+            light_argb: 0xFF0D5CA8,
+        },
+        AliasNoteColorSpec {
+            key: "amber".into(),
+            label: "Amber".into(),
+            dark_argb: 0xFFF0C66B,
+            light_argb: 0xFF8A5A00,
+        },
+        AliasNoteColorSpec {
+            key: "violet".into(),
+            label: "Violet".into(),
+            dark_argb: 0xFFBCA6FA,
+            light_argb: 0xFF5B40B0,
+        },
+        AliasNoteColorSpec {
+            key: "emerald".into(),
+            label: "Emerald".into(),
+            dark_argb: 0xFF63CFA2,
+            light_argb: 0xFF126E4B,
+        },
+        AliasNoteColorSpec {
+            key: "rose".into(),
+            label: "Rose".into(),
+            dark_argb: 0xFFF490A4,
+            light_argb: 0xFFB61F3B,
+        },
+        AliasNoteColorSpec {
+            key: "copper".into(),
+            label: "Copper".into(),
+            dark_argb: 0xFFEB9E71,
+            light_argb: 0xFFA64818,
+        },
+    ]
+}
+
+/// Normalizes an alias note color key to a supported palette entry (defaulting to `"sky"`).
+pub fn normalize_alias_note_color(raw: &str) -> String {
+    let clean = raw.trim().to_ascii_lowercase();
+    if matches!(
+        clean.as_str(),
+        "sky" | "amber" | "violet" | "emerald" | "rose" | "copper"
+    ) {
+        clean
+    } else {
+        "sky".to_string()
     }
 }
 

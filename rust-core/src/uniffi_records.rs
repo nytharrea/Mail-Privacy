@@ -606,6 +606,7 @@ pub struct ThemePreferencesRecord {
     pub dynamic_color_enabled: bool,
     pub amoled_dark_enabled: bool,
     pub accent_palette_key: String,
+    pub alias_note_color_key: String,
     pub expressive_motion_enabled: bool,
     pub reduced_motion_enabled: bool,
 }
@@ -617,8 +618,28 @@ impl From<entities::ThemePreferences> for ThemePreferencesRecord {
             dynamic_color_enabled: t.dynamic_color_enabled,
             amoled_dark_enabled: t.amoled_dark_enabled,
             accent_palette_key: t.accent_palette_key,
+            alias_note_color_key: t.alias_note_color_key,
             expressive_motion_enabled: t.expressive_motion_enabled,
             reduced_motion_enabled: t.reduced_motion_enabled,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct AliasNoteColorRecord {
+    pub key: String,
+    pub label: String,
+    pub dark_argb: u32,
+    pub light_argb: u32,
+}
+
+impl From<entities::AliasNoteColorSpec> for AliasNoteColorRecord {
+    fn from(s: entities::AliasNoteColorSpec) -> Self {
+        Self {
+            key: s.key,
+            label: s.label,
+            dark_argb: s.dark_argb,
+            light_argb: s.light_argb,
         }
     }
 }

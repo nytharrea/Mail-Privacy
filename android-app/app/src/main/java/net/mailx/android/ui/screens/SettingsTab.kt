@@ -7,9 +7,12 @@ import android.provider.Settings
 import android.view.autofill.AutofillManager
 import android.widget.Toast
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -19,10 +22,13 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import net.mailx.android.ui.components.*
 import net.mailx.android.ui.model.*
+import net.mailx.android.ui.theme.LocalMailxDarkTheme
 import net.mailx.android.ui.theme.LocalMailxSemanticColors
 import net.mailx.android.ui.theme.MailxAccentPalette
+import net.mailx.android.ui.theme.MailxAliasNoteColor
 import net.mailx.android.ui.theme.MailxIcons
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -44,6 +50,7 @@ fun SettingsTab(
     onToggleDynamicColor: (Boolean) -> Unit,
     onToggleAmoledDark: (Boolean) -> Unit,
     onUpdateAccentPalette: (MailxAccentPalette) -> Unit = {},
+    onUpdateAliasNoteColor: (MailxAliasNoteColor) -> Unit = {},
     onToggleExpressiveMotion: (Boolean) -> Unit = {},
     onToggleReducedMotion: (Boolean) -> Unit = {},
     onSyncDefaults: () -> Unit,
@@ -62,6 +69,7 @@ fun SettingsTab(
     val context = LocalContext.current
     val scheme = MaterialTheme.colorScheme
     val semantics = LocalMailxSemanticColors.current
+    val isDarkTheme = LocalMailxDarkTheme.current
     var showDomainDialog by remember { mutableStateOf(false) }
     var showRecipientDialog by remember { mutableStateOf(false) }
     var showFormatDialog by remember { mutableStateOf(false) }
@@ -82,6 +90,9 @@ fun SettingsTab(
         item(key = "group_appearance") {
             val colorModes = listOf(1 to "Dark", -1 to "System", 0 to "Light")
             val palettes = MailxAccentPalette.entries
+            val noteColors = MailxAliasNoteColor.entries
+            val currentNoteColor = themeState.aliasNoteColor
+            val currentNoteTint = if (isDarkTheme) currentNoteColor.dark else currentNoteColor.light
             MailxSettingsGroupCard {
                 Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
@@ -100,6 +111,36 @@ fun SettingsTab(
                         if (themeState.dynamicColorEnabled) onToggleDynamicColor(false)
                         onUpdateAccentPalette(palettes[it])
                     }, compact = true)
+                }
+                MailxGroupDivider(startIndent = false)
+                Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Text("Alias Note Color", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = scheme.onSurface)
+                        Surface(shape = RoundedCornerShape(6.dp), color = currentNoteTint.copy(alpha = 0.16f)) {
+                            Text(currentNoteColor.label, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = currentNoteTint, modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp))
+                        }
+                    }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        noteColors.forEach { opt ->
+                            val swatch = if (isDarkTheme) opt.dark else opt.light
+                            val selected = opt == currentNoteColor
+                            Box(
+                                modifier = Modifier.size(48.dp).clip(CircleShape).clickable { onUpdateAliasNoteColor(opt) },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(30.dp)
+                                        .clip(CircleShape)
+                                        .background(swatch)
+                                        .then(if (selected) Modifier.border(2.5.dp, scheme.onSurface, CircleShape) else Modifier.border(1.dp, scheme.outlineVariant, CircleShape)),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    if (selected) Icon(MailxIcons.Check, opt.label, tint = if (isDarkTheme) scheme.surface else scheme.onPrimary, modifier = Modifier.size(16.dp))
+                                }
+                            }
+                        }
+                    }
                 }
                 MailxGroupDivider(startIndent = false)
                 MailxSectionRow("Pure Black Surface (AMOLED)", "True #000000 OLED background with matte carbon cards", MailxIcons.Contrast, showSwitch = true, switchChecked = themeState.amoledDarkEnabled, onSwitchChange = onToggleAmoledDark, grouped = true)

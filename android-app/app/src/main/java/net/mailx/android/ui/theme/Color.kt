@@ -13,7 +13,26 @@ enum class MailxAccentPalette(val key: String, val label: String) {
     }
 }
 
+enum class MailxAliasNoteColor(val key: String, val label: String, val dark: Color, val light: Color) {
+    SKY("sky", "Sky", Color(0xFF7DC3F5), Color(0xFF0D5CA8)),
+    AMBER("amber", "Amber", Color(0xFFF0C66B), Color(0xFF8A5A00)),
+    VIOLET("violet", "Violet", Color(0xFFBCA6FA), Color(0xFF5B40B0)),
+    EMERALD("emerald", "Emerald", Color(0xFF63CFA2), Color(0xFF126E4B)),
+    ROSE("rose", "Rose", Color(0xFFF490A4), Color(0xFFB61F3B)),
+    COPPER("copper", "Copper", Color(0xFFEB9E71), Color(0xFFA64818));
+
+    companion object {
+        fun fromKey(raw: String?): MailxAliasNoteColor =
+            entries.firstOrNull { it.key.equals(raw?.trim(), ignoreCase = true) } ?: SKY
+    }
+}
+
 object MailxPalette {
+    val StatusActiveDark = Color(0xFF2ED573)
+    val StatusActiveLight = Color(0xFF15803D)
+    val StatusDisabledDark = Color(0xFFEF5350)
+    val StatusDisabledLight = Color(0xFFC62828)
+
     // ── Carbon Slate v3: Dark Surfaces (90% neutral matte carbon) ──
     val CarbonSurfaceDark = Color(0xFF0D0E11)
     val CarbonContainerLowestDark = Color(0xFF08090B)

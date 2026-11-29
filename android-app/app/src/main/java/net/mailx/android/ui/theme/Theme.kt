@@ -19,6 +19,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 
 val LocalReducedMotion = compositionLocalOf { false }
+val LocalAliasNoteColor = compositionLocalOf { MailxAliasNoteColor.SKY.dark }
+val LocalMailxDarkTheme = compositionLocalOf { true }
 
 @Immutable
 data class MailxSemanticColors(
@@ -249,6 +251,7 @@ fun MailxTheme(
     dynamicColor: Boolean = false,
     amoledDark: Boolean = false,
     accentPalette: MailxAccentPalette = MailxAccentPalette.MONOCHROME,
+    aliasNoteColor: MailxAliasNoteColor = MailxAliasNoteColor.SKY,
     expressiveMotion: Boolean = false,
     reducedMotion: Boolean = false,
     content: @Composable () -> Unit
@@ -287,9 +290,13 @@ fun MailxTheme(
         MotionScheme.expressive()
     }
 
+    val resolvedNoteColor = if (darkTheme) aliasNoteColor.dark else aliasNoteColor.light
+
     CompositionLocalProvider(
         LocalReducedMotion provides reducedMotion,
-        LocalMailxSemanticColors provides semanticColors
+        LocalMailxSemanticColors provides semanticColors,
+        LocalAliasNoteColor provides resolvedNoteColor,
+        LocalMailxDarkTheme provides darkTheme
     ) {
         MaterialExpressiveTheme(
             colorScheme = finalScheme,

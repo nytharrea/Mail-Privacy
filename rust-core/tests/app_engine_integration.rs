@@ -171,15 +171,21 @@ fn app_engine_full_web_session_hydration_navigation_filtering_theme_and_logout()
         Some(false),
         Some(true),
         Some("cobalt".into()),
+        Some("violet".into()),
         Some(true),
         Some(false),
     );
     assert_eq!(themed.theme.dark_mode_mode, 1);
     assert!(themed.theme.amoled_dark_enabled);
     assert_eq!(themed.theme.accent_palette_key, "cobalt");
+    assert_eq!(themed.theme.alias_note_color_key, "violet");
     assert_eq!(
         port.read_utf8("accent_palette_v3").as_deref(),
         Some("cobalt")
+    );
+    assert_eq!(
+        port.read_utf8("alias_note_color_v1").as_deref(),
+        Some("violet")
     );
 
     // CSV export works offline from Rust cache

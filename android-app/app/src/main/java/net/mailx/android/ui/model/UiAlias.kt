@@ -76,6 +76,9 @@ val UiUserStats.sevenDayBlocks: List<Int> get() = dailyPoints.map { it.blocks.to
 val ThemePreferencesRecord.accentPalette: MailxAccentPalette
     get() = MailxAccentPalette.fromKey(accentPaletteKey)
 
+val ThemePreferencesRecord.aliasNoteColor: net.mailx.android.ui.theme.MailxAliasNoteColor
+    get() = net.mailx.android.ui.theme.MailxAliasNoteColor.fromKey(aliasNoteColorKey)
+
 typealias ThemeUiState = ThemePreferencesRecord
 
 enum class MainNavTab(val label: String, val icon: ImageVector, val selectedIcon: ImageVector) {

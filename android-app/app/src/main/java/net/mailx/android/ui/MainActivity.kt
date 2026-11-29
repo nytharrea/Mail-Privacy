@@ -162,7 +162,7 @@ class MainActivity : FragmentActivity() {
             val snap by vm.snapshot.collectAsStateWithLifecycle()
             val theme = snap.theme
             val useDark = when (theme.darkModeMode) { 1 -> true; 0 -> false; else -> isSystemInDarkTheme() }
-            MailxTheme(useDark, theme.dynamicColorEnabled, theme.amoledDarkEnabled, theme.accentPalette, theme.expressiveMotionEnabled, theme.reducedMotionEnabled) {
+            MailxTheme(useDark, theme.dynamicColorEnabled, theme.amoledDarkEnabled, theme.accentPalette, theme.aliasNoteColor, theme.expressiveMotionEnabled, theme.reducedMotionEnabled) {
                 Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                     when {
                         !initialPrefsLoaded -> MailxLaunchScreen()
@@ -356,7 +356,7 @@ fun MailxAppScreen(
                         onUpdateDefaultFromName = vm::updateDefaultFromName, onUpdateIncludeMailxHeader = vm::updateIncludeMailxHeader,
                         onUpdateBlockTrackers = vm::updateBlockTrackers, onUpdateUnsubscribeBehaviour = vm::updateUnsubscribeBehaviour,
                         onUpdateLogIssues = vm::updateLogIssues, onUpdateDarkModeMode = vm::updateDarkModeMode, onToggleDynamicColor = vm::toggleDynamicColor,
-                        onToggleAmoledDark = vm::toggleAmoledDark, onUpdateAccentPalette = vm::updateAccentPalette, onToggleExpressiveMotion = vm::toggleExpressiveMotion,
+                        onToggleAmoledDark = vm::toggleAmoledDark, onUpdateAccentPalette = vm::updateAccentPalette, onUpdateAliasNoteColor = vm::updateAliasNoteColor, onToggleExpressiveMotion = vm::toggleExpressiveMotion,
                         onToggleReducedMotion = vm::toggleReducedMotion, onSyncDefaults = { vm.syncServerDefaults(silent = false) },
                         onOpenReverseAliasTool = { vm.openSheet(ActiveSheet.ReverseSend(firstActiveAlias())) },
                         onOpenTrackersReportSheet = { vm.openSheet(ActiveSheet.TrackersReportSheet()) }, onOpenDiagnosticsSheet = { vm.openSheet(ActiveSheet.DiagnosticsSheet) },
