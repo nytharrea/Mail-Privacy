@@ -22,7 +22,7 @@ privacy ecosystem, notably:
 - SimpleLogin for Android (https://github.com/simple-login/Simple-Login-Android, Apache-2.0)
 
 No source files, brand logos, or icon artwork from those repositories were
-copied into Mail-Privacy; see docs/CREDITS.md for full attribution details.
+copied into Mail-Privacy; see README.md for full attribution details.
 
 Third-Party Packaging Notice:
 Release APKs strip duplicate /META-INF/{AL2.0,LGPL2.1} packaging files; full

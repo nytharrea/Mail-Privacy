@@ -2,9 +2,8 @@
 <resources>
     <color name="mailx_launcher_background">#0B1018</color>
 
-    <!-- Material 3 Light Splash Tokens (Phase 1 pure envelope) -->
-    <color name="splash_background">#F4F7FC</color>
-    <color name="splash_mark_envelope">#152236</color>
+    <!-- Material 3 Light Splash Background -->
+    <color name="splash_background">#F6F7F9</color>
 
     <!-- Carbon Slate v3 Light Widget Tokens -->
     <color name="widget_card_bg">#EFF1F5</color>

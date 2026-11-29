@@ -125,7 +125,7 @@ class MainActivity : FragmentActivity() {
 
     override fun onResume() {
         super.onResume()
-        if (appLocked && !promptShowing) window.decorView.post { if (appLocked) authenticate() }
+        if (splashDone && appLocked && !promptShowing) window.decorView.post { if (appLocked) authenticate() }
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -148,7 +148,6 @@ class MainActivity : FragmentActivity() {
                 biometricEnabled = bio; sessionConfigured = configured
                 if (!initialPrefsLoaded) {
                     initialPrefsLoaded = true; appLocked = bio && configured
-                    if (appLocked && !promptShowing) window.decorView.post { if (appLocked) authenticate() }
                 } else if (!configured) appLocked = false
             }
         }
@@ -166,11 +165,18 @@ class MainActivity : FragmentActivity() {
             val snap by vm.snapshot.collectAsStateWithLifecycle()
             val theme = snap.theme
             val activeIcon = theme.appIcon
+            val storeHydrated = snap.revision > 0uL
             val useDark = when (theme.darkModeMode) { 1 -> true; 0 -> false; else -> isSystemInDarkTheme() }
 
-            LaunchedEffect(initialPrefsLoaded, activeIcon) {
-                if (initialPrefsLoaded) {
+            LaunchedEffect(storeHydrated, activeIcon) {
+                if (storeHydrated) {
                     MailxLauncherIconManager.applyAppIcon(this@MainActivity, activeIcon)
+                }
+            }
+
+            LaunchedEffect(splashDone, appLocked, sessionConfigured) {
+                if (splashDone && appLocked && sessionConfigured && !promptShowing) {
+                    window.decorView.post { if (appLocked && !promptShowing) authenticate() }
                 }
             }
 
@@ -210,8 +216,8 @@ class MainActivity : FragmentActivity() {
 
                         AnimatedVisibility(
                             visible = !initialPrefsLoaded || !splashDone,
-                            enter = fadeIn(tween(140)),
-                            exit = fadeOut(tween(if (theme.reducedMotionEnabled) 0 else 260))
+                            enter = fadeIn(tween(120)),
+                            exit = fadeOut(tween(if (theme.reducedMotionEnabled) 0 else 220))
                         ) {
                             MailxLaunchScreen(
                                 appIcon = activeIcon,
@@ -238,43 +244,51 @@ private fun MailxLaunchScreen(
 ) {
     val scheme = MaterialTheme.colorScheme
     val emphasizedDecel = remember { CubicBezierEasing(0.05f, 0.7f, 0.1f, 1.0f) }
+    val currentOnFinished by rememberUpdatedState(onFinished)
 
     val entryAnim = remember(replayToken) { Animatable(if (reducedMotion) 1f else 0f) }
     val slashAnim = remember(replayToken) { Animatable(if (reducedMotion) 1f else 0f) }
     val accentAnim = remember(replayToken) { Animatable(if (reducedMotion) 1f else 0f) }
     val pulseAnim = remember(replayToken) { Animatable(1f) }
     val wordmarkAnim = remember(replayToken) { Animatable(if (reducedMotion) 1f else 0f) }
+    var animFinished by remember(replayToken) { mutableStateOf(false) }
 
     LaunchedEffect(replayToken, reducedMotion) {
+        animFinished = false
         if (reducedMotion) {
             entryAnim.snapTo(1f)
             slashAnim.snapTo(1f)
             accentAnim.snapTo(1f)
             pulseAnim.snapTo(1f)
             wordmarkAnim.snapTo(1f)
-            delay(180)
+            delay(160)
         } else {
-            // Phase 1 (0..380ms): Pure intact envelope appears cleanly WITHOUT the red slash
-            entryAnim.animateTo(1f, tween(380, easing = emphasizedDecel))
-            delay(45)
-            // Phase 2 (425..840ms): Diagonal red slash sweeps top-right -> bottom-left,
+            // Phase 1 (0..340ms): Pure intact envelope appears cleanly WITHOUT the red slash
+            entryAnim.animateTo(1f, tween(340, easing = emphasizedDecel))
+            delay(40)
+            // Phase 2 (380..760ms): Diagonal red slash sweeps top-right -> bottom-left,
             // igniting the upper-left corner & inward '>' chevron + micro Material spring settle
             launch {
-                delay(75)
-                accentAnim.animateTo(1f, tween(270, easing = emphasizedDecel))
+                delay(70)
+                accentAnim.animateTo(1f, tween(250, easing = emphasizedDecel))
             }
             launch {
-                delay(250)
-                pulseAnim.animateTo(1.038f, tween(130, easing = FastOutSlowInEasing))
-                pulseAnim.animateTo(1f, tween(170, easing = emphasizedDecel))
+                delay(230)
+                pulseAnim.animateTo(1.038f, tween(120, easing = FastOutSlowInEasing))
+                pulseAnim.animateTo(1f, tween(160, easing = emphasizedDecel))
             }
-            slashAnim.animateTo(1f, tween(390, easing = emphasizedDecel))
-            // Phase 3 (815..1140ms): Mailx wordmark & privacy subtitle glide cleanly into place
-            wordmarkAnim.animateTo(1f, tween(310, easing = emphasizedDecel))
-            delay(160)
+            slashAnim.animateTo(1f, tween(370, easing = emphasizedDecel))
+            // Phase 3 (750..1040ms): Mailx wordmark & privacy subtitle glide cleanly into place
+            wordmarkAnim.animateTo(1f, tween(280, easing = emphasizedDecel))
+            delay(140)
         }
-        while (!readyToExit) delay(30)
-        onFinished()
+        animFinished = true
+    }
+
+    LaunchedEffect(animFinished, readyToExit) {
+        if (animFinished && readyToExit) {
+            currentOnFinished()
+        }
     }
 
     val iconScale = (0.84f + 0.16f * entryAnim.value) * pulseAnim.value

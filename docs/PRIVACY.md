@@ -1,0 +1,39 @@
+# Privacy & Security
+
+Mailx for Android is built to protect your inbox without collecting anything about you.
+
+---
+
+## What Data Leaves Your Device?
+
+- **Only your Mailx server:** The app connects **only** over HTTPS (`https://`) to the IVPN Mailx server you choose (`api.mailx.net` or your own self-hosted URL).
+- **No third-party servers:** Zero analytics, zero crash reporting, zero advertising SDKs, zero Google Play Services, and zero external font downloads.
+- **Strict redirects:** Your credentials are never forwarded to another domain if a server redirects unexpectedly.
+
+---
+
+## How Your Data Is Protected on Your Phone
+
+- **Hardware-Backed Encryption:** Tokens, API keys, and cached alias data are stored inside an AES-256-GCM encrypted store wrapped by Android Keystore (StrongBox / TEE when available on your device).
+- **No Cloud Auto-Backup:** Android cloud backup is disabled (`allowBackup="false"`), so sensitive session keys are never silently uploaded to Google Drive.
+- **Biometric App Lock:** You can require your fingerprint, face unlock, or device PIN whenever reopening the app. Recents screenshots are automatically hidden on Android 13+.
+- **Password-Protected Local Backups:** Export your settings into an encrypted local backup file protected with your own passphrase (minimum 12 characters). When restoring on a new phone, biometric lock and system search remain off until you explicitly re-enable them.
+- **Offline Privacy Tools:** Decoding `mailx.net/trackers-report` links, inspecting OpenPGP keys, checking DNS templates, analyzing bounce logs, and testing routing rules all happen locally on your device.
+
+---
+
+## Permissions Explained
+
+| Permission | Why It Is Requested | Optional? |
+|---|---|---|
+| **Internet** | Connect to your IVPN Mailx server to sync aliases, recipients, domains, and rules | Required |
+| **Notifications** *(Android 13+)* | Alert you when a watched alias receives new forwarded emails | Optional (only if you enable Alias Watch) |
+| **Biometrics** | Unlock the app with fingerprint/face when App Lock is turned on | Optional |
+
+- **System Search & Shortcuts** (*Settings → Alias System Search & Shortcuts*) is **off by default** so alias addresses are never exposed to Android's system search unless you opt in. Turning it off wipes all indexed aliases immediately.
+
+---
+
+## Independence Notice
+
+**Mailx for Android** (`nytharrea/Mail-Privacy`) is an independent, `GPL-3.0-only` open-source community client for [IVPN Mailx](https://github.com/ivpn/mailx). It is not affiliated with, sponsored by, or endorsed by IVPN, addy.io, or SimpleLogin.

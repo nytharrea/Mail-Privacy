@@ -1,32 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Transparent vector placeholder so Android 12+ (including Samsung One UI) shows only the solid splash background before Compose plays MailxLaunchScreen. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <group
-        android:pivotX="54"
-        android:pivotY="54"
-        android:scaleX="0.72"
-        android:scaleY="0.72">
-        <path
-            android:fillColor="@android:color/transparent"
-            android:strokeColor="@color/splash_mark_envelope"
-            android:strokeWidth="5.3"
-            android:strokeLineJoin="round"
-            android:pathData="M24.45,29.65 H83.45 A3.8,3.8 0 0,1 87.25,33.45 V74.45 A3.8,3.8 0 0,1 83.45,78.25 H24.45 A3.8,3.8 0 0,1 20.65,74.45 V33.45 A3.8,3.8 0 0,1 24.45,29.65 Z" />
-        <path
-            android:fillColor="@android:color/transparent"
-            android:strokeColor="@color/splash_mark_envelope"
-            android:strokeWidth="5.3"
-            android:strokeLineCap="butt"
-            android:pathData="M20.65,78.15 L44.4,54.4 M87.25,78.15 L63.5,54.4" />
-        <path
-            android:fillColor="@android:color/transparent"
-            android:strokeColor="@color/splash_mark_envelope"
-            android:strokeWidth="5.3"
-            android:strokeLineCap="butt"
-            android:strokeLineJoin="miter"
-            android:pathData="M20.65,30.65 L54.0,64.0 L87.25,30.65" />
-    </group>
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M0,0 h1 v1 h-1 z" />
 </vector>

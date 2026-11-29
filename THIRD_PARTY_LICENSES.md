@@ -31,4 +31,4 @@ Because `android-app/app/build.gradle.kts` excludes duplicate `/META-INF/{AL2.0,
 
 ## Ecosystem Credits & Inspiration
 
-See [`docs/CREDITS.md`](docs/CREDITS.md) for upstream API references and UX/workflow acknowledgments for [IVPN Mailx](https://github.com/ivpn/mailx) (`GPL-3.0`), [addy.io for Android](https://github.com/anonaddy/addy-android) (`MIT`), and [SimpleLogin for Android](https://github.com/simple-login/Simple-Login-Android) (`Apache-2.0`).
+See [`README.md`](README.md#credits--special-thanks) for upstream API references and UX/workflow acknowledgments for [IVPN Mailx](https://github.com/ivpn/mailx) (`GPL-3.0`), [addy.io for Android](https://github.com/anonaddy/addy-android) (`MIT`), and [SimpleLogin for Android](https://github.com/simple-login/Simple-Login-Android) (`Apache-2.0`).
