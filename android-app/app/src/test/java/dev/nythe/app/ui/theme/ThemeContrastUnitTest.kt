@@ -2,35 +2,17 @@ package dev.nythe.app.ui.theme
 
 import androidx.compose.material3.ColorScheme
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
+import dev.nythe.app.core.uniffi.uniffiWcagContrastRatio
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import kotlin.math.max
-import kotlin.math.min
-import kotlin.math.pow
 
 class ThemeContrastUnitTest {
 
-    private fun linearize(channel: Float): Double {
-        val c = channel.toDouble()
-        return if (c <= 0.03928) c / 12.92 else ((c + 0.055) / 1.055).pow(2.4)
-    }
+    private fun contrastRatio(foreground: Color, background: Color): Double =
+        uniffiWcagContrastRatio(foreground.toArgb().toUInt(), background.toArgb().toUInt())
 
-    private fun relativeLuminance(color: Color): Double =
-        0.2126 * linearize(color.red) +
-            0.7152 * linearize(color.green) +
-            0.0722 * linearize(color.blue)
-
-    private fun contrastRatio(foreground: Color, background: Color): Double {
-        val l1 = relativeLuminance(foreground)
-        val l2 = relativeLuminance(background)
-        return (max(l1, l2) + 0.05) / (min(l1, l2) + 0.05)
-    }
-
-    private fun verifyAllPairs(
-        mode: String,
-        scheme: ColorScheme,
-        semantic: NytheSemanticColors
-    ) {
+    private fun verifyAllPairs(mode: String, scheme: ColorScheme, semantic: NytheSemanticColors) {
         val checks = listOf(
             Triple("onSurface/surface", scheme.onSurface to scheme.surface, 4.5),
             Triple("onSurfaceVariant/surface", scheme.onSurfaceVariant to scheme.surface, 4.5),
@@ -57,61 +39,39 @@ class ThemeContrastUnitTest {
         )
         for ((label, pair, target) in checks) {
             val ratio = contrastRatio(pair.first, pair.second)
-            assertTrue(
-                "$mode $label contrast %.2f is below %.1f".format(ratio, target),
-                ratio >= target
-            )
+            assertTrue("$mode $label contrast %.2f is below %.1f".format(ratio, target), ratio >= target)
         }
     }
 
     @Test
     fun allDarkAccentSchemesMeetEveryWcagContrastTarget() {
         for (accent in NytheAccentPalette.entries) {
-            verifyAllPairs(
-                "Dark/${accent.key}",
-                carbonSlateDarkColorScheme(accent),
-                carbonSlateDarkSemanticColors()
-            )
+            verifyAllPairs("Dark/${accent.key}", carbonSlateDarkColorScheme(accent), carbonSlateDarkSemanticColors())
         }
     }
 
     @Test
     fun allLightAccentSchemesMeetEveryWcagContrastTarget() {
         for (accent in NytheAccentPalette.entries) {
-            verifyAllPairs(
-                "Light/${accent.key}",
-                carbonSlateLightColorScheme(accent),
-                carbonSlateLightSemanticColors()
-            )
+            verifyAllPairs("Light/${accent.key}", carbonSlateLightColorScheme(accent), carbonSlateLightSemanticColors())
         }
     }
 
     @Test
     fun allAmoledAccentSchemesMeetEveryWcagContrastTarget() {
         for (accent in NytheAccentPalette.entries) {
-            verifyAllPairs(
-                "AMOLED/${accent.key}",
-                carbonSlateAmoledColorScheme(carbonSlateDarkColorScheme(accent)),
-                carbonSlateDarkSemanticColors()
-            )
+            verifyAllPairs("AMOLED/${accent.key}", carbonSlateAmoledColorScheme(carbonSlateDarkColorScheme(accent)), carbonSlateDarkSemanticColors())
         }
     }
 
     @Test
     fun typographyMeetsMinimumTwelveSpFloor() {
         val styles = listOf(
-            NytheTypography.bodyLarge,
-            NytheTypography.bodyMedium,
-            NytheTypography.bodySmall,
-            NytheTypography.labelLarge,
-            NytheTypography.labelMedium,
-            NytheTypography.labelSmall,
-            NytheAddressStyle,
-            NytheMonoCounterStyle
+            NytheTypography.bodyLarge, NytheTypography.bodyMedium, NytheTypography.bodySmall,
+            NytheTypography.labelLarge, NytheTypography.labelMedium, NytheTypography.labelSmall,
+            NytheAddressStyle, NytheMonoCounterStyle
         )
-        for (style in styles) {
-            assertTrue("Font size ${style.fontSize} below 12sp", style.fontSize.value >= 12f)
-        }
+        for (style in styles) assertTrue("Font size ${style.fontSize} below 12sp", style.fontSize.value >= 12f)
     }
 
     @Test
@@ -128,10 +88,7 @@ class ThemeContrastUnitTest {
                 Triple("light slash", icon.lightSlash, icon.lightBg)
             )) {
                 val ratio = contrastRatio(fg, bg)
-                assertTrue(
-                    "AppIcon/${icon.key} $label contrast %.2f is below 3.0".format(ratio),
-                    ratio >= 3.0
-                )
+                assertTrue("AppIcon/${icon.key} $label contrast %.2f is below 3.0".format(ratio), ratio >= 3.0)
             }
         }
     }

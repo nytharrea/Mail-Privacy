@@ -14,12 +14,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import dev.nythe.app.core.uniffi.AliasCreateDraftRecord
-import dev.nythe.app.core.uniffi.uniffiAliasFormatCatalog
-import dev.nythe.app.core.uniffi.uniffiBuildAliasCreateJson
-import dev.nythe.app.core.uniffi.uniffiRandomSuffix
-import dev.nythe.app.core.uniffi.uniffiValidateWildcardSuffix
+import dev.nythe.app.core.uniffi.*
 import dev.nythe.app.ui.components.*
 import dev.nythe.app.ui.model.DefaultsUiState
 import dev.nythe.app.ui.model.UiCustomDomain
@@ -51,27 +46,19 @@ fun AddAliasBottomSheet(
     var wildcardDelimiter by remember { mutableStateOf(".") }
     var description by remember { mutableStateOf("") }
     var fromName by remember { mutableStateOf(defaultsState.defaultFromName) }
-    var selectedRecipients by remember {
-        mutableStateOf(defaultsState.defaultRecipient.split(",").map { it.trim() }.filter { it.isNotEmpty() }.toSet())
-    }
+    var recipientsCsv by remember { mutableStateOf(defaultsState.defaultRecipient) }
     var isSubmitting by remember { mutableStateOf(false) }
 
     val matchingCustomDomain = remember(selectedDomain, customDomains) {
         customDomains.find { it.name.equals(selectedDomain, ignoreCase = true) }
     }
     LaunchedEffect(selectedDomain, selectedFormat) {
-        if (selectedFormat == "wildcard") {
-            onFetchWildcardDomainInfo(matchingCustomDomain?.id?.ifBlank { selectedDomain } ?: selectedDomain)
-        }
+        if (selectedFormat == "wildcard") onFetchWildcardDomainInfo(matchingCustomDomain?.id?.ifBlank { selectedDomain } ?: selectedDomain)
     }
 
     val wildcardSuffixValid = remember(wildcardLocalPart) { uniffiValidateWildcardSuffix(wildcardLocalPart) }
 
-    NytheSheetScaffold(
-        title = "Create New Alias",
-        subtitle = "Select domain, generation format, and forwarding destination",
-        onDismiss = onDismiss
-    ) {
+    NytheSheetScaffold("Create New Alias", "Select domain, generation format, and forwarding destination", onDismiss = onDismiss) {
         Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text("Domain", style = MaterialTheme.typography.labelLarge, color = scheme.onSurfaceVariant)
@@ -109,19 +96,8 @@ fun AddAliasBottomSheet(
 
             AnimatedVisibility(visible = selectedFormat == "custom") {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    OutlinedTextField(
-                        value = customLocalPart,
-                        onValueChange = { customLocalPart = it.trim() },
-                        label = { Text("Custom Local Part (1-64 chars)") },
-                        suffix = { Text("@$selectedDomain") },
-                        singleLine = true,
-                        shape = RoundedCornerShape(14.dp),
-                        colors = nytheTextFieldColors(),
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    if (matchingCustomDomain == null) {
-                        Text("Custom local parts require a verified custom domain.", style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant)
-                    }
+                    OutlinedTextField(customLocalPart, { customLocalPart = it.trim() }, label = { Text("Custom Local Part (1-64 chars)") }, suffix = { Text("@$selectedDomain") }, singleLine = true, shape = RoundedCornerShape(14.dp), colors = nytheTextFieldColors(), modifier = Modifier.fillMaxWidth())
+                    if (matchingCustomDomain == null) Text("Custom local parts require a verified custom domain.", style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant)
                 }
             }
 
@@ -129,36 +105,27 @@ fun AddAliasBottomSheet(
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                         NytheSegmentedControl(listOf("*.", "*+"), if (wildcardDelimiter == ".") 0 else 1, { wildcardDelimiter = if (it == 0) "." else "+" }, compact = true, modifier = Modifier.width(108.dp))
-                        NytheInputField(
-                            value = wildcardLocalPart,
-                            onValueChange = { wildcardLocalPart = it.filter { ch -> ch.isLetterOrDigit() }.take(12) },
-                            label = "Suffix (6-12 chars)",
-                            trailingIcon = {
-                                IconButton(onClick = { wildcardLocalPart = uniffiRandomSuffix(8u) }, modifier = Modifier.size(48.dp)) {
-                                    Icon(NytheIcons.RefreshCw, "Random Suffix", modifier = Modifier.size(18.dp))
-                                }
-                            },
-                            modifier = Modifier.weight(1f)
-                        )
+                        NytheInputField(wildcardLocalPart, { wildcardLocalPart = uniffiSanitizeWildcardLocalPart(it) }, label = "Suffix (6-12 chars)", trailingIcon = {
+                            IconButton(onClick = { wildcardLocalPart = uniffiRandomSuffix(8u) }, modifier = Modifier.size(48.dp)) { Icon(NytheIcons.RefreshCw, "Random Suffix", modifier = Modifier.size(18.dp)) }
+                        }, modifier = Modifier.weight(1f))
                     }
                     Text("Pattern: *${wildcardDelimiter}${wildcardLocalPart}@$selectedDomain (${wildcardDomainInfo.count}/${wildcardDomainInfo.limit} used)", style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace, color = if (wildcardDomainInfo.isAtLimit) scheme.error else semantics.relay)
                 }
             }
 
             NytheInputField(description, { description = it }, label = "Description / Service Note (Optional)")
-            NytheQuickNotePresetsRow(selectedNote = description, onSelect = { description = it })
+            NytheQuickNotePresetsRow(description, { description = it })
             NytheInputField(fromName, { fromName = it }, label = "Sender Display Name (Optional)")
 
             if (defaultsState.availableRecipients.isNotEmpty()) {
+                val activeRecipients = uniffiParseCsvItems(recipientsCsv).toSet()
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text("Forwarding Recipients", style = MaterialTheme.typography.labelLarge, color = scheme.onSurfaceVariant)
                     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         defaultsState.availableRecipients.forEach { rec ->
-                            val checked = rec in selectedRecipients
+                            val checked = rec in activeRecipients
                             NytheSelectChip(rec, checked, if (checked) scheme.primaryContainer else scheme.surfaceContainer, if (checked) scheme.onPrimaryContainer else scheme.onSurface, if (checked) scheme.primary else scheme.outlineVariant, showCheck = true) {
-                                val next = selectedRecipients.toMutableSet()
-                                if (checked) { if (next.size > 1) next.remove(rec) } else next.add(rec)
-                                selectedRecipients = next
+                                recipientsCsv = uniffiToggleCsvItem(recipientsCsv, rec, true)
                             }
                         }
                     }
@@ -166,31 +133,15 @@ fun AddAliasBottomSheet(
             }
 
             NythePrimaryButton(
-                text = if (isSubmitting) "Creating..." else "Create & Copy",
-                icon = NytheIcons.Copy,
+                text = if (isSubmitting) "Creating..." else "Create & Copy", icon = NytheIcons.Copy,
                 enabled = !isSubmitting && (selectedFormat != "custom" || customLocalPart.isNotBlank()) && (selectedFormat != "wildcard" || wildcardSuffixValid),
                 onClick = {
                     val built = uniffiBuildAliasCreateJson(
-                        AliasCreateDraftRecord(
-                            selectedDomain = selectedDomain,
-                            resolvedDomainParam = matchingCustomDomain?.id?.ifBlank { selectedDomain } ?: selectedDomain,
-                            format = selectedFormat,
-                            customLocalPart = customLocalPart,
-                            wildcardDelimiter = wildcardDelimiter,
-                            wildcardLocalPart = wildcardLocalPart,
-                            description = description,
-                            fromName = fromName,
-                            recipients = selectedRecipients.toList(),
-                            defaultRecipient = defaultsState.defaultRecipient
-                        )
+                        AliasCreateDraftRecord(selectedDomain, matchingCustomDomain?.id?.ifBlank { selectedDomain } ?: selectedDomain, selectedFormat, customLocalPart, wildcardDelimiter, wildcardLocalPart, description, fromName, uniffiParseCsvItems(recipientsCsv), defaultsState.defaultRecipient)
                     )
-                    if (built.ok) {
-                        isSubmitting = true
-                        onCreateAlias(built.requestJson)
-                    }
+                    if (built.ok) { isSubmitting = true; onCreateAlias(built.requestJson) }
                 },
-                modifier = Modifier.fillMaxWidth(),
-                height = 50.dp
+                modifier = Modifier.fillMaxWidth(), height = 50.dp
             )
         }
     }

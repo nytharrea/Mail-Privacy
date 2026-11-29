@@ -103,6 +103,87 @@ fn is_deleted(alias: &Value) -> bool {
         .is_some_and(|value| !value.is_null() && !value.as_str().unwrap_or_default().is_empty())
 }
 
+pub const MAX_WATCHED_ALIASES: usize = 25;
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct WatchedAliasUpdate {
+    pub updated: bool,
+    pub watched_ids_json: String,
+    pub previous_aliases_json: Option<String>,
+}
+
+/// Parses the persisted JSON array of watched alias IDs, trimming blanks and deduplicating.
+pub fn parse_watched_alias_ids_json(raw_json: &str) -> Vec<String> {
+    let Ok(Value::Array(arr)) = serde_json::from_str::<Value>(raw_json) else {
+        return Vec::new();
+    };
+    let mut ids: Vec<String> = arr
+        .into_iter()
+        .filter_map(|v| v.as_str().map(|s| s.trim().to_string()))
+        .filter(|s| !s.is_empty())
+        .collect();
+    ids.sort();
+    ids.dedup();
+    ids
+}
+
+/// Toggles an alias ID in the watched set, enforcing the 25-alias limit and pruning
+/// the unwatch baseline from `previous_aliases_json` when disabling watch.
+pub fn update_watched_alias_state(
+    current_ids_json: &str,
+    previous_aliases_json: &str,
+    alias_id: &str,
+    watched: bool,
+) -> WatchedAliasUpdate {
+    let normalized = alias_id.trim();
+    if normalized.is_empty() {
+        return WatchedAliasUpdate {
+            updated: false,
+            watched_ids_json: current_ids_json.to_string(),
+            previous_aliases_json: None,
+        };
+    }
+
+    let mut ids = parse_watched_alias_ids_json(current_ids_json);
+    let already_present = ids.iter().any(|id| id == normalized);
+    if watched && !already_present && ids.len() >= MAX_WATCHED_ALIASES {
+        return WatchedAliasUpdate {
+            updated: false,
+            watched_ids_json: current_ids_json.to_string(),
+            previous_aliases_json: None,
+        };
+    }
+
+    if watched {
+        if !already_present {
+            ids.push(normalized.to_string());
+            ids.sort();
+        }
+    } else {
+        ids.retain(|id| id != normalized);
+    }
+
+    let next_ids_json = serde_json::to_string(&ids).unwrap_or_else(|_| "[]".to_string());
+    let next_previous = if !watched {
+        let filtered: Vec<Value> = match serde_json::from_str::<Value>(previous_aliases_json) {
+            Ok(Value::Array(items)) => items
+                .into_iter()
+                .filter(|item| item.get("id").and_then(Value::as_str) != Some(normalized))
+                .collect(),
+            _ => Vec::new(),
+        };
+        Some(serde_json::to_string(&filtered).unwrap_or_else(|_| "[]".to_string()))
+    } else {
+        None
+    };
+
+    WatchedAliasUpdate {
+        updated: true,
+        watched_ids_json: next_ids_json,
+        previous_aliases_json: next_previous,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -169,5 +250,30 @@ mod tests {
     #[test]
     fn rejects_non_array_input() {
         assert!(detect_alias_watch_events(&json!({}), &json!([]), &[]).is_err());
+    }
+
+    #[test]
+    fn watched_alias_state_enforces_cap_and_prunes_baseline() {
+        let added = update_watched_alias_state("[]", "[]", "a1", true);
+        assert!(added.updated);
+        assert_eq!(added.watched_ids_json, r#"["a1"]"#);
+        assert!(added.previous_aliases_json.is_none());
+
+        let removed = update_watched_alias_state(
+            r#"["a1","a2"]"#,
+            r#"[{"id":"a1","forwards":3},{"id":"a2","forwards":1}]"#,
+            "a1",
+            false,
+        );
+        assert!(removed.updated);
+        assert_eq!(removed.watched_ids_json, r#"["a2"]"#);
+        assert!(!removed.previous_aliases_json.unwrap().contains("a1"));
+
+        let full: Vec<String> = (0..MAX_WATCHED_ALIASES)
+            .map(|i| format!("id_{i}"))
+            .collect();
+        let full_json = serde_json::to_string(&full).unwrap();
+        let denied = update_watched_alias_state(&full_json, "[]", "id_overflow", true);
+        assert!(!denied.updated);
     }
 }

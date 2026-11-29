@@ -1,30 +1,14 @@
 package dev.nythe.app.ui.sheets
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import android.content.Context
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
-import dev.nythe.app.ui.components.NythePrimaryButton
-import dev.nythe.app.ui.components.NytheSheetScaffold
-import dev.nythe.app.ui.components.NytheTonalButton
-import dev.nythe.app.ui.components.nytheTextFieldColors
+import dev.nythe.app.core.uniffi.uniffiPresentStepUpPrompt
+import dev.nythe.app.ui.components.*
 import dev.nythe.app.ui.model.StepUpPendingAction
 import dev.nythe.app.ui.theme.NytheIcons
 
@@ -34,83 +18,43 @@ fun StepUpAuthBottomSheet(
     hasPassword: Boolean,
     hasPasskeys: Boolean,
     onVerifyPassword: (String) -> Unit,
-    onVerifyPasskey: (android.content.Context) -> Unit,
+    onVerifyPasskey: (Context) -> Unit,
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
     var password by remember { mutableStateOf("") }
     var showPassword by remember { mutableStateOf(false) }
-
-    val subtitle = when (pendingAction) {
-        is StepUpPendingAction.ChangeEmail ->
-            "Confirm your identity to update your primary email to ${pendingAction.newEmail}."
-        StepUpPendingAction.RequestDeleteAccount ->
-            "Confirm your identity before requesting account deletion."
+    val prompt = remember(pendingAction, hasPassword, hasPasskeys) {
+        when (pendingAction) {
+            is StepUpPendingAction.ChangeEmail -> uniffiPresentStepUpPrompt("change_email", pendingAction.newEmail, hasPassword, hasPasskeys)
+            StepUpPendingAction.RequestDeleteAccount -> uniffiPresentStepUpPrompt("delete_account", "", hasPassword, hasPasskeys)
+        }
     }
 
-    NytheSheetScaffold(
-        title = "Verify Your Identity",
-        subtitle = subtitle,
-        onDismiss = onDismiss
-    ) {
-        Column(
-            modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            if (hasPasskeys || !hasPassword) {
-                NythePrimaryButton(
-                    text = "Verify with Passkey",
-                    icon = NytheIcons.Key,
-                    onClick = { onVerifyPasskey(context) },
-                    modifier = Modifier.fillMaxWidth()
-                )
+    NytheSheetScaffold(prompt.title, prompt.subtitle, onDismiss = onDismiss) {
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            if (prompt.showPasskeyCta) {
+                NythePrimaryButton("Verify with Passkey", { onVerifyPasskey(context) }, Modifier.fillMaxWidth(), NytheIcons.Key)
             }
-
             if (hasPassword) {
-                if (hasPasskeys) {
-                    Text(
-                        text = "Or confirm with your account password",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                if (prompt.showPasswordOrDivider) {
+                    Text("Or confirm with your account password", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                OutlinedTextField(
-                    value = password,
-                    onValueChange = { password = it },
-                    label = { Text("Current password") },
-                    singleLine = true,
-                    visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
+                NytheInputField(
+                    password, { password = it }, label = "Current password", isPassword = !showPassword,
                     trailingIcon = {
                         IconButton(onClick = { showPassword = !showPassword }) {
-                            Icon(
-                                imageVector = if (showPassword) NytheIcons.EyeOff else NytheIcons.Eye,
-                                contentDescription = if (showPassword) "Hide password" else "Show password"
-                            )
+                            Icon(if (showPassword) NytheIcons.EyeOff else NytheIcons.Eye, if (showPassword) "Hide password" else "Show password")
                         }
-                    },
-                    shape = RoundedCornerShape(12.dp),
-                    colors = nytheTextFieldColors(),
-                    modifier = Modifier.fillMaxWidth()
+                    }
                 )
-                if (hasPasskeys) {
-                    NytheTonalButton(
-                        text = "Verify with Password",
-                        icon = NytheIcons.Lock,
-                        enabled = password.isNotEmpty(),
-                        onClick = { onVerifyPassword(password) },
-                        modifier = Modifier.fillMaxWidth()
-                    )
+                if (prompt.passwordButtonPrimary) {
+                    NythePrimaryButton("Verify with Password", { onVerifyPassword(password) }, Modifier.fillMaxWidth(), NytheIcons.Lock, password.isNotEmpty())
                 } else {
-                    NythePrimaryButton(
-                        text = "Verify with Password",
-                        icon = NytheIcons.Lock,
-                        enabled = password.isNotEmpty(),
-                        onClick = { onVerifyPassword(password) },
-                        modifier = Modifier.fillMaxWidth()
-                    )
+                    NytheTonalButton("Verify with Password", { onVerifyPassword(password) }, Modifier.fillMaxWidth(), NytheIcons.Lock, password.isNotEmpty())
                 }
             }
-            Spacer(modifier = Modifier.height(4.dp))
+            Spacer(Modifier.height(4.dp))
         }
     }
 }

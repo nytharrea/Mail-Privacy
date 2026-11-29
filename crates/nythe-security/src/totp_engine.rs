@@ -70,6 +70,67 @@ pub fn generate_totp_code_at(
     Ok(format!("{:0width$}", otp, width = clean_digits as usize))
 }
 
+/// Percent-encodes a UTF-8 string according to RFC 3986 unreserved characters.
+pub fn percent_encode_rfc3986(input: &str) -> String {
+    let mut out = String::with_capacity(input.len());
+    for byte in input.as_bytes() {
+        let unreserved = byte.is_ascii_alphanumeric() || matches!(*byte, b'-' | b'_' | b'.' | b'~');
+        if unreserved {
+            out.push(*byte as char);
+        } else {
+            out.push('%');
+            let hi = (byte >> 4) & 0x0F;
+            let lo = byte & 0x0F;
+            let hex_char = |n: u8| -> char {
+                if n < 10 {
+                    (b'0' + n) as char
+                } else {
+                    (b'A' + (n - 10)) as char
+                }
+            };
+            out.push(hex_char(hi));
+            out.push(hex_char(lo));
+        }
+    }
+    out
+}
+
+/// Builds a canonical RFC-6238 `otpauth://totp/...` provisioning URI when the server
+/// provides only a raw Base32 secret.
+pub fn build_totp_otpauth_uri(
+    existing_uri: &str,
+    account_email: &str,
+    secret_base32: &str,
+    issuer: &str,
+) -> String {
+    let trimmed_existing = existing_uri.trim();
+    if !trimmed_existing.is_empty() {
+        return trimmed_existing.to_string();
+    }
+    let clean_issuer = issuer.trim();
+    let effective_issuer = if clean_issuer.is_empty() {
+        "Nythe"
+    } else {
+        clean_issuer
+    };
+    let clean_account = account_email.trim();
+    let effective_account = if clean_account.is_empty() {
+        effective_issuer
+    } else {
+        clean_account
+    };
+    let clean_secret: String = secret_base32
+        .chars()
+        .filter(|c| !c.is_whitespace() && *c != '-')
+        .map(|c| c.to_ascii_uppercase())
+        .collect();
+    let encoded_issuer = percent_encode_rfc3986(effective_issuer);
+    let encoded_account = percent_encode_rfc3986(effective_account);
+    format!(
+        "otpauth://totp/{encoded_issuer}:{encoded_account}?secret={clean_secret}&issuer={encoded_issuer}"
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -169,5 +230,23 @@ mod tests {
         assert!(decode_base32_rfc4648("ABC1").is_err());
         assert!(decode_base32_rfc4648("ABC!").is_err());
         assert!(generate_totp_code_at("not base32 !", 0, 30, 6).is_err());
+    }
+
+    #[test]
+    fn otpauth_uri_encodes_rfc3986_and_preserves_existing_uri() {
+        assert_eq!(
+            build_totp_otpauth_uri("otpauth://totp/Custom?secret=AAA", "a@b.c", "BBB", "Nythe"),
+            "otpauth://totp/Custom?secret=AAA"
+        );
+        let built = build_totp_otpauth_uri("", "ops+tag@example.com", "jbsw-y3dp", "Nythe");
+        assert_eq!(
+            built,
+            "otpauth://totp/Nythe:ops%2Btag%40example.com?secret=JBSWY3DP&issuer=Nythe"
+        );
+        let fallback = build_totp_otpauth_uri("", "  ", "JBSWY3DP", "");
+        assert_eq!(
+            fallback,
+            "otpauth://totp/Nythe:Nythe?secret=JBSWY3DP&issuer=Nythe"
+        );
     }
 }

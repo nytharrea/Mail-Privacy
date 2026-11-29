@@ -5,3 +5,4 @@ pub mod pgp_inspector;
 pub mod rules_engine;
 pub mod secure_store;
 pub mod totp_engine;
+pub mod webauthn;

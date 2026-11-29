@@ -85,7 +85,11 @@ fun NytheInputField(
     singleLine: Boolean = true,
     minLines: Int = 1,
     maxLines: Int = if (singleLine) 1 else 9,
+    leadingIcon: (@Composable () -> Unit)? = null,
     trailingIcon: (@Composable () -> Unit)? = null,
+    keyboardOptions: androidx.compose.foundation.text.KeyboardOptions = androidx.compose.foundation.text.KeyboardOptions.Default,
+    keyboardActions: androidx.compose.foundation.text.KeyboardActions = androidx.compose.foundation.text.KeyboardActions.Default,
+    cornerRadius: Dp = 12.dp,
     modifier: Modifier = Modifier
 ) {
     OutlinedTextField(
@@ -98,8 +102,11 @@ fun NytheInputField(
         singleLine = singleLine,
         minLines = minLines,
         maxLines = maxLines,
+        leadingIcon = leadingIcon,
         trailingIcon = trailingIcon,
-        shape = RoundedCornerShape(12.dp),
+        keyboardOptions = keyboardOptions,
+        keyboardActions = keyboardActions,
+        shape = RoundedCornerShape(cornerRadius),
         colors = nytheTextFieldColors(),
         modifier = modifier.fillMaxWidth()
     )
@@ -209,4 +216,61 @@ fun NytheQuickNotePresetsRow(
             }
         }
     }
+}
+
+@Composable
+fun resolveSchemaToneColor(tone: String): Color {
+    val scheme = MaterialTheme.colorScheme
+    val sem = dev.nythe.app.ui.theme.LocalNytheSemanticColors.current
+    return when (tone) {
+        "forwarded" -> sem.forwarded
+        "relay" -> sem.relay
+        "paused" -> sem.paused
+        "lab" -> sem.lab
+        "error" -> scheme.error
+        "secondary" -> scheme.secondary
+        "on_surface" -> scheme.onSurface
+        "muted" -> scheme.onSurfaceVariant
+        else -> scheme.primary
+    }
+}
+
+@Composable
+fun resolveSchemaToneContainerPair(tone: String): Pair<Color, Color> {
+    val scheme = MaterialTheme.colorScheme
+    val sem = dev.nythe.app.ui.theme.LocalNytheSemanticColors.current
+    return when (tone) {
+        "forwarded" -> sem.forwardedContainer to sem.onForwardedContainer
+        "paused" -> sem.pausedContainer to sem.onPausedContainer
+        "error" -> scheme.errorContainer to scheme.onErrorContainer
+        "secondary" -> scheme.secondaryContainer to scheme.onSecondaryContainer
+        "muted" -> scheme.surfaceContainerHigh to scheme.onSurfaceVariant
+        else -> sem.relayContainer to sem.onRelayContainer
+    }
+}
+
+@Composable
+fun NytheSchemaRow(
+    row: dev.nythe.app.core.uniffi.ActionRowSchemaRecord,
+    grouped: Boolean = true,
+    modifier: Modifier = Modifier,
+    onSwitchChange: ((Boolean) -> Unit)? = null,
+    onClick: (() -> Unit)? = null
+) {
+    NytheSectionRow(
+        title = row.title,
+        description = row.description,
+        startIcon = NytheIcons.byKey(row.startIconKey),
+        endIcon = row.endIconKey?.let(NytheIcons::byKey),
+        showSwitch = row.isSwitch,
+        switchChecked = row.switchChecked,
+        onSwitchChange = onSwitchChange,
+        accentColor = row.accentTone?.let { resolveSchemaToneColor(it) },
+        iconTint = if (row.iconTone == "primary") null else resolveSchemaToneColor(row.iconTone),
+        trailingBadge = row.trailingBadge,
+        grouped = grouped,
+        enabled = row.enabled,
+        modifier = modifier,
+        onClick = if (row.enabled && !row.isSwitch) onClick else null
+    )
 }

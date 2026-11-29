@@ -70,13 +70,13 @@ class AliasWatchWorker(
             },
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
-        val text = if (email.isBlank()) "$count new forwarded message(s)" else "$count new forwarded message(s) for $email"
+        val notif = dev.nythe.app.core.uniffi.uniffiPresentAliasWatchNotification(email, count)
         val notification = NotificationCompat.Builder(applicationContext, CHANNEL_ID)
             .addAction(0, "Stop watching", stopPending)
             .setSmallIcon(R.drawable.ic_stat_nythe)
-            .setContentTitle("Watched alias activity")
-            .setContentText(text)
-            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+            .setContentTitle(notif.title)
+            .setContentText(notif.body)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(notif.body))
             .setContentIntent(openPending)
             .setAutoCancel(true)
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)

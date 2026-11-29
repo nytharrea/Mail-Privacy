@@ -1,112 +1,49 @@
 package dev.nythe.app.core
 
 import android.content.Context
-import androidx.credentials.CreatePublicKeyCredentialRequest
-import androidx.credentials.CreatePublicKeyCredentialResponse
-import androidx.credentials.CredentialManager
-import androidx.credentials.GetCredentialRequest
-import androidx.credentials.GetPublicKeyCredentialOption
-import androidx.credentials.PublicKeyCredential
-import androidx.credentials.exceptions.CreateCredentialCancellationException
-import androidx.credentials.exceptions.CreateCredentialException
-import androidx.credentials.exceptions.GetCredentialCancellationException
-import androidx.credentials.exceptions.GetCredentialException
-import androidx.credentials.exceptions.NoCredentialException
+import androidx.credentials.*
+import androidx.credentials.exceptions.*
+import dev.nythe.app.core.uniffi.uniffiClassifyPasskeyError
+import dev.nythe.app.core.uniffi.uniffiExtractWebauthnOptions
 import org.json.JSONObject
 
 object PasskeyManager {
 
-    fun extractPublicKeyJson(optionsWrapper: JSONObject): String {
-        val pk = optionsWrapper.optJSONObject("publicKey") ?: optionsWrapper
-        return pk.toString()
+    private fun prepareOptionsJson(optionsWrapper: JSONObject): String {
+        val res = uniffiExtractWebauthnOptions(optionsWrapper.toString())
+        require(res.ok) { res.error ?: "Invalid WebAuthn options" }
+        return res.requestJson
     }
 
-    suspend fun requestPasskeyAssertion(
-        activityContext: Context,
-        optionsWrapper: JSONObject
-    ): Result<String> {
-        return runCatching {
-            val requestJson = extractPublicKeyJson(optionsWrapper)
-            validateRpId(requestJson)
-            val credentialManager = CredentialManager.create(activityContext)
-            val option = GetPublicKeyCredentialOption(requestJson = requestJson)
-            val request = GetCredentialRequest(listOf(option))
-            val result = credentialManager.getCredential(
-                context = activityContext,
-                request = request
+    suspend fun requestPasskeyAssertion(activityContext: Context, optionsWrapper: JSONObject): Result<String> =
+        runCatching {
+            val requestJson = prepareOptionsJson(optionsWrapper)
+            val result = CredentialManager.create(activityContext).getCredential(
+                activityContext,
+                GetCredentialRequest(listOf(GetPublicKeyCredentialOption(requestJson)))
             )
-            val cred = result.credential
-            if (cred is PublicKeyCredential) {
-                cred.authenticationResponseJson
-            } else {
-                throw IllegalStateException("Unexpected credential type returned by system")
-            }
-        }.recoverCatching { err ->
-            throw IllegalStateException(formatPasskeyError(err))
-        }
-    }
+            (result.credential as? PublicKeyCredential)?.authenticationResponseJson
+                ?: error("Unexpected credential type returned by system")
+        }.recoverCatching { throw IllegalStateException(classify(it)) }
 
-    suspend fun createPasskeyCredential(
-        activityContext: Context,
-        optionsWrapper: JSONObject
-    ): Result<String> {
-        return runCatching {
-            val requestJson = extractPublicKeyJson(optionsWrapper)
-            validateRpId(requestJson)
-            val credentialManager = CredentialManager.create(activityContext)
-            val request = CreatePublicKeyCredentialRequest(requestJson = requestJson)
-            val result = credentialManager.createCredential(
-                context = activityContext,
-                request = request
+    suspend fun createPasskeyCredential(activityContext: Context, optionsWrapper: JSONObject): Result<String> =
+        runCatching {
+            val requestJson = prepareOptionsJson(optionsWrapper)
+            val result = CredentialManager.create(activityContext).createCredential(
+                activityContext,
+                CreatePublicKeyCredentialRequest(requestJson)
             )
-            if (result is CreatePublicKeyCredentialResponse) {
-                result.registrationResponseJson
-            } else {
-                throw IllegalStateException("Unexpected registration response from Credential Manager")
-            }
-        }.recoverCatching { err ->
-            throw IllegalStateException(formatPasskeyError(err))
-        }
-    }
+            (result as? CreatePublicKeyCredentialResponse)?.registrationResponseJson
+                ?: error("Unexpected registration response from Credential Manager")
+        }.recoverCatching { throw IllegalStateException(classify(it)) }
 
-    /**
-     * RP ID is server-controlled. Never rewrite it to the API hostname or the
-     * Android package name: doing so invalidates WebAuthn verification.
-     */
-    private fun validateRpId(requestJson: String) {
-        val json = JSONObject(requestJson)
-        val rpId = json.optString("rpId").ifBlank {
-            json.optJSONObject("rp")?.optString("id").orEmpty()
+    private fun classify(err: Throwable): String {
+        val kind = when (err) {
+            is GetCredentialCancellationException, is CreateCredentialCancellationException -> "cancelled"
+            is NoCredentialException -> "no_credential"
+            is GetCredentialException, is CreateCredentialException -> "credential_exception"
+            else -> "other"
         }
-        if (rpId.isBlank()) return // rpId is optional for assertion requests.
-        require(!rpId.contains("://") && !rpId.contains('/') && !rpId.contains(':')) {
-            "Invalid passkey RP ID: expected a domain name, not a URL."
-        }
-        // Association with the APK's signing certificate is verified by the
-        // credential provider using Digital Asset Links on the RP's domain.
-    }
-
-    private fun formatPasskeyError(err: Throwable): String {
-        return when (err) {
-            is GetCredentialCancellationException,
-            is CreateCredentialCancellationException -> "Passkey prompt was cancelled."
-            is NoCredentialException -> "No saved passkey found on this device for this domain."
-            is GetCredentialException,
-            is CreateCredentialException -> {
-                val msg = err.message.orEmpty()
-                if (msg.contains("RP ID", ignoreCase = true) ||
-                    msg.contains("relying party", ignoreCase = true) ||
-                    msg.contains("SecurityError", ignoreCase = true) ||
-                    msg.contains("associated url", ignoreCase = true) ||
-                    msg.contains("selected app", ignoreCase = true) ||
-                    msg.contains("security reasons", ignoreCase = true)
-                ) {
-                    "The passkey provider rejected the app/domain association. Check that the server-provided RP ID is correct and that the domain is configured for this Android app."
-                } else {
-                    msg.ifBlank { "Passkey operation failed (${err.javaClass.simpleName})." }
-                }
-            }
-            else -> err.message?.takeIf { it.isNotBlank() } ?: "Passkey operation failed."
-        }
+        return uniffiClassifyPasskeyError(kind, err.message.orEmpty(), err.javaClass.simpleName)
     }
 }

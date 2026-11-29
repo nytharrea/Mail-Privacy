@@ -24,11 +24,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import kotlinx.coroutines.launch
+import dev.nythe.app.core.uniffi.*
 import dev.nythe.app.ui.components.*
 import dev.nythe.app.ui.model.*
 import dev.nythe.app.ui.theme.LocalNytheSemanticColors
 import dev.nythe.app.ui.theme.NytheIcons
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -41,8 +42,8 @@ fun ManageAliasBottomSheet(
     onTogglePinned: (Boolean) -> Unit,
     watched: Boolean = false,
     onToggleWatched: suspend (Boolean) -> Boolean = { false },
-    onUpdateMetadata: (description: String, fromName: String, recipients: String) -> Unit,
-    onPauseAlias: (value: Int, unit: String) -> Unit = { _, _ -> },
+    onUpdateMetadata: (String, String, String) -> Unit,
+    onPauseAlias: (Int, String) -> Unit = { _, _ -> },
     onUnpauseAlias: () -> Unit = {},
     onRestoreAlias: () -> Unit = {},
     onForgetAlias: () -> Unit = {},
@@ -67,33 +68,41 @@ fun ManageAliasBottomSheet(
     var showNato by remember { mutableStateOf(false) }
     var editingField by remember { mutableStateOf<String?>(null) }
     var showPauseDialog by remember { mutableStateOf(false) }
+    val schema = remember(alias, isWebSession, isWatched) { uniffiPresentManageAliasSheet(alias, isWebSession, isWatched) }
 
-    NytheSheetScaffold(
-        title = "Alias Inspector",
-        onDismiss = onDismiss,
-        trailingHeaderContent = {
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                IconButton(onClick = { showNato = !showNato }, modifier = Modifier.size(48.dp)) {
-                    Icon(NytheIcons.Info, "NATO Phonetic Spelling", tint = if (showNato) scheme.primary else scheme.onSurfaceVariant, modifier = Modifier.size(19.dp))
-                }
-                IconButton(onClick = { onTogglePinned(!alias.pinned) }, modifier = Modifier.size(48.dp)) {
-                    Icon(NytheIcons.Pin, if (alias.pinned) "Unpin Alias" else "Pin Alias", tint = if (alias.pinned) semantics.paused else scheme.onSurfaceVariant, modifier = Modifier.size(19.dp))
-                }
-            }
+    fun onRowAction(key: String) = when (key) {
+        "restore" -> onRestoreAlias()
+        "forget" -> onForgetAlias()
+        "pause" -> showPauseDialog = true
+        "unpause" -> onUnpauseAlias()
+        "edit_description" -> editingField = "description"
+        "edit_recipients" -> editingField = "recipients"
+        "edit_from_name" -> editingField = "from_name"
+        "delete" -> onRequestDelete()
+        else -> Unit
+    }
+
+    fun onRowSwitch(key: String, checked: Boolean) = when (key) {
+        "toggle_enabled" -> onToggleEnabled(checked)
+        "toggle_watch" -> toggleWatch(checked)
+        "toggle_pinned" -> onTogglePinned(checked)
+        else -> Unit
+    }
+
+    NytheSheetScaffold("Alias Inspector", onDismiss = onDismiss, trailingHeaderContent = {
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            IconButton(onClick = { showNato = !showNato }, modifier = Modifier.size(48.dp)) { Icon(NytheIcons.Info, "NATO Phonetic Spelling", tint = if (showNato) scheme.primary else scheme.onSurfaceVariant, modifier = Modifier.size(19.dp)) }
+            IconButton(onClick = { onTogglePinned(!alias.pinned) }, modifier = Modifier.size(48.dp)) { Icon(NytheIcons.Pin, if (alias.pinned) "Unpin Alias" else "Pin Alias", tint = if (alias.pinned) semantics.paused else scheme.onSurfaceVariant, modifier = Modifier.size(19.dp)) }
         }
-    ) {
+    }) {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             NytheCard(radius = 18.dp, contentPadding = PaddingValues(16.dp), spacing = 12.dp) {
-                SelectionContainer {
-                    Text(alias.name, fontSize = 15.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.SemiBold, color = scheme.onSurface, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
-                }
-                if (alias.deletedAt.isNotBlank()) {
-                    Surface(shape = CircleShape, color = scheme.surfaceContainerHigh, modifier = Modifier.align(Alignment.CenterHorizontally)) {
-                        Text("In Trash · Deleted ${formatIsoDateShort(alias.deletedAt)}", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = scheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp))
-                    }
-                } else if (alias.isPaused) {
-                    Surface(shape = CircleShape, color = semantics.pausedContainer, modifier = Modifier.align(Alignment.CenterHorizontally)) {
-                        Text("Paused until ${formatIsoDateShort(alias.pausedUntil)}", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = semantics.onPausedContainer, modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp))
+                SelectionContainer { Text(alias.name, fontSize = 15.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.SemiBold, color = scheme.onSurface, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth()) }
+                schema.statusPillText?.let { pill ->
+                    val bg = if (schema.statusPillTone == "paused") semantics.pausedContainer else scheme.surfaceContainerHigh
+                    val fg = if (schema.statusPillTone == "paused") semantics.onPausedContainer else scheme.onSurfaceVariant
+                    Surface(shape = CircleShape, color = bg, modifier = Modifier.align(Alignment.CenterHorizontally)) {
+                        Text(pill, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = fg, modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp))
                     }
                 }
                 AnimatedVisibility(visible = showNato) {
@@ -110,7 +119,7 @@ fun ManageAliasBottomSheet(
                     }
                 }
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                    NytheActivityRing(alias.forwards, alias.replies, alias.sends, alias.blocks, alias.enabled && alias.deletedAt.isBlank(), size = 64.dp, strokeWidth = 6.dp)
+                    NytheActivityRing(alias.forwards, alias.replies, alias.sends, alias.blocks, alias.enabled && alias.deletedAt.isBlank(), 64.dp, 6.dp)
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         NytheTelemetryBar(alias.forwards, alias.replies, alias.sends, alias.blocks)
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -122,63 +131,32 @@ fun ManageAliasBottomSheet(
                     }
                 }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    NytheTonalButton(
-                        text = if (alias.wildcard) "Wildcard" else "Copy",
-                        icon = if (alias.wildcard) NytheIcons.Wildcard else NytheIcons.Copy,
-                        accentColor = semantics.relay,
-                        onClick = { if (alias.wildcard) onOpenWildcardGenerator() else copyToClipboard(context, "Nythe Alias", alias.name) },
-                        modifier = Modifier.weight(1f), height = 48.dp
-                    )
-                    if (alias.deletedAt.isBlank()) {
-                        NythePrimaryButton("Send Email", onOpenSendFromAlias, Modifier.weight(1f), NytheIcons.Forward, height = 48.dp)
-                    }
+                    NytheTonalButton(if (alias.wildcard) "Wildcard" else "Copy", { if (alias.wildcard) onOpenWildcardGenerator() else copyToClipboard(context, "Nythe Alias", alias.name) }, Modifier.weight(1f), if (alias.wildcard) NytheIcons.Wildcard else NytheIcons.Copy, accentColor = semantics.relay)
+                    if (alias.deletedAt.isBlank()) NythePrimaryButton("Send Email", onOpenSendFromAlias, Modifier.weight(1f), NytheIcons.Forward)
                 }
             }
 
             NytheSectionHeader("Routing & Controls")
             NytheSettingsGroupCard {
-                if (alias.deletedAt.isNotBlank()) {
-                    NytheSectionRow("Restore Deleted Alias", if (isWebSession) "Restore from Trash and resume forwarding" else "Requires Email or Passkey web session", NytheIcons.Refresh, accentColor = semantics.forwarded, enabled = isWebSession, grouped = true, onClick = if (isWebSession) onRestoreAlias else null)
-                    if (alias.isCustomDomain) {
-                        NytheGroupDivider()
-                        NytheSectionRow("Permanently Forget", if (isWebSession) "Completely erase this custom-domain alias" else "Requires Email or Passkey web session", NytheIcons.Trash, accentColor = scheme.error, enabled = isWebSession, grouped = true, onClick = if (isWebSession) onForgetAlias else null)
-                    }
-                } else {
-                    NytheSectionRow(if (alias.enabled) "Forwarding Active" else "Forwarding Disabled", "Toggle incoming email forwarding for this alias", NytheIcons.CheckCircle, iconTint = semantics.forwarded, showSwitch = true, switchChecked = alias.enabled, onSwitchChange = onToggleEnabled, grouped = true)
-                    if (isWebSession) {
-                        NytheGroupDivider()
-                        NytheSectionRow(
-                            title = if (alias.isPaused) "Resume Alias" else "Snooze / Pause Temporarily",
-                            description = if (alias.isPaused) "Paused until ${formatIsoDateShort(alias.pausedUntil)} · Tap to resume" else "Pause incoming forwards for 1-10 hours, days, or weeks",
-                            startIcon = if (alias.isPaused) NytheIcons.Play else NytheIcons.Pause,
-                            iconTint = semantics.paused, grouped = true,
-                            onClick = { if (alias.isPaused) onUnpauseAlias() else showPauseDialog = true }
-                        )
-                    }
-                    NytheGroupDivider()
-                    NytheSectionRow("Watch Alias Activity", "Notify when the forwarded-email counter increases (up to 25 aliases)", NytheIcons.Bell, showSwitch = true, switchChecked = isWatched, onSwitchChange = ::toggleWatch, grouped = true)
-                    NytheGroupDivider()
-                    NytheSectionRow("Pin to Top", "Keep this alias in Overview Quick Access and at the top of lists", NytheIcons.Pin, iconTint = semantics.paused, showSwitch = true, switchChecked = alias.pinned, onSwitchChange = onTogglePinned, grouped = true)
+                schema.controlRows.forEachIndexed { idx, row ->
+                    if (idx > 0) NytheGroupDivider()
+                    NytheSchemaRow(row, onSwitchChange = { onRowSwitch(row.actionKey, it) }, onClick = { onRowAction(row.actionKey) })
                 }
             }
 
             NytheSectionHeader("Metadata & Destinations")
             NytheSettingsGroupCard {
-                NytheSectionRow("Description / Note", alias.description.ifBlank { "No description set" }, NytheIcons.Notes, iconTint = semantics.relay, endIcon = NytheIcons.Edit, grouped = true) { editingField = "description" }
-                NytheGroupDivider()
-                NytheSectionRow("Target Recipients", alias.recipients.ifBlank { "Default account recipient" }, NytheIcons.Inbox, iconTint = semantics.forwarded, endIcon = NytheIcons.Edit, grouped = true) { editingField = "recipients" }
-                NytheGroupDivider()
-                NytheSectionRow("Sender Display Name", alias.fromName.ifBlank { "Uses alias address" }, NytheIcons.User, iconTint = scheme.secondary, endIcon = NytheIcons.Edit, grouped = true) { editingField = "from_name" }
-                NytheGroupDivider()
-                NytheSectionRow("Timestamps", "Created ${formatIsoDateShort(alias.createdAt)} · Updated ${formatIsoDateShort(alias.updatedAt)}", NytheIcons.Clock, iconTint = scheme.onSurfaceVariant, grouped = true)
+                schema.metadataRows.forEachIndexed { idx, row ->
+                    if (idx > 0) NytheGroupDivider()
+                    NytheSchemaRow(row, onClick = if (row.actionKey != "timestamps") ({ onRowAction(row.actionKey) }) else null)
+                }
             }
 
-            if (alias.deletedAt.isBlank()) {
+            if (schema.dangerRows.isNotEmpty()) {
                 NytheSettingsGroupCard {
-                    NytheSectionRow("Move to Trash", "Reject incoming mail (restorable for 90 days)", NytheIcons.Trash, accentColor = scheme.error, grouped = true, onClick = onRequestDelete)
-                    if (alias.isCustomDomain && isWebSession) {
-                        NytheGroupDivider()
-                        NytheSectionRow("Permanently Forget", "Immediately purge this custom-domain alias", NytheIcons.Trash, accentColor = scheme.error, grouped = true, onClick = onForgetAlias)
+                    schema.dangerRows.forEachIndexed { idx, row ->
+                        if (idx > 0) NytheGroupDivider()
+                        NytheSchemaRow(row, onClick = { onRowAction(row.actionKey) })
                     }
                 }
             }
@@ -186,40 +164,28 @@ fun ManageAliasBottomSheet(
     }
 
     if (showPauseDialog) {
+        val units = remember { uniffiPauseDurationUnits() }
         var durationVal by remember { mutableIntStateOf(1) }
         var durationUnit by remember { mutableStateOf("days") }
-        val units = listOf("hours" to "Hours", "days" to "Days", "weeks" to "Weeks")
         NytheModernDialog("Snooze Alias", "How long should incoming forwards be paused?", NytheIcons.Pause, semantics.paused, "Pause Alias", onConfirm = { showPauseDialog = false; onPauseAlias(durationVal, durationUnit) }, onDismiss = { showPauseDialog = false }) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                 Text("Duration: $durationVal", style = MaterialTheme.typography.titleSmall, color = scheme.onSurface)
                 Slider(durationVal.toFloat(), { durationVal = it.toInt().coerceIn(1, 10) }, valueRange = 1f..10f, steps = 8, modifier = Modifier.width(180.dp))
             }
-            NytheSegmentedControl(units.map { it.second }, units.indexOfFirst { it.first == durationUnit }.coerceAtLeast(0), { durationUnit = units[it].first }, compact = true)
+            NytheSegmentedControl(units.map { it.label }, units.indexOfFirst { it.key == durationUnit }.coerceAtLeast(0), { durationUnit = units[it].key }, compact = true)
         }
     }
 
     editingField?.let { field ->
         var textVal by remember(field, alias) { mutableStateOf(when (field) { "description" -> alias.description; "from_name" -> alias.fromName; "recipients" -> alias.recipients; else -> "" }) }
-        NytheModernDialog(
-            title = when (field) { "description" -> "Edit Description"; "from_name" -> "Edit Sender Name"; else -> "Edit Recipients" },
-            icon = NytheIcons.Edit, confirmText = "Save",
-            onConfirm = {
-                editingField = null
-                onUpdateMetadata(if (field == "description") textVal.trim() else alias.description, if (field == "from_name") textVal.trim() else alias.fromName, if (field == "recipients") textVal.trim() else alias.recipients)
-            },
-            onDismiss = { editingField = null }
-        ) {
+        NytheModernDialog(when (field) { "description" -> "Edit Description"; "from_name" -> "Edit Sender Name"; else -> "Edit Recipients" }, icon = NytheIcons.Edit, confirmText = "Save", onConfirm = {
+            editingField = null
+            onUpdateMetadata(if (field == "description") textVal.trim() else alias.description, if (field == "from_name") textVal.trim() else alias.fromName, if (field == "recipients") textVal.trim() else alias.recipients)
+        }, onDismiss = { editingField = null }) {
             if (field == "recipients" && availableRecipients.isNotEmpty()) {
+                val active = uniffiParseCsvItems(textVal).toSet()
                 Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    availableRecipients.forEach { rec ->
-                        val list = textVal.split(",").map { it.trim() }.filter { it.isNotEmpty() }
-                        val sel = rec in list
-                        FilterChip(sel, onClick = {
-                            val m = list.toMutableList()
-                            if (sel) { if (m.size > 1) m.remove(rec) } else m.add(rec)
-                            textVal = m.joinToString(",")
-                        }, shape = RoundedCornerShape(10.dp), label = { Text(rec, fontSize = 12.sp) })
-                    }
+                    availableRecipients.forEach { rec -> FilterChip(rec in active, { textVal = uniffiToggleCsvItem(textVal, rec, true) }, shape = RoundedCornerShape(10.dp), label = { Text(rec, fontSize = 12.sp) }) }
                 }
             }
             NytheInputField(textVal, { textVal = it }, singleLine = field != "description", minLines = if (field == "description") 3 else 1)

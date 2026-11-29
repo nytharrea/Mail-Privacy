@@ -27,6 +27,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
@@ -41,13 +43,14 @@ import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.viewmodel.compose.viewModel
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import dev.nythe.app.core.NytheLauncherIconManager
 import dev.nythe.app.core.SecurePrefsManager
 import dev.nythe.app.core.uniffi.SessionCapability
+import dev.nythe.app.core.uniffi.uniffiActiveStandardAliasNames
+import dev.nythe.app.core.uniffi.uniffiDeriveUserInitials
+import dev.nythe.app.core.uniffi.uniffiParseIncomingLaunchIntent
+import dev.nythe.app.core.uniffi.uniffiPresentCommandHub
+import dev.nythe.app.core.uniffi.uniffiSplashChoreography
 import dev.nythe.app.service.AliasSearchIndex
 import dev.nythe.app.service.AliasWatchManager
 import dev.nythe.app.service.AliasWatchWorker
@@ -58,13 +61,14 @@ import dev.nythe.app.ui.sheets.*
 import dev.nythe.app.ui.theme.*
 import dev.nythe.app.ui.viewmodel.NytheViewModel
 import dev.nythe.app.ui.viewmodel.NytheViewModelFactory
-import dev.nythe.app.ui.viewmodel.toTab
 import dev.nythe.app.widget.NytheWidgetUpdater
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class MainActivity : FragmentActivity() {
-    companion object {
-        const val EXTRA_QUICK_CREATE_ALIAS = "dev.nythe.app.EXTRA_QUICK_CREATE_ALIAS"
-    }
+    companion object { const val EXTRA_QUICK_CREATE_ALIAS = "dev.nythe.app.EXTRA_QUICK_CREATE_ALIAS" }
 
     private var appLocked by mutableStateOf(false)
     private var biometricEnabled by mutableStateOf(false)
@@ -83,14 +87,16 @@ class MainActivity : FragmentActivity() {
 
     private fun handleIncomingIntent(intent: Intent?) {
         if (intent == null) return
-        intent.getStringExtra(AliasWatchWorker.EXTRA_WATCHED_ALIAS_ID)?.takeIf { it.isNotBlank() }?.let { pendingAliasId = it }
-        if (intent.getBooleanExtra(EXTRA_QUICK_CREATE_ALIAS, false) || intent.action == "dev.nythe.app.action.QUICK_CREATE_ALIAS") {
-            pendingQuickCreate = true
-        }
-        when (intent.action) {
-            Intent.ACTION_VIEW -> intent.data?.toString()?.takeIf { it.contains("trackers-report", true) }?.let { pendingTrackersUrl = it }
-            Intent.ACTION_SEND -> intent.getStringExtra(Intent.EXTRA_TEXT)?.trim()?.takeIf { it.contains("trackers-report#", true) }?.let { pendingTrackersUrl = it }
-        }
+        val route = uniffiParseIncomingLaunchIntent(
+            intent.action.orEmpty(),
+            intent.data?.toString().orEmpty(),
+            intent.getStringExtra(Intent.EXTRA_TEXT).orEmpty(),
+            intent.getStringExtra(AliasWatchWorker.EXTRA_WATCHED_ALIAS_ID).orEmpty(),
+            intent.getBooleanExtra(EXTRA_QUICK_CREATE_ALIAS, false)
+        )
+        route.watchedAliasId?.let { pendingAliasId = it }
+        route.trackersReportUrl?.let { pendingTrackersUrl = it }
+        if (route.quickCreateAlias) pendingQuickCreate = true
     }
 
     private fun authenticate(afterSuccess: () -> Unit = { appLocked = false }) {
@@ -110,31 +116,17 @@ class MainActivity : FragmentActivity() {
         prompt.authenticate(info.build())
     }
 
-    private fun changeBiometric(enabled: Boolean) {
-        authenticate {
-            lifecycleScope.launch {
-                runCatching { securePrefs.writeValuesAndPersist(mapOf("biometric_enabled" to enabled)) }
-                    .onSuccess { biometricEnabled = enabled; appLocked = false }
-                    .onFailure { Toast.makeText(this@MainActivity, "Could not save app lock preference", Toast.LENGTH_LONG).show() }
-            }
+    private fun changeBiometric(enabled: Boolean) = authenticate {
+        lifecycleScope.launch {
+            runCatching { securePrefs.writeValuesAndPersist(mapOf("biometric_enabled" to enabled)) }
+                .onSuccess { biometricEnabled = enabled; appLocked = false }
+                .onFailure { Toast.makeText(this@MainActivity, "Could not save app lock preference", Toast.LENGTH_LONG).show() }
         }
     }
 
-    override fun onStop() {
-        super.onStop()
-        if (biometricEnabled && sessionConfigured && !externalDocumentFlow) appLocked = true
-    }
-
-    override fun onResume() {
-        super.onResume()
-        if (splashDone && appLocked && !promptShowing) window.decorView.post { if (appLocked) authenticate() }
-    }
-
-    override fun onNewIntent(intent: Intent) {
-        super.onNewIntent(intent)
-        setIntent(intent)
-        handleIncomingIntent(intent)
-    }
+    override fun onStop() { super.onStop(); if (biometricEnabled && sessionConfigured && !externalDocumentFlow) appLocked = true }
+    override fun onResume() { super.onResume(); if (splashDone && appLocked && !promptShowing) window.decorView.post { if (appLocked) authenticate() } }
+    override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); setIntent(intent); handleIncomingIntent(intent) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -148,9 +140,7 @@ class MainActivity : FragmentActivity() {
                 val bio = stored.optBoolean("biometric_enabled", false)
                 val configured = stored.optString("bearer_token", "").trim().isNotEmpty()
                 biometricEnabled = bio; sessionConfigured = configured
-                if (!initialPrefsLoaded) {
-                    initialPrefsLoaded = true; appLocked = bio && configured
-                } else if (!configured) appLocked = false
+                if (!initialPrefsLoaded) { initialPrefsLoaded = true; appLocked = bio && configured } else if (!configured) appLocked = false
             }
         }
         lifecycleScope.launch {
@@ -170,69 +160,30 @@ class MainActivity : FragmentActivity() {
             val snap by vm.snapshot.collectAsStateWithLifecycle()
             val theme = snap.theme
             val activeIcon = theme.appIcon
-            val storeHydrated = snap.revision > 0uL
             val useDark = when (theme.darkModeMode) { 1 -> true; 0 -> false; else -> isSystemInDarkTheme() }
 
-            LaunchedEffect(storeHydrated, activeIcon) {
-                if (storeHydrated) {
-                    withContext(Dispatchers.IO) {
-                        NytheLauncherIconManager.applyAppIcon(this@MainActivity, activeIcon)
-                    }
-                }
+            LaunchedEffect(snap.revision > 0uL, activeIcon) {
+                if (snap.revision > 0uL) withContext(Dispatchers.IO) { NytheLauncherIconManager.applyAppIcon(this@MainActivity, activeIcon) }
             }
-
             LaunchedEffect(splashDone, appLocked, sessionConfigured) {
-                if (splashDone && appLocked && sessionConfigured && !promptShowing) {
-                    window.decorView.post { if (appLocked && !promptShowing) authenticate() }
-                }
+                if (splashDone && appLocked && sessionConfigured && !promptShowing) window.decorView.post { if (appLocked && !promptShowing) authenticate() }
             }
 
-            NytheTheme(
-                darkTheme = useDark,
-                dynamicColor = theme.dynamicColorEnabled,
-                amoledDark = theme.amoledDarkEnabled,
-                accentPalette = theme.accentPalette,
-                aliasNoteColor = theme.aliasNoteColor,
-                appIcon = activeIcon,
-                expressiveMotion = theme.expressiveMotionEnabled,
-                reducedMotion = theme.reducedMotionEnabled
-            ) {
+            NytheTheme(useDark, theme.dynamicColorEnabled, theme.amoledDarkEnabled, theme.accentPalette, theme.aliasNoteColor, activeIcon, theme.expressiveMotionEnabled, theme.reducedMotionEnabled) {
                 Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                     Box(Modifier.fillMaxSize()) {
                         if (initialPrefsLoaded) {
-                            if (appLocked && sessionConfigured) {
-                                VaultLockScreen(onUnlock = ::authenticate)
-                            } else {
-                                NytheAppScreen(
-                                    vm = vm,
-                                    biometricEnabled = biometricEnabled,
-                                    onToggleBiometric = ::changeBiometric,
-                                    onReplaySplash = {
-                                        splashReplayToken += 1
-                                        splashDone = false
-                                    },
-                                    requestedAliasId = pendingAliasId,
-                                    onAliasOpened = { pendingAliasId = null },
-                                    requestedTrackersUrl = pendingTrackersUrl,
-                                    onTrackersUrlConsumed = { pendingTrackersUrl = null },
-                                    requestedQuickCreate = pendingQuickCreate,
-                                    onQuickCreateConsumed = { pendingQuickCreate = false }
-                                )
-                            }
-                        }
-
-                        AnimatedVisibility(
-                            visible = !initialPrefsLoaded || !splashDone,
-                            enter = fadeIn(tween(120)),
-                            exit = fadeOut(tween(if (theme.reducedMotionEnabled) 0 else 220))
-                        ) {
-                            NytheLaunchScreen(
-                                appIcon = activeIcon,
-                                reducedMotion = theme.reducedMotionEnabled,
-                                replayToken = splashReplayToken,
-                                readyToExit = initialPrefsLoaded,
-                                onFinished = { splashDone = true }
+                            if (appLocked && sessionConfigured) VaultLockScreen(::authenticate)
+                            else NytheAppScreen(
+                                vm, biometricEnabled, ::changeBiometric,
+                                { splashReplayToken += 1; splashDone = false },
+                                pendingAliasId, { pendingAliasId = null },
+                                pendingTrackersUrl, { pendingTrackersUrl = null },
+                                pendingQuickCreate, { pendingQuickCreate = false }
                             )
+                        }
+                        AnimatedVisibility(!initialPrefsLoaded || !splashDone, enter = fadeIn(tween(120)), exit = fadeOut(tween(if (theme.reducedMotionEnabled) 0 else 220))) {
+                            NytheLaunchScreen(activeIcon, theme.reducedMotionEnabled, splashReplayToken, initialPrefsLoaded) { splashDone = true }
                         }
                     }
                 }
@@ -242,17 +193,11 @@ class MainActivity : FragmentActivity() {
 }
 
 @Composable
-private fun NytheLaunchScreen(
-    appIcon: NytheAppIcon,
-    reducedMotion: Boolean,
-    replayToken: Int,
-    readyToExit: Boolean,
-    onFinished: () -> Unit
-) {
+private fun NytheLaunchScreen(appIcon: NytheAppIcon, reducedMotion: Boolean, replayToken: Int, readyToExit: Boolean, onFinished: () -> Unit) {
     val scheme = MaterialTheme.colorScheme
-    val emphasizedDecel = remember { CubicBezierEasing(0.05f, 0.7f, 0.1f, 1.0f) }
+    val choreo = remember { uniffiSplashChoreography() }
+    val decel = remember { CubicBezierEasing(0.05f, 0.7f, 0.1f, 1.0f) }
     val currentOnFinished by rememberUpdatedState(onFinished)
-
     val isReplay = replayToken > 0
     val entryAnim = remember(replayToken) { Animatable(if (reducedMotion || !isReplay) 1f else 0f) }
     val slashAnim = remember(replayToken) { Animatable(if (reducedMotion) 1f else 0f) }
@@ -264,117 +209,45 @@ private fun NytheLaunchScreen(
     LaunchedEffect(replayToken, reducedMotion) {
         animFinished = false
         if (reducedMotion) {
-            entryAnim.snapTo(1f)
-            slashAnim.snapTo(1f)
-            accentAnim.snapTo(1f)
-            pulseAnim.snapTo(1f)
-            wordmarkAnim.snapTo(1f)
-            delay(160)
+            entryAnim.snapTo(1f); slashAnim.snapTo(1f); accentAnim.snapTo(1f); pulseAnim.snapTo(1f); wordmarkAnim.snapTo(1f)
+            delay(choreo.reducedHoldMs.toLong())
         } else {
-            if (isReplay) {
-                // Settings Preview replay: full 3-phase entrance from pure envelope
-                entryAnim.animateTo(1f, tween(340, easing = emphasizedDecel))
-                delay(40)
-            } else {
-                // Cold start: exact 116dp Phase-1 pure envelope is already visible from system splash
-                delay(90)
-            }
-            // Phase 2: Diagonal red slash sweeps top-right -> bottom-left,
-            // igniting the upper-left corner & inward '>' chevron + micro Material spring settle
+            if (isReplay) { entryAnim.animateTo(1f, tween(choreo.replayEntryMs.toInt(), easing = decel)); delay(choreo.replayGapMs.toLong()) }
+            else delay(choreo.coldStartHoldMs.toLong())
+            launch { delay(choreo.accentDelayMs.toLong()); accentAnim.animateTo(1f, tween(choreo.accentDurationMs.toInt(), easing = decel)) }
             launch {
-                delay(70)
-                accentAnim.animateTo(1f, tween(250, easing = emphasizedDecel))
+                delay(choreo.pulseDelayMs.toLong())
+                pulseAnim.animateTo(choreo.pulsePeakScale, tween(choreo.pulseUpMs.toInt(), easing = FastOutSlowInEasing))
+                pulseAnim.animateTo(1f, tween(choreo.pulseDownMs.toInt(), easing = decel))
             }
-            launch {
-                delay(230)
-                pulseAnim.animateTo(1.038f, tween(120, easing = FastOutSlowInEasing))
-                pulseAnim.animateTo(1f, tween(160, easing = emphasizedDecel))
-            }
-            slashAnim.animateTo(1f, tween(370, easing = emphasizedDecel))
-            // Phase 3: Nythe wordmark & privacy subtitle glide cleanly below the centered mark
-            wordmarkAnim.animateTo(1f, tween(280, easing = emphasizedDecel))
-            delay(150)
+            slashAnim.animateTo(1f, tween(choreo.slashDurationMs.toInt(), easing = decel))
+            wordmarkAnim.animateTo(1f, tween(choreo.wordmarkDurationMs.toInt(), easing = decel))
+            delay(choreo.exitHoldMs.toLong())
         }
         animFinished = true
     }
-
-    LaunchedEffect(animFinished, readyToExit) {
-        if (animFinished && readyToExit) {
-            currentOnFinished()
-        }
-    }
+    LaunchedEffect(animFinished, readyToExit) { if (animFinished && readyToExit) currentOnFinished() }
 
     val iconScale = (0.84f + 0.16f * entryAnim.value) * pulseAnim.value
-
-    // Full edge-to-edge centering (no safeDrawing inset shift) so the 116dp mark matches
-    // Android 12+ SplashScreenView's exact screen center pixel-for-pixel.
     Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(scheme.background)
-            .then(
-                if (isReplay) {
-                    Modifier.clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                        onClick = onFinished
-                    )
-                } else {
-                    Modifier
-                }
-            ),
+        modifier = Modifier.fillMaxSize().background(scheme.background)
+            .then(if (isReplay) Modifier.clickable(remember { MutableInteractionSource() }, null, onClick = onFinished) else Modifier),
         contentAlignment = Alignment.Center
     ) {
-        // Subtle Material 3 tonal ambient aura that glows as the slash locks into place
-        Canvas(
-            modifier = Modifier
-                .size(224.dp)
-                .graphicsLayer { alpha = accentAnim.value * 0.22f }
-        ) {
-            drawCircle(
-                brush = androidx.compose.ui.graphics.Brush.radialGradient(
-                    colors = listOf(appIcon.darkSlash, androidx.compose.ui.graphics.Color.Transparent)
-                ),
-                radius = size.minDimension / 2f
-            )
+        Canvas(Modifier.size(224.dp).graphicsLayer { alpha = accentAnim.value * 0.22f }) {
+            drawCircle(Brush.radialGradient(listOf(appIcon.darkSlash, Color.Transparent)), radius = size.minDimension / 2f)
         }
-
         NytheBrandEmblem(
-            size = 116.dp,
-            appIcon = appIcon,
-            useDarkTile = true,
-            slashProgress = slashAnim.value,
-            accentProgress = accentAnim.value,
-            modifier = Modifier.graphicsLayer {
-                alpha = entryAnim.value
-                scaleX = iconScale
-                scaleY = iconScale
-            }
+            size = choreo.emblemSizeDp.dp, appIcon = appIcon, useDarkTile = true,
+            slashProgress = slashAnim.value, accentProgress = accentAnim.value,
+            modifier = Modifier.graphicsLayer { alpha = entryAnim.value; scaleX = iconScale; scaleY = iconScale }
         )
-
         Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-            modifier = Modifier
-                .align(Alignment.Center)
-                .offset(y = 94.dp)
-                .graphicsLayer {
-                    alpha = wordmarkAnim.value
-                    translationY = (1f - wordmarkAnim.value) * 12.dp.toPx()
-                }
+            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp),
+            modifier = Modifier.align(Alignment.Center).offset(y = choreo.wordmarkOffsetDp.dp).graphicsLayer { alpha = wordmarkAnim.value; translationY = (1f - wordmarkAnim.value) * 12.dp.toPx() }
         ) {
-            Text(
-                "Nythe",
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.SemiBold,
-                letterSpacing = 0.4.sp,
-                color = scheme.onSurface
-            )
-            Text(
-                "Your inbox. Your privacy.",
-                style = MaterialTheme.typography.bodySmall,
-                color = scheme.onSurfaceVariant
-            )
+            Text("Nythe", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold, letterSpacing = 0.4.sp, color = scheme.onSurface)
+            Text("Your inbox. Your privacy.", style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant)
         }
     }
 }
@@ -382,8 +255,7 @@ private fun NytheLaunchScreen(
 @Composable
 private fun VaultLockScreen(onUnlock: () -> Unit) {
     val scheme = MaterialTheme.colorScheme
-    val reducedMotion = LocalReducedMotion.current
-    val pulseScale = if (reducedMotion) 1f else rememberInfiniteTransition(label = "vault").animateFloat(0.96f, 1.05f, infiniteRepeatable(tween(1800), RepeatMode.Reverse), label = "vault_s").value
+    val pulseScale = if (LocalReducedMotion.current) 1f else rememberInfiniteTransition(label = "vault").animateFloat(0.96f, 1.05f, infiniteRepeatable(tween(1800), RepeatMode.Reverse), label = "vs").value
     Box(Modifier.fillMaxSize().background(scheme.background).windowInsetsPadding(WindowInsets.safeDrawing).padding(24.dp), contentAlignment = Alignment.Center) {
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(18.dp)) {
             Box(Modifier.size(132.dp), contentAlignment = Alignment.Center) {
@@ -443,12 +315,7 @@ fun NytheAppScreen(
         copyToClipboard(context, "Nythe Alias", created, showToast = false)
         localScope.launch {
             snackbarHostState.currentSnackbarData?.dismiss()
-            val result = snackbarHostState.showSnackbar(
-                message = "Copied: $created",
-                actionLabel = "Add Note",
-                duration = SnackbarDuration.Long
-            )
-            if (result == SnackbarResult.ActionPerformed) {
+            if (snackbarHostState.showSnackbar("Copied: $created", "Add Note", duration = SnackbarDuration.Long) == SnackbarResult.ActionPerformed) {
                 quickNoteAliasName = created
             }
         }
@@ -463,29 +330,19 @@ fun NytheAppScreen(
         if (!requestedTrackersUrl.isNullOrBlank() && authState.isLoggedIn) { vm.openTrackersReportDeepLink(requestedTrackersUrl); onTrackersUrlConsumed() }
     }
     LaunchedEffect(requestedQuickCreate, authState.isLoggedIn) {
-        if (requestedQuickCreate && authState.isLoggedIn) {
-            onQuickCreateConsumed()
-            vm.createQuickAlias(onCreated = handleQuickCreated)
-        }
+        if (requestedQuickCreate && authState.isLoggedIn) { onQuickCreateConsumed(); vm.createQuickAlias(onCreated = handleQuickCreated) }
     }
     BackHandler(enabled = canGoBack) { vm.navigateBack() }
-    LaunchedEffect(aliases, authState.isLoggedIn) {
-        if (authState.isLoggedIn) withContext(Dispatchers.IO) { NytheWidgetUpdater.updateAll(context) }
-    }
+    LaunchedEffect(aliases, authState.isLoggedIn) { if (authState.isLoggedIn) withContext(Dispatchers.IO) { NytheWidgetUpdater.updateAll(context) } }
     LaunchedEffect(toastMessage) { toastMessage?.let { vm.clearToast(); snackbarHostState.showSnackbar(it, duration = SnackbarDuration.Short) } }
     LaunchedEffect(authState.isLoggedIn) { if (!authState.isLoggedIn) { AliasSearchIndex.clear(context); AliasWatchWorker.schedule(context, false) } }
 
     if (!authState.isLoggedIn) {
         SetupScreen(
-            authState = authState,
-            onBaseUrlChange = vm::updateBaseUrl,
-            onUseCustomServerChange = vm::updateUseCustomServer,
-            onLoginModeChange = vm::updateLoginMode,
-            onEmailChange = vm::updateEmailInput, onPasswordChange = vm::updatePasswordInput, onOtpChange = vm::updateOtpInput,
-            onDismissTotp = vm::dismissTotpDialog, onAccessKeyChange = vm::updateAccessKeyInput,
-            onConnectWithCredentials = vm::connectWithCredentials, onConnectWithPasskey = vm::connectWithPasskey,
-            onConnectWithAccessKey = vm::connectWithAccessKey, onInitiatePasswordReset = vm::initiatePasswordReset,
-            onConfirmPasswordReset = vm::confirmPasswordReset
+            authState, vm::updateBaseUrl, vm::updateUseCustomServer, vm::updateLoginMode,
+            vm::updateEmailInput, vm::updatePasswordInput, vm::updateOtpInput, vm::dismissTotpDialog,
+            vm::updateAccessKeyInput, vm::connectWithCredentials, vm::connectWithPasskey,
+            vm::connectWithAccessKey, vm::initiatePasswordReset, vm::confirmPasswordReset
         )
         return
     }
@@ -494,27 +351,19 @@ fun NytheAppScreen(
     val aliasRowsById = remember(snap.aliasPage) { snap.aliasPage.rows.associateBy { it.id } }
     val displayedAliases = remember(snap.aliasPage, aliasLookup) { snap.aliasPage.rows.mapNotNull { aliasLookup[it.id] } }
     val userInitials = remember(snap.userAccount.email, defaults.defaultRecipient, defaults.defaultDomain) {
-        snap.userAccount.email.ifBlank { defaults.defaultRecipient.ifBlank { defaults.defaultDomain } }.take(2).uppercase()
+        uniffiDeriveUserInitials(snap.userAccount.email, defaults.defaultRecipient, defaults.defaultDomain)
     }
+    val activeStandardAliases = remember(aliases) { uniffiActiveStandardAliasNames(aliases) }
     val openCopyOrWildcard: (UiAlias) -> Unit = { alias ->
         if (alias.wildcard) vm.openSheet(ActiveSheet.WildcardGen(alias)) else copyToClipboard(context, "Nythe Alias", alias.name)
     }
-    val firstActiveAlias = { aliases.firstOrNull { it.enabled && !it.wildcard && it.deletedAt.isBlank() }?.name.orEmpty() }
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
-        topBar = {
-            NytheCompactTopBar(currentTab.label, defaults.defaultDomain, userInitials, isWebSession, { vm.openSheet(ActiveSheet.ProfileMenu) })
-        },
+        topBar = { NytheCompactTopBar(currentTab.label, defaults.defaultDomain, userInitials, isWebSession) { vm.openSheet(ActiveSheet.ProfileMenu) } },
         snackbarHost = {
             SnackbarHost(snackbarHostState) { data ->
-                Snackbar(
-                    snackbarData = data,
-                    shape = RoundedCornerShape(12.dp),
-                    containerColor = MaterialTheme.colorScheme.inverseSurface,
-                    contentColor = MaterialTheme.colorScheme.inverseOnSurface,
-                    actionColor = MaterialTheme.colorScheme.inversePrimary
-                )
+                Snackbar(data, shape = RoundedCornerShape(12.dp), containerColor = MaterialTheme.colorScheme.inverseSurface, contentColor = MaterialTheme.colorScheme.inverseOnSurface, actionColor = MaterialTheme.colorScheme.inversePrimary)
             }
         },
         bottomBar = { NytheFlushHairlineBottomBar(currentTab, isWebSession, vm::selectTab) },
@@ -527,81 +376,57 @@ fun NytheAppScreen(
         }
     ) { innerPadding ->
         Column(Modifier.fillMaxSize().padding(innerPadding)) {
-            AnimatedContent(
-                targetState = currentTab,
-                transitionSpec = { if (reducedMotion) EnterTransition.None togetherWith ExitTransition.None else fadeIn(tween(150)).togetherWith(fadeOut(tween(110))) },
-                label = "main_tab"
-            ) { tab ->
+            AnimatedContent(currentTab, transitionSpec = { if (reducedMotion) EnterTransition.None togetherWith ExitTransition.None else fadeIn(tween(150)).togetherWith(fadeOut(tween(110))) }, label = "main_tab") { tab ->
                 when (tab) {
                     MainNavTab.HOME -> HomeDashboardTab(
-                        snapshot = snap.overview,
-                        securityPosture = snap.securityPosture,
-                        recipientsCount = snap.recipients.size,
-                        customDomainsCount = snap.customDomains.size,
-                        rulesCount = snap.rules.size,
-                        blocklistCount = snap.blocklist.size,
-                        isLoading = isLoading,
-                        isQuickCreating = isQuickCreating,
-                        defaultDomain = defaults.defaultDomain,
-                        defaultFormat = defaults.defaultFormat,
-                        onRefresh = { vm.refreshAllData(showIndicator = true) },
-                        onQuickCreateAlias = { cb -> vm.createQuickAlias { handleQuickCreated(it); cb(it) } },
-                        onNavigateToFilter = vm::navigateToFilteredAliases,
-                        onNavigateToTab = vm::selectTab,
-                        onOpenTrackersReport = { vm.openSheet(ActiveSheet.TrackersReportSheet()) },
-                        onOpenReverseSend = { vm.openSheet(ActiveSheet.ReverseSend(firstActiveAlias())) },
-                        onOpenAccountSheet = { vm.openSheet(ActiveSheet.AccountSheet) },
-                        onOpenCreateAlias = { vm.openSheet(ActiveSheet.CreateAlias) },
-                        onRequestSwitchToWebSession = { vm.openSheet(ActiveSheet.ConfirmLogout) }
+                        snap.overview, snap.securityPosture, snap.recipients.size, snap.customDomains.size, snap.rules.size, snap.blocklist.size,
+                        isLoading, isQuickCreating, defaults.defaultDomain, defaults.defaultFormat,
+                        { vm.refreshAllData(true) }, { cb -> vm.createQuickAlias { handleQuickCreated(it); cb(it) } },
+                        vm::navigateToFilteredAliases, vm::selectTab,
+                        { vm.openSheet(ActiveSheet.TrackersReportSheet()) },
+                        { vm.openSheet(ActiveSheet.ReverseSend(activeStandardAliases.firstOrNull().orEmpty())) },
+                        { vm.openSheet(ActiveSheet.AccountSheet) }, { vm.openSheet(ActiveSheet.CreateAlias) },
+                        { vm.openSheet(ActiveSheet.ConfirmLogout) }
                     )
                     MainNavTab.ALIASES -> AliasesTab(
-                        aliases = displayedAliases, aliasRowsById = aliasRowsById, isLoading = isLoading, isWebSession = isWebSession, filterState = snap.filter,
-                        onRefresh = { vm.refreshAliases(showIndicator = true) }, onSearchQueryChange = vm::updateSearchQuery, onSelectFilterChip = vm::selectFilterChip,
-                        onOpenFilterSheet = { vm.openSheet(ActiveSheet.FilterOptions) }, onSelectAlias = { vm.openSheet(ActiveSheet.ManageAlias(it.id)) },
-                        onCopyOrWildcard = openCopyOrWildcard, onToggleEnabled = vm::toggleAliasEnabled, onTogglePinned = vm::toggleAliasPinned,
-                        onBulkSetEnabled = vm::bulkSetAliasesEnabled, onBulkSetPinned = vm::bulkSetAliasesPinned, onBulkDelete = vm::bulkDeleteAliases,
-                        onBulkRestore = vm::bulkRestoreAliases, onBulkForget = vm::bulkForgetAliases, onOpenCreateSheet = { vm.openSheet(ActiveSheet.CreateAlias) }
+                        displayedAliases, aliasRowsById, isLoading, isWebSession, snap.filter,
+                        { vm.refreshAliases(true) }, vm::updateSearchQuery, vm::selectFilterChip,
+                        { vm.openSheet(ActiveSheet.FilterOptions) }, { vm.openSheet(ActiveSheet.ManageAlias(it.id)) },
+                        openCopyOrWildcard, vm::toggleAliasEnabled, vm::toggleAliasPinned,
+                        vm::bulkSetAliasesEnabled, vm::bulkSetAliasesPinned, vm::bulkDeleteAliases,
+                        vm::bulkRestoreAliases, vm::bulkForgetAliases, { vm.openSheet(ActiveSheet.CreateAlias) }
                     )
                     MainNavTab.RECIPIENTS -> RecipientsTab(
-                        aliases = aliases, recipients = snap.recipients, customDomains = snap.customDomains, dnsConfig = snap.dnsConfig, dnsCheckResults = dnsChecks,
-                        defaultsState = defaults, isWebSession = isWebSession, onRequestSwitchToWebSession = { vm.openSheet(ActiveSheet.ConfirmLogout) },
-                        onAddRecipient = vm::addRecipient, onSendRecipientOtp = vm::sendRecipientOtp, onVerifyRecipientOtp = vm::verifyRecipientOtp,
-                        onUpdateRecipientPgp = vm::updateRecipientPgp, onDeleteRecipient = vm::deleteRecipient, onAddCustomDomain = vm::addCustomDomain,
-                        onVerifyDomainDns = vm::verifyDomainDns, onUpdateCustomDomain = vm::updateCustomDomain, onDeleteCustomDomain = vm::deleteCustomDomain,
-                        onUpdateDefaultRecipient = vm::updateDefaultRecipient, onUpdateDefaultDomain = vm::updateDefaultDomain,
-                        onUpdateDefaultFormat = vm::updateDefaultFormat, onSyncDefaults = { vm.syncServerDefaults(silent = false) }
+                        aliases, snap.recipients, snap.customDomains, snap.dnsConfig, dnsChecks, defaults, isWebSession,
+                        { vm.openSheet(ActiveSheet.ConfirmLogout) }, vm::addRecipient, vm::sendRecipientOtp, vm::verifyRecipientOtp,
+                        vm::updateRecipientPgp, vm::deleteRecipient, vm::addCustomDomain, vm::verifyDomainDns,
+                        vm::updateCustomDomain, vm::deleteCustomDomain, vm::updateDefaultRecipient, vm::updateDefaultDomain,
+                        vm::updateDefaultFormat, { vm.syncServerDefaults(false) }
                     )
                     MainNavTab.RULES -> RulesAndBlocklistTab(
-                        rules = snap.rules, blocklist = snap.blocklist, recipients = snap.recipients, availableRecipients = defaults.availableRecipients,
-                        isWebSession = isWebSession, onRequestSwitchToWebSession = { vm.openSheet(ActiveSheet.ConfirmLogout) },
-                        onSaveRule = vm::saveRule, onToggleRuleActive = vm::toggleRuleActive, onMoveRuleOrder = vm::moveRuleOrder, onDeleteRule = vm::deleteRule,
-                        onAddBlocklistItem = vm::addBlocklistItem, onDeleteBlocklistItem = vm::deleteBlocklistItem, onRefresh = { vm.fetchRules(); vm.fetchBlocklist() }
+                        snap.rules, snap.blocklist, snap.recipients, defaults.availableRecipients, isWebSession,
+                        { vm.openSheet(ActiveSheet.ConfirmLogout) }, vm::saveRule, vm::toggleRuleActive, vm::moveRuleOrder,
+                        vm::deleteRule, vm::addBlocklistItem, vm::deleteBlocklistItem, { vm.fetchRules(); vm.fetchBlocklist() }
                     )
                     MainNavTab.SETTINGS -> SettingsTab(
-                        baseUrl = authState.baseUrl, isWebSession = isWebSession, defaultsState = defaults, themeState = snap.theme,
-                        onUpdateDefaultDomain = vm::updateDefaultDomain, onUpdateDefaultRecipient = vm::updateDefaultRecipient, onUpdateDefaultFormat = vm::updateDefaultFormat,
-                        onUpdateDefaultFromName = vm::updateDefaultFromName, onUpdateIncludeRelayHeader = vm::updateIncludeRelayHeader,
-                        onUpdateBlockTrackers = vm::updateBlockTrackers, onUpdateUnsubscribeBehaviour = vm::updateUnsubscribeBehaviour,
-                        onUpdateLogIssues = vm::updateLogIssues, onUpdateDarkModeMode = vm::updateDarkModeMode, onToggleDynamicColor = vm::toggleDynamicColor,
-                        onToggleAmoledDark = vm::toggleAmoledDark, onUpdateAccentPalette = vm::updateAccentPalette, onUpdateAliasNoteColor = vm::updateAliasNoteColor,
-                        onUpdateAppIcon = { icon ->
+                        authState.baseUrl, isWebSession, defaults, snap.theme,
+                        vm::updateDefaultDomain, vm::updateDefaultRecipient, vm::updateDefaultFormat, vm::updateDefaultFromName,
+                        vm::updateIncludeRelayHeader, vm::updateBlockTrackers, vm::updateUnsubscribeBehaviour, vm::updateLogIssues,
+                        vm::updateDarkModeMode, vm::toggleDynamicColor, vm::toggleAmoledDark, vm::updateAccentPalette, vm::updateAliasNoteColor,
+                        { icon ->
                             vm.updateAppIcon(icon)
                             localScope.launch {
-                                val changed = withContext(Dispatchers.IO) { NytheLauncherIconManager.applyAppIcon(context, icon) }
-                                if (changed) {
+                                if (withContext(Dispatchers.IO) { NytheLauncherIconManager.applyAppIcon(context, icon) }) {
                                     snackbarHostState.currentSnackbarData?.dismiss()
                                     snackbarHostState.showSnackbar("App icon switched to ${icon.label}")
                                 }
                             }
                         },
-                        onReplaySplash = onReplaySplash,
-                        onToggleExpressiveMotion = vm::toggleExpressiveMotion,
-                        onToggleReducedMotion = vm::toggleReducedMotion, onSyncDefaults = { vm.syncServerDefaults(silent = false) },
-                        onOpenDiagnosticsSheet = { vm.openSheet(ActiveSheet.DiagnosticsSheet) },
-                        onOpenAccountSheet = { vm.openSheet(ActiveSheet.AccountSheet) }, onOpenAnnouncementsSheet = { vm.openSheet(ActiveSheet.AnnouncementsSheet) },
-                        biometricEnabled = biometricEnabled, onToggleBiometric = onToggleBiometric, aliasSearchEnabled = aliasSearchEnabled,
-                        onToggleAliasSearch = { enabled -> localScope.launch { runCatching { vm.prefs.writeValuesAndPersist(mapOf("alias_search_enabled" to enabled)) }; if (!enabled) AliasSearchIndex.clear(context) } },
-                        onOpenBackupDialog = { showBackupDialog = true }, onRequestLogout = { vm.openSheet(ActiveSheet.ConfirmLogout) }
+                        onReplaySplash, vm::toggleExpressiveMotion, vm::toggleReducedMotion, { vm.syncServerDefaults(false) },
+                        { vm.openSheet(ActiveSheet.DiagnosticsSheet) }, { vm.openSheet(ActiveSheet.AccountSheet) }, { vm.openSheet(ActiveSheet.AnnouncementsSheet) },
+                        biometricEnabled, onToggleBiometric, aliasSearchEnabled,
+                        { en -> localScope.launch { runCatching { vm.prefs.writeValuesAndPersist(mapOf("alias_search_enabled" to en)) }; if (!en) AliasSearchIndex.clear(context) } },
+                        { showBackupDialog = true }, { vm.openSheet(ActiveSheet.ConfirmLogout) }
                     )
                 }
             }
@@ -612,23 +437,13 @@ fun NytheAppScreen(
     quickNoteAliasName?.let { aliasName ->
         val target = aliases.firstOrNull { it.name == aliasName }
         var noteText by remember(aliasName) { mutableStateOf(target?.description.orEmpty()) }
-        NytheModernDialog(
-            title = "Add Alias Note",
-            subtitle = aliasName,
-            icon = NytheIcons.Notes,
-            iconTint = LocalAliasNoteColor.current,
-            confirmText = "Save",
-            onConfirm = {
-                val cleaned = noteText.trim()
-                if (target != null && cleaned.isNotEmpty()) {
-                    vm.updateAliasMetadata(target, cleaned, target.fromName, target.recipients)
-                }
-                quickNoteAliasName = null
-            },
-            onDismiss = { quickNoteAliasName = null }
-        ) {
+        NytheModernDialog("Add Alias Note", aliasName, NytheIcons.Notes, LocalAliasNoteColor.current, "Save", onConfirm = {
+            val cleaned = noteText.trim()
+            if (target != null && cleaned.isNotEmpty()) vm.updateAliasMetadata(target, cleaned, target.fromName, target.recipients)
+            quickNoteAliasName = null
+        }, onDismiss = { quickNoteAliasName = null }) {
             NytheInputField(noteText, { noteText = it }, label = "Service or note")
-            NytheQuickNotePresetsRow(selectedNote = noteText, onSelect = { noteText = it })
+            NytheQuickNotePresetsRow(noteText, { noteText = it })
         }
     }
     LaunchedEffect(aliases, aliasSearchEnabled, authState.isLoggedIn) {
@@ -640,7 +455,7 @@ fun NytheAppScreen(
         ActiveSheet.ProfileMenu -> NytheCommandBottomSheet(
             authState.baseUrl, isWebSession, defaults, snap.userAccount, aliases.size, userInitials, vm::closeSheet,
             { vm.openSheet(ActiveSheet.DiagnosticsSheet) }, { vm.openSheet(ActiveSheet.AccountSheet) }, { vm.openSheet(ActiveSheet.AnnouncementsSheet) },
-            { vm.openSheet(ActiveSheet.TrackersReportSheet()) }, { vm.openSheet(ActiveSheet.ReverseSend(firstActiveAlias())) }, { vm.openSheet(ActiveSheet.ConfirmLogout) }
+            { vm.openSheet(ActiveSheet.TrackersReportSheet()) }, { vm.openSheet(ActiveSheet.ReverseSend(activeStandardAliases.firstOrNull().orEmpty())) }, { vm.openSheet(ActiveSheet.ConfirmLogout) }
         )
         ActiveSheet.AccountSheet -> AccountBottomSheet(
             snap.userAccount, snap.accessKeys, snap.passkeys, aliases.size, vm::closeSheet,
@@ -668,20 +483,16 @@ fun NytheAppScreen(
             var isWatched by remember(target.id) { mutableStateOf(false) }
             LaunchedEffect(target.id) { isWatched = watchManager.isWatched(target.id) }
             ManageAliasBottomSheet(
-                alias = target, isWebSession = isWebSession, availableRecipients = defaults.availableRecipients, onDismiss = vm::closeSheet,
-                onToggleEnabled = { vm.toggleAliasEnabled(target, it) }, onTogglePinned = { vm.toggleAliasPinned(target, it) },
-                watched = isWatched,
-                onToggleWatched = { en -> watchManager.setWatched(target.id, en).also { ok -> if (!ok && en) Toast.makeText(context, "Maximum 25 watched aliases", Toast.LENGTH_LONG).show() } },
-                onUpdateMetadata = { d, f, r -> vm.updateAliasMetadata(target, d, f, r) },
-                onPauseAlias = { v, u -> vm.pauseAlias(target.id, v, u) }, onUnpauseAlias = { vm.unpauseAlias(target.id) },
-                onRestoreAlias = { vm.restoreAlias(target) }, onForgetAlias = { vm.forgetAlias(target) },
-                onOpenSendFromAlias = { vm.openSheet(ActiveSheet.ReverseSend(target.name)) },
-                onOpenWildcardGenerator = { vm.openSheet(ActiveSheet.WildcardGen(target)) },
-                onRequestDelete = { vm.openSheet(ActiveSheet.ConfirmDelete(target)) }
+                target, isWebSession, defaults.availableRecipients, vm::closeSheet,
+                { vm.toggleAliasEnabled(target, it) }, { vm.toggleAliasPinned(target, it) }, isWatched,
+                { en -> watchManager.setWatched(target.id, en).also { ok -> if (!ok && en) Toast.makeText(context, "Maximum 25 watched aliases", Toast.LENGTH_LONG).show() } },
+                { d, f, r -> vm.updateAliasMetadata(target, d, f, r) }, { v, u -> vm.pauseAlias(target.id, v, u) }, { vm.unpauseAlias(target.id) },
+                { vm.restoreAlias(target) }, { vm.forgetAlias(target) }, { vm.openSheet(ActiveSheet.ReverseSend(target.name)) },
+                { vm.openSheet(ActiveSheet.WildcardGen(target)) }, { vm.openSheet(ActiveSheet.ConfirmDelete(target)) }
             )
         }
         is ActiveSheet.WildcardGen -> WildcardGeneratorBottomSheet(sheet.alias, vm::closeSheet)
-        is ActiveSheet.ReverseSend -> ReverseAliasSendBottomSheet(sheet.initialAlias, aliases.filter { it.enabled && !it.wildcard && it.deletedAt.isBlank() }.map { it.name }, vm::closeSheet)
+        is ActiveSheet.ReverseSend -> ReverseAliasSendBottomSheet(sheet.initialAlias, activeStandardAliases, vm::closeSheet)
         is ActiveSheet.ConfirmDelete -> NytheModernDialog("Delete Alias", "Move ${sheet.alias.name} to Trash? Incoming emails will be rejected and the alias can be restored within 90 days.", NytheIcons.Trash2, MaterialTheme.colorScheme.error, "Delete", isDestructive = true, onConfirm = { vm.deleteAliasConfirmed(sheet.alias) }, onDismiss = vm::closeSheet) {}
         ActiveSheet.ConfirmLogout -> NytheModernDialog("Sign Out & Clear Cache", "This clears your encrypted local session tokens and offline alias cache on this device.", NytheIcons.LogOut, MaterialTheme.colorScheme.error, "Sign Out", isDestructive = true, onConfirm = vm::logoutConfirmed, onDismiss = vm::closeSheet) {}
     }
@@ -689,8 +500,7 @@ fun NytheAppScreen(
 
 @Composable
 private fun NytheFlushHairlineBottomBar(currentTab: MainNavTab, isWebSession: Boolean, onSelectTab: (MainNavTab) -> Unit) {
-    val scheme = MaterialTheme.colorScheme
-    val reducedMotion = LocalReducedMotion.current
+    val scheme = MaterialTheme.colorScheme; val reducedMotion = LocalReducedMotion.current
     Surface(color = scheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.windowInsetsPadding(WindowInsets.navigationBars)) {
             HorizontalDivider(thickness = 0.75.dp, color = scheme.outlineVariant)
@@ -698,11 +508,10 @@ private fun NytheFlushHairlineBottomBar(currentTab: MainNavTab, isWebSession: Bo
                 MainNavTab.entries.forEach { tab ->
                     val selected = currentTab == tab
                     val locked = !isWebSession && (tab == MainNavTab.RECIPIENTS || tab == MainNavTab.RULES)
-                    val indicatorWidth by animateDpAsState(if (selected) 28.dp else 0.dp, if (reducedMotion) snap() else tween(160), label = "nav_w_${tab.name}")
-                    val tint by animateColorAsState(when { selected -> scheme.primary; locked -> scheme.outline; else -> scheme.onSurfaceVariant }, if (reducedMotion) snap() else tween(140), label = "nav_t_${tab.name}")
-                    val src = remember { MutableInteractionSource() }
-                    Box(Modifier.weight(1f).fillMaxHeight().clickable(src, null) { onSelectTab(tab) }, contentAlignment = Alignment.Center) {
-                        Box(Modifier.align(Alignment.TopCenter).width(indicatorWidth).height(2.5.dp).clip(RoundedCornerShape(bottomStart = 2.dp, bottomEnd = 2.dp)).background(scheme.primary))
+                    val w by animateDpAsState(if (selected) 28.dp else 0.dp, if (reducedMotion) snap() else tween(160), label = "nw_${tab.name}")
+                    val tint by animateColorAsState(when { selected -> scheme.primary; locked -> scheme.outline; else -> scheme.onSurfaceVariant }, if (reducedMotion) snap() else tween(140), label = "nt_${tab.name}")
+                    Box(Modifier.weight(1f).fillMaxHeight().clickable(remember { MutableInteractionSource() }, null) { onSelectTab(tab) }, contentAlignment = Alignment.Center) {
+                        Box(Modifier.align(Alignment.TopCenter).width(w).height(2.5.dp).clip(RoundedCornerShape(bottomStart = 2.dp, bottomEnd = 2.dp)).background(scheme.primary))
                         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp), modifier = Modifier.padding(top = 4.dp)) {
                             Box(contentAlignment = Alignment.TopEnd) {
                                 Icon(if (selected) tab.selectedIcon else tab.icon, tab.label, tint = tint, modifier = Modifier.size(20.dp))
@@ -745,9 +554,10 @@ private fun NytheCommandBottomSheet(
     onOpenTrackersReport: () -> Unit, onOpenReverseSend: () -> Unit, onRequestLogout: () -> Unit
 ) {
     val scheme = MaterialTheme.colorScheme
-    val semantic = LocalNytheSemanticColors.current
-    val chevronOrLock = if (isWebSession) NytheIcons.ChevronRight else NytheIcons.Lock
-    NytheSheetScaffold("Command Hub", if (isWebSession) "Full Web Session · $aliasCount aliases" else "Access Key Lite · $aliasCount aliases", onDismiss = onDismiss) {
+    val hub = remember(baseUrl, isWebSession, defaultsState, userAccount, aliasCount) {
+        uniffiPresentCommandHub(baseUrl, dev.nythe.app.BuildConfig.VERSION_NAME, isWebSession, defaultsState, userAccount, aliasCount.toUInt())
+    }
+    NytheSheetScaffold("Command Hub", hub.subtitle, onDismiss = onDismiss) {
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             NytheCard(radius = 16.dp) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -755,25 +565,27 @@ private fun NytheCommandBottomSheet(
                         Text(userInitials, style = MaterialTheme.typography.titleSmall, color = scheme.onSurface)
                     }
                     Column(Modifier.weight(1f)) {
-                        Text(userAccount.email.ifBlank { defaultsState.defaultRecipient.ifBlank { "@${defaultsState.defaultDomain}" } }, style = MaterialTheme.typography.titleSmall, color = scheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text("@${defaultsState.defaultDomain} · ${if (isWebSession) userAccount.subStatus else "Access Key"}", style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant)
+                        Text(hub.accountTitle, style = MaterialTheme.typography.titleSmall, color = scheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(hub.accountSubtitle, style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant)
                     }
                 }
             }
             NytheSettingsGroupCard {
-                NytheSectionRow("Send via Reverse Alias", "Compose outgoing mail from any active alias", NytheIcons.Send, NytheIcons.ChevronRight, iconTint = semantic.relay, grouped = true, onClick = onOpenReverseSend)
-                NytheGroupDivider()
-                NytheSectionRow("Trackers Report Decoder", "Decode removed email trackers locally in Rust", NytheIcons.ShieldCheck, NytheIcons.ChevronRight, iconTint = semantic.forwarded, grouped = true, onClick = onOpenTrackersReport)
-                NytheGroupDivider()
-                NytheSectionRow("Delivery & Bounce Logs", if (isWebSession) "Server health & RFC-3463 bounce analyzer" else "Requires Email or Passkey session", NytheIcons.Bug, chevronOrLock, iconTint = semantic.paused, grouped = true, enabled = isWebSession, onClick = onOpenDiagnostics)
-                NytheGroupDivider()
-                NytheSectionRow("Account, 2FA, Passkeys & CSV", if (isWebSession) "TOTP, passkeys, API keys & CSV backup" else "Requires Email or Passkey session", NytheIcons.User, chevronOrLock, iconTint = scheme.onSurface, grouped = true, enabled = isWebSession, onClick = onOpenAccount)
-                NytheGroupDivider()
-                NytheSectionRow("Service Announcements", "Updates from your relay server", NytheIcons.Megaphone, NytheIcons.ChevronRight, iconTint = semantic.relay, grouped = true, onClick = onOpenAnnouncements)
-                NytheGroupDivider()
-                NytheSectionRow("Sign Out & Clear Cache", "Wipe local credentials and offline cache", NytheIcons.LogOut, NytheIcons.ChevronRight, accentColor = scheme.error, grouped = true, onClick = onRequestLogout)
+                hub.rows.forEachIndexed { idx, row ->
+                    if (idx > 0) NytheGroupDivider()
+                    NytheSchemaRow(row) {
+                        when (row.actionKey) {
+                            "reverse_send" -> onOpenReverseSend()
+                            "trackers" -> onOpenTrackersReport()
+                            "diagnostics" -> onOpenDiagnostics()
+                            "account" -> onOpenAccount()
+                            "announcements" -> onOpenAnnouncements()
+                            "logout" -> onRequestLogout()
+                        }
+                    }
+                }
             }
-            Text("$baseUrl · v${dev.nythe.app.BuildConfig.VERSION_NAME} · Carbon Slate v3", style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+            Text(hub.footerLine, style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
         }
     }
 }

@@ -8,140 +8,43 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.nythe.app.core.uniffi.TypographyRoleRecord
+import dev.nythe.app.core.uniffi.uniffiShapeRadiusTokens
+import dev.nythe.app.core.uniffi.uniffiTypographyScale
 
-val NytheShapes = Shapes(
-    extraSmall = RoundedCornerShape(4.dp),
-    small = RoundedCornerShape(8.dp),
-    medium = RoundedCornerShape(12.dp),
-    large = RoundedCornerShape(16.dp),
-    extraLarge = RoundedCornerShape(24.dp)
+private val shapeTokens by lazy { uniffiShapeRadiusTokens() }
+private val typeTokens by lazy { uniffiTypographyScale().associateBy { it.role } }
+
+private fun TypographyRoleRecord.toStyle() = TextStyle(
+    fontFamily = if (monospace) FontFamily.Monospace else FontFamily.Default,
+    fontWeight = FontWeight(weight.toInt()),
+    fontSize = fontSizeSp.sp,
+    lineHeight = lineHeightSp.sp,
+    letterSpacing = letterSpacingSp.sp,
+    fontFeatureSettings = if (tabularNums) "tnum" else null
 )
 
-val NytheAddressStyle = TextStyle(
-    fontFamily = FontFamily.Monospace,
-    fontWeight = FontWeight.Medium,
-    fontSize = 14.5.sp,
-    lineHeight = 20.sp,
-    fontFeatureSettings = "tnum"
-)
+private fun role(name: String): TextStyle = typeTokens.getValue(name).toStyle()
 
-val NytheMonoCounterStyle = TextStyle(
-    fontFamily = FontFamily.Monospace,
-    fontWeight = FontWeight.Medium,
-    fontSize = 12.sp,
-    lineHeight = 16.sp,
-    fontFeatureSettings = "tnum"
-)
-
-val NytheTypography = Typography(
-    displayLarge = TextStyle(
-        fontFamily = FontFamily.Default,
-        fontWeight = FontWeight.Bold,
-        fontSize = 42.sp,
-        lineHeight = 48.sp,
-        letterSpacing = (-0.5).sp,
-        fontFeatureSettings = "tnum"
-    ),
-    displayMedium = TextStyle(
-        fontFamily = FontFamily.Default,
-        fontWeight = FontWeight.Bold,
-        fontSize = 36.sp,
-        lineHeight = 42.sp,
-        letterSpacing = (-0.4).sp,
-        fontFeatureSettings = "tnum"
-    ),
-    displaySmall = TextStyle(
-        fontFamily = FontFamily.Default,
-        fontWeight = FontWeight.Bold,
-        fontSize = 32.sp,
-        lineHeight = 38.sp,
-        letterSpacing = (-0.25).sp,
-        fontFeatureSettings = "tnum"
-    ),
-    headlineLarge = TextStyle(
-        fontFamily = FontFamily.Default,
-        fontWeight = FontWeight.Bold,
-        fontSize = 28.sp,
-        lineHeight = 34.sp,
-        fontFeatureSettings = "tnum"
-    ),
-    headlineMedium = TextStyle(
-        fontFamily = FontFamily.Default,
-        fontWeight = FontWeight.SemiBold,
-        fontSize = 24.sp,
-        lineHeight = 30.sp,
-        fontFeatureSettings = "tnum"
-    ),
-    headlineSmall = TextStyle(
-        fontFamily = FontFamily.Default,
-        fontWeight = FontWeight.SemiBold,
-        fontSize = 20.sp,
-        lineHeight = 26.sp,
-        fontFeatureSettings = "tnum"
-    ),
-    titleLarge = TextStyle(
-        fontFamily = FontFamily.Default,
-        fontWeight = FontWeight.SemiBold,
-        fontSize = 19.sp,
-        lineHeight = 25.sp
-    ),
-    titleMedium = TextStyle(
-        fontFamily = FontFamily.Default,
-        fontWeight = FontWeight.SemiBold,
-        fontSize = 16.sp,
-        lineHeight = 22.sp,
-        letterSpacing = 0.1.sp
-    ),
-    titleSmall = TextStyle(
-        fontFamily = FontFamily.Default,
-        fontWeight = FontWeight.SemiBold,
-        fontSize = 14.sp,
-        lineHeight = 20.sp,
-        letterSpacing = 0.1.sp
-    ),
-    bodyLarge = TextStyle(
-        fontFamily = FontFamily.Default,
-        fontWeight = FontWeight.Normal,
-        fontSize = 15.sp,
-        lineHeight = 22.sp,
-        letterSpacing = 0.1.sp
-    ),
-    bodyMedium = TextStyle(
-        fontFamily = FontFamily.Default,
-        fontWeight = FontWeight.Normal,
-        fontSize = 14.sp,
-        lineHeight = 20.sp,
-        letterSpacing = 0.15.sp
-    ),
-    bodySmall = TextStyle(
-        fontFamily = FontFamily.Default,
-        fontWeight = FontWeight.Normal,
-        fontSize = 12.sp,
-        lineHeight = 16.sp,
-        letterSpacing = 0.25.sp,
-        fontFeatureSettings = "tnum"
-    ),
-    labelLarge = TextStyle(
-        fontFamily = FontFamily.Default,
-        fontWeight = FontWeight.Medium,
-        fontSize = 14.sp,
-        lineHeight = 20.sp,
-        letterSpacing = 0.1.sp
-    ),
-    labelMedium = TextStyle(
-        fontFamily = FontFamily.Default,
-        fontWeight = FontWeight.Medium,
-        fontSize = 12.sp,
-        lineHeight = 16.sp,
-        letterSpacing = 0.3.sp,
-        fontFeatureSettings = "tnum"
-    ),
-    labelSmall = TextStyle(
-        fontFamily = FontFamily.Default,
-        fontWeight = FontWeight.Medium,
-        fontSize = 12.sp,
-        lineHeight = 16.sp,
-        letterSpacing = 0.35.sp,
-        fontFeatureSettings = "tnum"
+val NytheShapes: Shapes by lazy {
+    Shapes(
+        extraSmall = RoundedCornerShape(shapeTokens.extraSmallDp.toInt().dp),
+        small = RoundedCornerShape(shapeTokens.smallDp.toInt().dp),
+        medium = RoundedCornerShape(shapeTokens.mediumDp.toInt().dp),
+        large = RoundedCornerShape(shapeTokens.largeDp.toInt().dp),
+        extraLarge = RoundedCornerShape(shapeTokens.extraLargeDp.toInt().dp)
     )
-)
+}
+
+val NytheAddressStyle: TextStyle by lazy { role("address") }
+val NytheMonoCounterStyle: TextStyle by lazy { role("monoCounter") }
+
+val NytheTypography: Typography by lazy {
+    Typography(
+        displayLarge = role("displayLarge"), displayMedium = role("displayMedium"), displaySmall = role("displaySmall"),
+        headlineLarge = role("headlineLarge"), headlineMedium = role("headlineMedium"), headlineSmall = role("headlineSmall"),
+        titleLarge = role("titleLarge"), titleMedium = role("titleMedium"), titleSmall = role("titleSmall"),
+        bodyLarge = role("bodyLarge"), bodyMedium = role("bodyMedium"), bodySmall = role("bodySmall"),
+        labelLarge = role("labelLarge"), labelMedium = role("labelMedium"), labelSmall = role("labelSmall")
+    )
+}

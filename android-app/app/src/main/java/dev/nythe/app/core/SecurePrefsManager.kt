@@ -21,7 +21,6 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
-import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.io.InputStream
@@ -315,57 +314,25 @@ class SecurePrefsManager private constructor(
         )
     }
 
-    suspend fun getWatchedAliasIdsDurable(): Set<String> {
-        val stored = readDurableSnapshot()
-        return runCatching {
-            val array = JSONArray(stored.optString(KEY_WATCHED_ALIAS_IDS, "[]"))
-            buildSet {
-                for (i in 0 until array.length()) {
-                    array.optString(i).trim().takeIf(String::isNotEmpty)?.let(::add)
-                }
-            }
-        }.getOrDefault(emptySet())
-    }
+    suspend fun getWatchedAliasIdsDurable(): Set<String> =
+        dev.nythe.app.core.uniffi.uniffiParseWatchedAliasIdsJson(
+            readDurableSnapshot().optString(KEY_WATCHED_ALIAS_IDS, "[]")
+        ).toSet()
 
     suspend fun setAliasWatchedDurable(aliasId: String, watched: Boolean): Boolean {
-        val normalizedId = aliasId.trim()
-        if (normalizedId.isEmpty()) return false
-
         var updated = false
         store.updateData { current ->
-            val ids = runCatching {
-                val array = JSONArray(current.optString(KEY_WATCHED_ALIAS_IDS, "[]"))
-                buildSet {
-                    for (i in 0 until array.length()) {
-                        array.optString(i).trim().takeIf(String::isNotEmpty)?.let(::add)
-                    }
-                }
-            }.getOrDefault(emptySet()).toMutableSet()
-
-            if (watched && normalizedId !in ids && ids.size >= 25) {
-                updated = false
-                return@updateData current
-            }
-            if (watched) ids.add(normalizedId) else ids.remove(normalizedId)
-            updated = true
-
+            val res = dev.nythe.app.core.uniffi.uniffiUpdateWatchedAliasState(
+                current.optString(KEY_WATCHED_ALIAS_IDS, "[]"),
+                current.optString(KEY_PREVIOUS_WATCHED_ALIASES, "[]"),
+                aliasId,
+                watched
+            )
+            updated = res.updated
+            if (!res.updated) return@updateData current
             JSONObject(current.toString()).apply {
-                put(
-                    KEY_WATCHED_ALIAS_IDS,
-                    JSONArray().apply { ids.sorted().forEach(::put) }.toString()
-                )
-                if (!watched) {
-                    val previous = runCatching {
-                        val old = JSONArray(current.optString(KEY_PREVIOUS_WATCHED_ALIASES, "[]"))
-                        JSONArray().apply {
-                            for (i in 0 until old.length()) {
-                                val item = old.optJSONObject(i) ?: continue
-                                if (item.optString("id") != normalizedId) put(item)
-                            }
-                        }.toString()
-                    }.getOrDefault("[]")
-                    put(KEY_PREVIOUS_WATCHED_ALIASES, previous)
-                }
+                put(KEY_WATCHED_ALIAS_IDS, res.watchedIdsJson)
+                res.previousAliasesJson?.let { put(KEY_PREVIOUS_WATCHED_ALIASES, it) }
             }
         }
         return updated

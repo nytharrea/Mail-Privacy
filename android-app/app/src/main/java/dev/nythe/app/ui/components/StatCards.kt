@@ -171,35 +171,6 @@ fun NytheGroupDivider(startIndent: Boolean = true) {
 }
 
 @Composable
-fun NytheStatTile(
-    title: String,
-    value: String,
-    icon: ImageVector,
-    modifier: Modifier = Modifier,
-    accentColor: Color = MaterialTheme.colorScheme.primary,
-    progressFraction: Float = 0f,
-    onClick: (() -> Unit)? = null
-) {
-    val shape = RoundedCornerShape(16.dp)
-    Surface(
-        modifier = modifier.fillMaxWidth().clip(shape).then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
-        shape = shape, color = MaterialTheme.colorScheme.surfaceContainerLow,
-        border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.outlineVariant), tonalElevation = 0.dp
-    ) {
-        Box(Modifier.fillMaxWidth()) {
-            if (progressFraction > 0f) Box(Modifier.matchParentSize().fillMaxWidth(progressFraction.coerceIn(0f, 1f)).background(accentColor.copy(alpha = 0.08f)))
-            Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Icon(icon, title, tint = accentColor, modifier = Modifier.size(18.dp))
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(value, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(title, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-            }
-        }
-    }
-}
-
-@Composable
 fun NytheSectionRow(
     title: String,
     description: String? = null,
@@ -273,8 +244,8 @@ fun NytheSectionHeader(
     countBadge: Int? = null,
     isLoading: Boolean = false,
     actionText: String? = null,
-    onActionClick: (() -> Unit)? = null,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onActionClick: (() -> Unit)? = null
 ) {
     val scheme = MaterialTheme.colorScheme
     Row(modifier.fillMaxWidth().padding(horizontal = 2.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {

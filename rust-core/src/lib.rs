@@ -1,13 +1,14 @@
 // Stable Android-facing facade. Domain and feature modules live in focused crates.
 pub use nythe_application::controller;
 pub use nythe_domain::{
-    alias_engine, alias_watch, catalog, csv_engine, entities, models, telemetry, tracker_db,
+    alias_engine, alias_watch, brand, catalog, charts, csv_engine, deep_links, entities, icons,
+    models, telemetry, theme, tracker_db, validators,
 };
 pub use nythe_network::{client, NytheClient, NytheError};
-pub use nythe_runtime::{presenters, skeleton, store, workflows};
+pub use nythe_runtime::{presenters, screen_presenters, skeleton, store, ui_schemas, workflows};
 pub use nythe_security::{
     backup_codec, dns_security, mta_diagnostics, pgp_inspector, rules_engine, secure_store,
-    totp_engine,
+    totp_engine, webauthn,
 };
 pub use nythe_utils::{secret, utils, SecretString};
 
@@ -34,6 +35,8 @@ pub mod uniffi_api;
 pub mod uniffi_records;
 #[cfg(feature = "uniffi")]
 pub mod uniffi_store;
+#[cfg(feature = "uniffi")]
+pub mod uniffi_ui;
 
 #[cfg(feature = "uniffi")]
 uniffi::setup_scaffolding!();

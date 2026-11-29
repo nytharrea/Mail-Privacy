@@ -263,6 +263,121 @@ pub fn unsubscribe_label(code: i32) -> String {
         .unwrap_or_default()
 }
 
+pub fn access_key_expiry_options() -> Vec<(i32, String)> {
+    vec![
+        (7, "1 week".to_string()),
+        (30, "1 month".to_string()),
+        (90, "3 months".to_string()),
+        (180, "6 months".to_string()),
+        (365, "1 year".to_string()),
+    ]
+}
+
+pub fn alias_sort_options() -> Vec<CatalogEntry> {
+    vec![
+        CatalogEntry {
+            key: "created_at".into(),
+            label: "Date Created".into(),
+        },
+        CatalogEntry {
+            key: "updated_at".into(),
+            label: "Date Updated".into(),
+        },
+        CatalogEntry {
+            key: "name".into(),
+            label: "Email Address (A-Z)".into(),
+        },
+        CatalogEntry {
+            key: "forwards".into(),
+            label: "Forwarded Count".into(),
+        },
+        CatalogEntry {
+            key: "blocks".into(),
+            label: "Blocked Count".into(),
+        },
+        CatalogEntry {
+            key: "replies".into(),
+            label: "Replied Count".into(),
+        },
+        CatalogEntry {
+            key: "sends".into(),
+            label: "Sent Count".into(),
+        },
+    ]
+}
+
+pub fn alias_filter_dialog_options() -> Vec<CatalogEntry> {
+    vec![
+        CatalogEntry {
+            key: "active_inactive".into(),
+            label: "All".into(),
+        },
+        CatalogEntry {
+            key: "active".into(),
+            label: "Active".into(),
+        },
+        CatalogEntry {
+            key: "inactive".into(),
+            label: "Disabled".into(),
+        },
+        CatalogEntry {
+            key: "pinned_only".into(),
+            label: "Pinned".into(),
+        },
+        CatalogEntry {
+            key: "wildcard_only".into(),
+            label: "Wildcard (*)".into(),
+        },
+        CatalogEntry {
+            key: "high_spam".into(),
+            label: "High Spam".into(),
+        },
+        CatalogEntry {
+            key: "catch_all".into(),
+            label: "Catch-all".into(),
+        },
+        CatalogEntry {
+            key: "deleted".into(),
+            label: "Trash".into(),
+        },
+    ]
+}
+
+pub fn pause_duration_units() -> Vec<CatalogEntry> {
+    vec![
+        CatalogEntry {
+            key: "hours".into(),
+            label: "Hours".into(),
+        },
+        CatalogEntry {
+            key: "days".into(),
+            label: "Days".into(),
+        },
+        CatalogEntry {
+            key: "weeks".into(),
+            label: "Weeks".into(),
+        },
+    ]
+}
+
+pub fn dark_mode_options() -> Vec<(i32, String)> {
+    vec![
+        (1, "Dark".to_string()),
+        (-1, "System".to_string()),
+        (0, "Light".to_string()),
+    ]
+}
+
+pub fn default_alias_format_options() -> Vec<CatalogEntry> {
+    ["words", "random", "uuid"]
+        .into_iter()
+        .map(|k| CatalogEntry {
+            key: k.to_string(),
+            label: format_alias_type_label(k),
+        })
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -281,5 +396,15 @@ mod tests {
         let valid = "-----BEGIN PGP PUBLIC KEY BLOCK-----\nabc\n-----END PGP PUBLIC KEY BLOCK-----";
         assert_eq!(validate_pgp_armored_key(valid), Ok(true));
         assert!(validate_pgp_armored_key("invalid key").is_err());
+    }
+
+    #[test]
+    fn test_ui_option_catalogs_are_complete() {
+        assert_eq!(access_key_expiry_options().len(), 5);
+        assert_eq!(alias_sort_options().len(), 7);
+        assert_eq!(alias_filter_dialog_options().len(), 8);
+        assert_eq!(pause_duration_units().len(), 3);
+        assert_eq!(dark_mode_options().len(), 3);
+        assert_eq!(default_alias_format_options().len(), 3);
     }
 }

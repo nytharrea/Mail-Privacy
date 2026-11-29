@@ -105,13 +105,11 @@ fun SecurityBackupDialog(onDismiss: () -> Unit) {
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text("Settings and watched aliases are backed up locally. Credentials are excluded unless explicitly selected.")
-                OutlinedTextField(
+                dev.nythe.app.ui.components.NytheInputField(
                     value = password,
                     onValueChange = { password = it },
-                    label = { Text("Backup password (10+ characters)") },
-                    visualTransformation = PasswordVisualTransformation(),
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
+                    label = "Backup password (10+ characters)",
+                    isPassword = true
                 )
                 Row {
                     Checkbox(checked = includeSession, onCheckedChange = { includeSession = it })
@@ -124,7 +122,7 @@ fun SecurityBackupDialog(onDismiss: () -> Unit) {
                 if (message.isNotBlank()) Text(message)
                 if (busy) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
                 OutlinedButton(
-                    enabled = !busy && password.length >= 10,
+                    enabled = !busy && dev.nythe.app.core.uniffi.uniffiCanSubmitBackupPassword(password, false),
                     onClick = {
                         (context as? MainActivity)?.setExternalDocumentFlow(true)
                         create.launch("nythe-backup.nythebkp")
@@ -132,7 +130,7 @@ fun SecurityBackupDialog(onDismiss: () -> Unit) {
                     modifier = Modifier.fillMaxWidth()
                 ) { Text("Export encrypted backup") }
                 Button(
-                    enabled = !busy && password.isNotBlank(),
+                    enabled = !busy && dev.nythe.app.core.uniffi.uniffiCanSubmitBackupPassword(password, true),
                     onClick = {
                         (context as? MainActivity)?.setExternalDocumentFlow(true)
                         open.launch(arrayOf("application/octet-stream", "*/*"))

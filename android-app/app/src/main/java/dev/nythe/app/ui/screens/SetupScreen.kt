@@ -23,11 +23,12 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.nythe.app.core.uniffi.uniffiCanSubmitPasswordReset
+import dev.nythe.app.core.uniffi.uniffiExtractDigitsClamped
+import dev.nythe.app.core.uniffi.uniffiIsValidSixDigitOtp
 import dev.nythe.app.ui.components.*
 import dev.nythe.app.ui.model.AuthUiState
 import dev.nythe.app.ui.theme.LocalNytheSemanticColors
@@ -57,246 +58,116 @@ fun SetupScreen(
     var showSecret by remember { mutableStateOf(false) }
     var showResetPasswordDialog by remember { mutableStateOf(false) }
     val isCredentialsMode = authState.loginMode == "credentials"
-    val cleanFieldColors = nytheTextFieldColors()
+
+    fun readClip(): String =
+        (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager)
+            .primaryClip?.getItemAt(0)?.coerceToText(context)?.toString()?.trim().orEmpty()
 
     CompositionLocalProvider(LocalAutofillHighlightColor provides Color.Transparent) {
-        Box(
-            Modifier
-                .fillMaxSize()
-                .background(scheme.background)
-                .windowInsetsPadding(WindowInsets.safeDrawing)
-        ) {
+        Box(Modifier.fillMaxSize().background(scheme.background).windowInsetsPadding(WindowInsets.safeDrawing)) {
             Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 20.dp, vertical = 28.dp),
+                modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 28.dp),
                 verticalArrangement = Arrangement.spacedBy(20.dp, Alignment.CenterVertically),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 NytheBrandEmblem(size = 64.dp)
 
-                NytheCard(
-                    radius = 20.dp,
-                    containerColor = scheme.surfaceContainerLow,
-                    contentPadding = PaddingValues(18.dp),
-                    spacing = 12.dp
-                ) {
-                    Row(
-                        Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            "Sign In",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = scheme.onSurface
-                        )
+                NytheCard(radius = 20.dp, containerColor = scheme.surfaceContainerLow, contentPadding = PaddingValues(18.dp), spacing = 12.dp) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Text("Sign In", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = scheme.onSurface)
                         Surface(
-                            onClick = {
-                                val cb = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                                val clip = cb.primaryClip?.getItemAt(0)?.coerceToText(context)?.toString()?.trim().orEmpty()
-                                if (clip.isNotEmpty()) onAccessKeyChange(clip)
-                                onLoginModeChange("access_key")
-                            },
-                            shape = RoundedCornerShape(10.dp),
-                            color = scheme.surfaceContainerHigh,
-                            border = BorderStroke(0.75.dp, scheme.outlineVariant)
+                            onClick = { readClip().takeIf { it.isNotEmpty() }?.let(onAccessKeyChange); onLoginModeChange("access_key") },
+                            shape = RoundedCornerShape(10.dp), color = scheme.surfaceContainerHigh, border = BorderStroke(0.75.dp, scheme.outlineVariant)
                         ) {
-                            Row(
-                                Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(5.dp)
-                            ) {
+                            Row(Modifier.padding(horizontal = 10.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                                 Icon(NytheIcons.ClipboardPaste, null, tint = scheme.primary, modifier = Modifier.size(14.dp))
                                 Text("Paste Key", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = scheme.onSurface)
                             }
                         }
                     }
 
-                    NytheSegmentedControl(
-                        listOf("Email & Password", "Access Key"),
-                        if (isCredentialsMode) 0 else 1,
-                        { onLoginModeChange(if (it == 0) "credentials" else "access_key") }
-                    )
+                    NytheSegmentedControl(listOf("Email & Password", "Access Key"), if (isCredentialsMode) 0 else 1, { onLoginModeChange(if (it == 0) "credentials" else "access_key") })
 
                     if (isCredentialsMode) {
-                        OutlinedTextField(
-                            value = authState.emailInput,
-                            onValueChange = onEmailChange,
-                            label = { Text("Account Email") },
-                            leadingIcon = { Icon(NytheIcons.Mail, null) },
-                            singleLine = true,
-                            shape = RoundedCornerShape(16.dp),
-                            colors = cleanFieldColors,
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Next),
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                        OutlinedTextField(
-                            value = authState.passwordInput,
-                            onValueChange = onPasswordChange,
-                            label = { Text("Password") },
+                        NytheInputField(authState.emailInput, onEmailChange, label = "Account Email", leadingIcon = { Icon(NytheIcons.Mail, null) }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Next), cornerRadius = 16.dp)
+                        NytheInputField(
+                            authState.passwordInput, onPasswordChange, label = "Password", isPassword = !showSecret,
                             leadingIcon = { Icon(NytheIcons.Lock, null) },
-                            trailingIcon = {
-                                IconButton(onClick = { showSecret = !showSecret }) {
-                                    Icon(if (showSecret) NytheIcons.EyeOff else NytheIcons.Eye, "Toggle password")
-                                }
-                            },
-                            visualTransformation = if (showSecret) VisualTransformation.None else PasswordVisualTransformation(),
-                            singleLine = true,
-                            shape = RoundedCornerShape(16.dp),
-                            colors = cleanFieldColors,
+                            trailingIcon = { IconButton(onClick = { showSecret = !showSecret }) { Icon(if (showSecret) NytheIcons.EyeOff else NytheIcons.Eye, "Toggle password") } },
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
                             keyboardActions = KeyboardActions(onDone = { if (!authState.isLoading) onConnectWithCredentials() }),
-                            modifier = Modifier.fillMaxWidth()
+                            cornerRadius = 16.dp
                         )
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                            TextButton(
-                                onClick = { showResetPasswordDialog = true },
-                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
-                            ) {
+                            TextButton(onClick = { showResetPasswordDialog = true }, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)) {
                                 Text("Forgot Password?", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = scheme.primary)
                             }
                         }
                     } else {
-                        OutlinedTextField(
-                            value = authState.accessKeyInput,
-                            onValueChange = onAccessKeyChange,
-                            label = { Text("Access Key") },
+                        NytheInputField(
+                            authState.accessKeyInput, onAccessKeyChange, label = "Access Key", isPassword = !showSecret,
                             leadingIcon = { Icon(NytheIcons.KeyRound, null) },
-                            trailingIcon = {
-                                IconButton(onClick = { showSecret = !showSecret }) {
-                                    Icon(if (showSecret) NytheIcons.EyeOff else NytheIcons.Eye, "Toggle key")
-                                }
-                            },
-                            visualTransformation = if (showSecret) VisualTransformation.None else PasswordVisualTransformation(),
-                            singleLine = true,
-                            shape = RoundedCornerShape(16.dp),
-                            colors = cleanFieldColors,
-                            modifier = Modifier.fillMaxWidth()
+                            trailingIcon = { IconButton(onClick = { showSecret = !showSecret }) { Icon(if (showSecret) NytheIcons.EyeOff else NytheIcons.Eye, "Toggle key") } },
+                            cornerRadius = 16.dp
                         )
                     }
 
                     if (!authState.totpRequired) {
                         authState.errorMessage?.let { err ->
-                            Surface(
-                                shape = RoundedCornerShape(16.dp),
-                                color = scheme.errorContainer,
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Text(
-                                    err,
-                                    color = scheme.onErrorContainer,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    modifier = Modifier.padding(12.dp)
-                                )
+                            Surface(shape = RoundedCornerShape(16.dp), color = scheme.errorContainer, modifier = Modifier.fillMaxWidth()) {
+                                Text(err, color = scheme.onErrorContainer, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(12.dp))
                             }
                         }
                     }
 
                     NythePrimaryButton(
                         text = if (authState.isLoading && !authState.totpRequired) "Signing in..." else "Sign In",
-                        icon = NytheIcons.ShieldCheck,
-                        enabled = !authState.isLoading,
+                        icon = NytheIcons.ShieldCheck, enabled = !authState.isLoading,
                         onClick = { if (isCredentialsMode) onConnectWithCredentials() else onConnectWithAccessKey() },
-                        modifier = Modifier.fillMaxWidth(),
-                        height = 50.dp
+                        modifier = Modifier.fillMaxWidth(), height = 50.dp
                     )
                     if (isCredentialsMode) {
-                        NytheTonalButton(
-                            "Sign in with Passkey",
-                            { onConnectWithPasskey(context) },
-                            Modifier.fillMaxWidth(),
-                            NytheIcons.Passkey,
-                            !authState.isLoading,
-                            semantics.relay,
-                            48.dp
-                        )
+                        NytheTonalButton("Sign in with Passkey", { onConnectWithPasskey(context) }, Modifier.fillMaxWidth(), NytheIcons.Passkey, !authState.isLoading, semantics.relay, 48.dp)
                     }
 
                     HorizontalDivider(color = scheme.outlineVariant.copy(alpha = 0.6f))
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            modifier = Modifier.weight(1f)
-                        ) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.weight(1f)) {
                             Icon(NytheIcons.Server, null, tint = scheme.onSurfaceVariant, modifier = Modifier.size(16.dp))
-                            Text(
-                                "Use self-hosted server",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = scheme.onSurfaceVariant
-                            )
+                            Text("Use self-hosted server", style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant)
                         }
-                        Switch(
-                            checked = authState.useCustomServer,
-                            onCheckedChange = onUseCustomServerChange,
-                            colors = nytheSwitchColors()
-                        )
+                        Switch(authState.useCustomServer, onUseCustomServerChange, colors = nytheSwitchColors())
                     }
-
                     AnimatedVisibility(visible = authState.useCustomServer) {
-                        OutlinedTextField(
-                            value = authState.baseUrl,
-                            onValueChange = onBaseUrlChange,
-                            label = { Text("Self-Hosted Server URL") },
-                            placeholder = { Text("https://api.example.com") },
-                            leadingIcon = { Icon(NytheIcons.Globe, null) },
-                            singleLine = true,
-                            shape = RoundedCornerShape(16.dp),
-                            colors = cleanFieldColors,
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Done),
-                            modifier = Modifier.fillMaxWidth()
-                        )
+                        NytheInputField(authState.baseUrl, onBaseUrlChange, label = "Self-Hosted Server URL", placeholder = "https://api.example.com", leadingIcon = { Icon(NytheIcons.Globe, null) }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Done), cornerRadius = 16.dp)
                     }
                 }
 
-                Text(
-                    "Nythe · Independent open-source email alias client",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = scheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center
-                )
+                Text("Nythe · Independent open-source email alias client", style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant, textAlign = TextAlign.Center)
             }
         }
     }
 
     if (authState.totpRequired) {
         val otpFocus = remember { FocusRequester() }
+        val otpValid = uniffiIsValidSixDigitOtp(authState.otpInput)
         LaunchedEffect(Unit) { runCatching { otpFocus.requestFocus() } }
         NytheModernDialog(
-            title = "2FA Verification",
-            subtitle = "Enter the 6-digit code from your authenticator app to finish signing in.",
-            icon = NytheIcons.ShieldCheck,
-            confirmText = if (authState.isLoading) "Verifying..." else "Verify",
-            confirmEnabled = !authState.isLoading && authState.otpInput.trim().length == 6,
-            onConfirm = onConnectWithCredentials,
-            onDismiss = { if (!authState.isLoading) onDismissTotp() }
+            title = "2FA Verification", subtitle = "Enter the 6-digit code from your authenticator app to finish signing in.",
+            icon = NytheIcons.ShieldCheck, confirmText = if (authState.isLoading) "Verifying..." else "Verify",
+            confirmEnabled = !authState.isLoading && otpValid, onConfirm = onConnectWithCredentials, onDismiss = { if (!authState.isLoading) onDismissTotp() }
         ) {
-            OutlinedTextField(
-                value = authState.otpInput,
-                onValueChange = { onOtpChange(it.filter(Char::isDigit).take(6)) },
-                label = { Text("6-Digit 2FA Code") },
+            NytheInputField(
+                authState.otpInput, { onOtpChange(uniffiExtractDigitsClamped(it, 6u)) }, label = "6-Digit 2FA Code",
                 leadingIcon = { Icon(NytheIcons.KeyRound, null) },
                 trailingIcon = {
-                    IconButton(onClick = {
-                        val cb = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                        val digits = cb.primaryClip?.getItemAt(0)?.coerceToText(context)?.toString()?.filter(Char::isDigit)?.take(6).orEmpty()
-                        if (digits.isNotEmpty()) onOtpChange(digits)
-                    }) { Icon(NytheIcons.ClipboardPaste, "Paste 2FA code") }
+                    IconButton(onClick = { uniffiExtractDigitsClamped(readClip(), 6u).takeIf { it.isNotEmpty() }?.let(onOtpChange) }) {
+                        Icon(NytheIcons.ClipboardPaste, "Paste 2FA code")
+                    }
                 },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword, imeAction = ImeAction.Done),
-                keyboardActions = KeyboardActions(onDone = { if (!authState.isLoading && authState.otpInput.trim().length == 6) onConnectWithCredentials() }),
-                singleLine = true,
-                shape = RoundedCornerShape(16.dp),
-                colors = cleanFieldColors,
-                modifier = Modifier.fillMaxWidth().focusRequester(otpFocus)
+                keyboardActions = KeyboardActions(onDone = { if (!authState.isLoading && otpValid) onConnectWithCredentials() }),
+                cornerRadius = 16.dp, modifier = Modifier.focusRequester(otpFocus)
             )
             authState.errorMessage?.let { err ->
                 Surface(shape = RoundedCornerShape(14.dp), color = scheme.errorContainer, modifier = Modifier.fillMaxWidth()) {
@@ -314,15 +185,13 @@ fun SetupScreen(
         NytheModernDialog(
             title = "Reset Password",
             subtitle = if (resetStep == 0) "Enter your account email to receive a password reset token." else "Enter the 32-character reset token and choose a new password (12+ chars).",
-            icon = NytheIcons.Lock,
-            confirmText = if (resetStep == 0) "Send Code" else "Update Password",
-            confirmEnabled = if (resetStep == 0) resetEmail.contains("@") else (resetToken.length == 32 && newPw.length >= 12),
+            icon = NytheIcons.Lock, confirmText = if (resetStep == 0) "Send Code" else "Update Password",
+            confirmEnabled = uniffiCanSubmitPasswordReset(resetStep, resetEmail, resetToken, newPw),
             onConfirm = {
                 if (resetStep == 0) { onInitiatePasswordReset(resetEmail.trim()); resetStep = 1 }
                 else { showResetPasswordDialog = false; onConfirmPasswordReset(resetToken, newPw) }
             },
-            dismissText = "Close",
-            onDismiss = { showResetPasswordDialog = false }
+            dismissText = "Close", onDismiss = { showResetPasswordDialog = false }
         ) {
             NytheSegmentedControl(listOf("1. Request Code", "2. Set Password"), resetStep, { resetStep = it }, compact = true)
             if (resetStep == 0) NytheInputField(resetEmail, { resetEmail = it }, label = "Email Address")

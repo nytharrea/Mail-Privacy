@@ -21,6 +21,9 @@ import dev.nythe.app.core.uniffi.NytheAppEngine
 import dev.nythe.app.core.uniffi.Route
 import dev.nythe.app.core.uniffi.Sheet
 import dev.nythe.app.core.uniffi.uniffiIsDefaultApiBaseUrl
+import dev.nythe.app.core.uniffi.uniffiPlanSheetOpen
+import dev.nythe.app.core.uniffi.uniffiPlanTabEntrySync
+import dev.nythe.app.core.uniffi.uniffiResolveAuthBaseUrl
 import dev.nythe.app.ui.model.ActiveSheet
 import dev.nythe.app.ui.model.AliasSortField
 import dev.nythe.app.ui.model.AuthUiState
@@ -170,41 +173,42 @@ class NytheViewModel(val prefs: SecurePrefsManager) : ViewModel() {
         }
     }
 
-    private fun onTabEntered(tab: MainNavTab) {
-        val snap = _snapshot.value
-        if (!snap.shell.authenticated || !snap.isWebSession) return
-        if (refreshAllJob?.isActive == true) return
-        when (tab) {
-            MainNavTab.HOME -> {
-                if (snap.userStats.dailyPoints.isEmpty()) fetchUserStats()
-                if (snap.recipients.isEmpty()) fetchRecipients()
-                if (snap.customDomains.isEmpty()) fetchDomains()
-                if (snap.rules.isEmpty()) fetchRules()
-            }
-            MainNavTab.RECIPIENTS -> {
-                if (snap.recipients.isEmpty()) fetchRecipients()
-                if (snap.customDomains.isEmpty()) fetchDomains()
-            }
-            MainNavTab.RULES -> {
-                if (snap.rules.isEmpty()) fetchRules()
-                if (snap.blocklist.isEmpty()) fetchBlocklist()
-                if (snap.recipients.isEmpty()) fetchRecipients()
-            }
-            else -> Unit
+    private fun dispatchSyncActions(actions: List<String>) = actions.forEach {
+        when (it) {
+            "stats" -> fetchUserStats()
+            "recipients" -> fetchRecipients()
+            "domains" -> fetchDomains()
+            "rules" -> fetchRules()
+            "blocklist" -> fetchBlocklist()
+            "diagnostics" -> fetchDiagnosticLogs()
+            "account" -> fetchAccountAndSubscription()
+            "announcements" -> fetchAnnouncements()
         }
     }
 
+    private fun onTabEntered(tab: MainNavTab) {
+        if (refreshAllJob?.isActive == true) return
+        val snap = _snapshot.value
+        dispatchSyncActions(
+            uniffiPlanTabEntrySync(
+                tab.toRoute(),
+                snap.shell.authenticated,
+                snap.isWebSession,
+                snap.userStats.dailyPoints.isNotEmpty(),
+                snap.recipients.isNotEmpty(),
+                snap.customDomains.isNotEmpty(),
+                snap.rules.isNotEmpty(),
+                snap.blocklist.isNotEmpty()
+            )
+        )
+    }
+
     fun openSheet(sheet: ActiveSheet) {
-        val rustSheet = sheet.toSheet()
-        if (rustSheet == null) {
-            closeSheet()
-            return
-        }
-        val requiresWeb = sheet is ActiveSheet.DiagnosticsSheet ||
-            sheet is ActiveSheet.AccountSheet ||
-            sheet is ActiveSheet.StepUpAuth
-        if (requiresWeb && !_snapshot.value.isWebSession) {
-            _toastMessage.value = "Sign in with Email or Passkey to unlock this feature"
+        val rustSheet = sheet.toSheet() ?: return closeSheet()
+        val snap = _snapshot.value
+        val plan = uniffiPlanSheetOpen(rustSheet, snap.isWebSession, snap.customDomains.isNotEmpty())
+        if (!plan.allowed) {
+            plan.blockedToast?.let { _toastMessage.value = it }
             return
         }
         _activeSheet.value = sheet
@@ -218,13 +222,7 @@ class NytheViewModel(val prefs: SecurePrefsManager) : ViewModel() {
                 outcome.toast?.let { _toastMessage.value = it }
                 return@launch
             }
-            when (sheet) {
-                ActiveSheet.DiagnosticsSheet -> fetchDiagnosticLogs()
-                ActiveSheet.AccountSheet -> fetchAccountAndSubscription()
-                ActiveSheet.AnnouncementsSheet -> fetchAnnouncements()
-                ActiveSheet.CreateAlias -> if (_snapshot.value.isWebSession && _snapshot.value.customDomains.isEmpty()) fetchDomains()
-                else -> Unit
-            }
+            dispatchSyncActions(plan.syncActions)
         }
     }
 
@@ -258,9 +256,8 @@ class NytheViewModel(val prefs: SecurePrefsManager) : ViewModel() {
     fun dismissTotpDialog() = _authState.update { it.copy(totpRequired = false, otpInput = "", errorMessage = null) }
     fun updateAccessKeyInput(key: String) = _authState.update { it.copy(accessKeyInput = key, errorMessage = null) }
 
-    /** Passes empty string in default mode so Rust resolves its built-in endpoint; passes explicit URL when self-hosted. */
     private fun resolvedAuthBaseUrl(a: AuthUiState): String =
-        if (a.useCustomServer) a.baseUrl.trim().ifBlank { "https://" } else ""
+        uniffiResolveAuthBaseUrl(a.useCustomServer, a.baseUrl)
 
     fun connectWithCredentials() {
         val a = _authState.value

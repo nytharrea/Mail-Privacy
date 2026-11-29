@@ -31,16 +31,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.nythe.app.core.NytheRustBridge
-import dev.nythe.app.core.uniffi.TrackersReportResult
-import dev.nythe.app.core.uniffi.uniffiAnalyzeBounce
-import dev.nythe.app.core.uniffi.uniffiFormatTotpBackupCodes
-import dev.nythe.app.core.uniffi.uniffiQrMatrix
-import dev.nythe.app.core.uniffi.uniffiTotpPreview
+import dev.nythe.app.core.uniffi.*
 import dev.nythe.app.ui.components.*
 import dev.nythe.app.ui.model.*
 import dev.nythe.app.ui.theme.LocalNytheSemanticColors
 import dev.nythe.app.ui.theme.NytheIcons
-import java.net.URLEncoder
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -51,21 +46,21 @@ fun AccountBottomSheet(
     aliasCount: Int,
     onDismiss: () -> Unit,
     onSendAccountOtp: () -> Unit = {},
-    onVerifyAccountOtp: (otp: String) -> Unit = {},
-    onChangePassword: (oldPassword: String, newPassword: String) -> Unit,
-    onChangeEmail: (newEmail: String, currentPassword: String) -> Unit,
+    onVerifyAccountOtp: (String) -> Unit = {},
+    onChangePassword: (String, String) -> Unit,
+    onChangeEmail: (String, String) -> Unit,
     onInitiateTotp: () -> Unit,
-    onConfirmTotp: (otp: String) -> Unit,
-    onDisableTotp: (otp: String) -> Unit,
+    onConfirmTotp: (String) -> Unit,
+    onDisableTotp: (String) -> Unit,
     onRegisterPasskey: (Context) -> Unit = {},
-    onDeletePasskey: (id: String) -> Unit = {},
-    onCreateAccessKey: (name: String, expiresDays: Int?) -> Unit,
+    onDeletePasskey: (String) -> Unit = {},
+    onCreateAccessKey: (String, Int?) -> Unit,
     onClearNewAccessKeyToken: () -> Unit,
-    onDeleteAccessKey: (id: String) -> Unit,
-    onExportAliasesCsv: (onCsvReady: (String) -> Unit) -> Unit,
-    onImportAliasesCsv: (csvText: String) -> Unit = {},
-    onRequestDeleteAccount: (currentPassword: String) -> Unit = {},
-    onConfirmDeleteAccount: (otp: String) -> Unit = {}
+    onDeleteAccessKey: (String) -> Unit,
+    onExportAliasesCsv: ((String) -> Unit) -> Unit,
+    onImportAliasesCsv: (String) -> Unit = {},
+    onRequestDeleteAccount: (String) -> Unit = {},
+    onConfirmDeleteAccount: (String) -> Unit = {}
 ) {
     val context = LocalContext.current
     val scheme = MaterialTheme.colorScheme
@@ -74,14 +69,18 @@ fun AccountBottomSheet(
     var showChangePassword by remember { mutableStateOf(false) }
     var showChangeEmail by remember { mutableStateOf(false) }
     var showCreateKey by remember { mutableStateOf(false) }
-    var deletingAccessKey by remember { mutableStateOf<UiAccessKey?>(null) }
-    var deletingPasskey by remember { mutableStateOf<UiPasskeyCredential?>(null) }
+    var deletingAccessKey by remember { mutableStateOf<CredentialCardSchemaRecord?>(null) }
+    var deletingPasskey by remember { mutableStateOf<CredentialCardSchemaRecord?>(null) }
     var totpConfirmInput by remember { mutableStateOf("") }
     var accountOtpInput by remember { mutableStateOf("") }
     var showDisableTotp by remember { mutableStateOf(false) }
     var exportedCsv by remember { mutableStateOf<String?>(null) }
     var showImportCsv by remember { mutableStateOf(false) }
     var showDeleteAccount by remember { mutableStateOf(false) }
+
+    val schema = remember(userAccount, accessKeys, passkeys, aliasCount) {
+        uniffiPresentAccountSheetSchema(userAccount, accessKeys, passkeys, aliasCount.toUInt())
+    }
 
     val saveBackupTxt = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri: Uri? ->
         if (uri != null && userAccount.totpBackupCodes.isNotBlank()) {
@@ -93,28 +92,16 @@ fun AccountBottomSheet(
         }
     }
 
-    NytheSheetScaffold(
-        title = "Account & Security",
-        subtitle = userAccount.email.ifBlank { "Subscription, 2FA, passkeys & CSV" },
-        onDismiss = onDismiss
-    ) {
+    NytheSheetScaffold("Account & Security", schema.subtitle, onDismiss = onDismiss) {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             NytheCard(radius = 16.dp, contentPadding = PaddingValues(16.dp), spacing = 7.dp) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                     Text("Subscription Status", fontWeight = FontWeight.SemiBold, fontSize = 15.sp, color = scheme.onSurface)
-                    NythePillBadge(userAccount.subStatus.ifBlank { "Active" }, semantics.forwardedContainer, semantics.onForwardedContainer)
+                    NythePillBadge(schema.subBadge, semantics.forwardedContainer, semantics.onForwardedContainer)
                 }
-                if (userAccount.subActiveUntil.isNotBlank()) {
-                    Text("Valid Until: ${formatIsoDateShort(userAccount.subActiveUntil)}", fontSize = 12.5.sp, color = scheme.onSurfaceVariant)
-                }
-                if (userAccount.email.isNotBlank()) {
-                    Text("Primary Email: ${userAccount.email} (${if (userAccount.isActive) "Verified" else "Unverified"})", fontSize = 12.5.sp, color = scheme.onSurface)
-                }
-                if (userAccount.id.isNotBlank()) {
-                    SelectionContainer {
-                        Text("Account ID: ${userAccount.id}", fontSize = 12.sp, fontFamily = FontFamily.Monospace, color = scheme.onSurfaceVariant)
-                    }
-                }
+                schema.subValidUntilLine?.let { Text(it, fontSize = 12.5.sp, color = scheme.onSurfaceVariant) }
+                schema.primaryEmailLine?.let { Text(it, fontSize = 12.5.sp, color = scheme.onSurface) }
+                schema.accountIdLine?.let { SelectionContainer { Text(it, fontSize = 12.sp, fontFamily = FontFamily.Monospace, color = scheme.onSurfaceVariant) } }
             }
 
             if (!userAccount.isActive) {
@@ -122,40 +109,30 @@ fun AccountBottomSheet(
                     Text("Verify Your Primary Email Address", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = scheme.onErrorContainer)
                     Text("Enter the 6-digit OTP sent to your primary email to activate forwarding:", fontSize = 12.sp, color = scheme.onErrorContainer)
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        NytheInputField(accountOtpInput, { accountOtpInput = it.take(6) }, label = "6-Digit OTP", modifier = Modifier.weight(1f))
-                        Button(enabled = accountOtpInput.length == 6, onClick = { onVerifyAccountOtp(accountOtpInput) }) { Text("Verify") }
+                        NytheInputField(accountOtpInput, { accountOtpInput = uniffiExtractDigitsClamped(it, 6u) }, label = "6-Digit OTP", modifier = Modifier.weight(1f))
+                        Button(enabled = uniffiIsValidSixDigitOtp(accountOtpInput), onClick = { onVerifyAccountOtp(accountOtpInput) }) { Text("Verify") }
                     }
                     TextButton(onClick = onSendAccountOtp) { Text("Resend OTP Code") }
                 }
             }
 
-            NytheSectionHeader(title = "Security & Credentials")
+            NytheSectionHeader("Security & Credentials")
             NytheSettingsGroupCard {
-                NytheSectionRow(
-                    title = "Change Primary Email",
-                    description = userAccount.email.ifBlank { "Update account email address" },
-                    startIcon = NytheIcons.Mail,
-                    iconTint = semantics.relay,
-                    endIcon = NytheIcons.Edit,
-                    grouped = true,
-                    onClick = { showChangeEmail = true }
-                )
-                NytheGroupDivider()
-                NytheSectionRow(
-                    title = "Change Password",
-                    description = "Update your account login password",
-                    startIcon = NytheIcons.Lock,
-                    iconTint = scheme.secondary,
-                    endIcon = NytheIcons.Edit,
-                    grouped = true,
-                    onClick = { showChangePassword = true }
-                )
+                schema.credentialsRows.forEachIndexed { idx, row ->
+                    if (idx > 0) NytheGroupDivider()
+                    NytheSchemaRow(row) {
+                        when (row.actionKey) {
+                            "change_email" -> showChangeEmail = true
+                            "change_password" -> showChangePassword = true
+                        }
+                    }
+                }
             }
 
             NytheCard(radius = 16.dp, spacing = 10.dp) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.weight(1f)) {
-                        NytheIconBox(NytheIcons.ShieldCheck, if (userAccount.totpEnabled) semantics.forwarded else scheme.primary)
+                        NytheIconBox(NytheIcons.ShieldCheck, resolveSchemaToneColor(schema.totpTone))
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                 Text("2FA Authenticator", fontWeight = FontWeight.SemiBold, fontSize = 14.5.sp, color = scheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -163,56 +140,35 @@ fun AccountBottomSheet(
                             }
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                                 Box(Modifier.size(7.dp).clip(CircleShape).background(if (userAccount.totpEnabled) semantics.forwarded else scheme.outline))
-                                Text(if (userAccount.totpEnabled) "Enabled" else "Disabled", fontSize = 12.sp, fontWeight = FontWeight.Medium, color = if (userAccount.totpEnabled) semantics.forwarded else scheme.onSurfaceVariant)
+                                Text(schema.totpStatusLabel, fontSize = 12.sp, fontWeight = FontWeight.Medium, color = if (userAccount.totpEnabled) semantics.forwarded else scheme.onSurfaceVariant)
                             }
                         }
                     }
                     if (userAccount.totpEnabled) {
-                        OutlinedButton(onClick = { showDisableTotp = true }, shape = RoundedCornerShape(10.dp), border = BorderStroke(0.75.dp, scheme.error), modifier = Modifier.heightIn(min = 36.dp)) {
-                            Text("Disable", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = scheme.error)
-                        }
+                        OutlinedButton(onClick = { showDisableTotp = true }, shape = RoundedCornerShape(10.dp), border = BorderStroke(0.75.dp, scheme.error), modifier = Modifier.heightIn(min = 36.dp)) { Text(schema.totpActionLabel, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = scheme.error) }
                     } else {
-                        FilledTonalButton(onClick = onInitiateTotp, shape = RoundedCornerShape(10.dp), modifier = Modifier.heightIn(min = 36.dp)) {
-                            Text("Enable", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                        }
+                        FilledTonalButton(onClick = onInitiateTotp, shape = RoundedCornerShape(10.dp), modifier = Modifier.heightIn(min = 36.dp)) { Text(schema.totpActionLabel, fontSize = 12.sp, fontWeight = FontWeight.SemiBold) }
                     }
                 }
 
                 if (userAccount.totpSetupSecret.isNotBlank()) {
                     val qrUri = remember(userAccount.totpSetupUri, userAccount.totpSetupSecret, userAccount.email) {
-                        userAccount.totpSetupUri.ifBlank {
-                            val label = URLEncoder.encode(userAccount.email.ifBlank { "Nythe" }, "UTF-8")
-                            "otpauth://totp/Nythe:$label?secret=${userAccount.totpSetupSecret}&issuer=Nythe"
-                        }
+                        uniffiTotpOtpauthUri(userAccount.totpSetupUri, userAccount.email, userAccount.totpSetupSecret)
                     }
                     HorizontalDivider(color = scheme.outlineVariant.copy(alpha = 0.4f))
                     Text("Scan QR code or copy setup key into your authenticator app:", fontSize = 12.sp, color = scheme.onSurfaceVariant)
-                    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                        TotpQrCodeView(payload = qrUri, modifier = Modifier.size(152.dp))
-                    }
+                    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { TotpQrCodeView(qrUri, Modifier.size(152.dp)) }
                     NytheCard(radius = 10.dp, containerColor = scheme.surfaceContainerHigh, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)) {
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                            SelectionContainer(Modifier.weight(1f)) {
-                                Text(userAccount.totpSetupSecret, fontSize = 12.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, color = scheme.primary)
-                            }
-                            IconButton(onClick = { copyToClipboard(context, "TOTP Secret", userAccount.totpSetupSecret, "TOTP secret copied") }, modifier = Modifier.size(36.dp)) {
-                                Icon(NytheIcons.Copy, "Copy Secret Key", modifier = Modifier.size(16.dp))
-                            }
+                            SelectionContainer(Modifier.weight(1f)) { Text(userAccount.totpSetupSecret, fontSize = 12.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, color = scheme.primary) }
+                            IconButton(onClick = { copyToClipboard(context, "TOTP Secret", userAccount.totpSetupSecret, "TOTP secret copied") }, modifier = Modifier.size(36.dp)) { Icon(NytheIcons.Copy, "Copy Secret Key", modifier = Modifier.size(16.dp)) }
                         }
                     }
                     FilledTonalButton(
-                        onClick = {
-                            runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(qrUri))) }
-                                .onFailure { Toast.makeText(context, "No authenticator app found for otpauth:// links", Toast.LENGTH_SHORT).show() }
-                        },
-                        modifier = Modifier.fillMaxWidth().height(38.dp),
-                        shape = RoundedCornerShape(10.dp)
-                    ) {
-                        Icon(NytheIcons.External, null, Modifier.size(15.dp)); Spacer(Modifier.width(6.dp)); Text("Open in Authenticator App", fontSize = 12.sp)
-                    }
-                    val totpPreview = remember(userAccount.totpSetupSecret) {
-                        uniffiTotpPreview(userAccount.totpSetupSecret, System.currentTimeMillis() / 1000L)
-                    }
+                        onClick = { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(qrUri))) }.onFailure { Toast.makeText(context, "No authenticator app found for otpauth:// links", Toast.LENGTH_SHORT).show() } },
+                        modifier = Modifier.fillMaxWidth().height(38.dp), shape = RoundedCornerShape(10.dp)
+                    ) { Icon(NytheIcons.External, null, Modifier.size(15.dp)); Spacer(Modifier.width(6.dp)); Text("Open in Authenticator App", fontSize = 12.sp) }
+                    val totpPreview = remember(userAccount.totpSetupSecret) { uniffiTotpPreview(userAccount.totpSetupSecret, System.currentTimeMillis() / 1000L) }
                     if (totpPreview.valid) {
                         NytheCard(radius = 10.dp, containerColor = semantics.forwardedContainer, borderColor = semantics.forwarded.copy(alpha = 0.35f), contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)) {
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
@@ -220,15 +176,13 @@ fun AccountBottomSheet(
                                     Text("Rust RFC-6238 Live Code (${totpPreview.remainingSecs}s)", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = semantics.onForwardedContainer)
                                     Text(totpPreview.code, fontSize = 16.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, letterSpacing = 2.sp, color = semantics.onForwardedContainer)
                                 }
-                                FilledTonalButton(onClick = { totpConfirmInput = totpPreview.code }, shape = RoundedCornerShape(8.dp)) {
-                                    Text("Fill Code", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                                }
+                                FilledTonalButton(onClick = { totpConfirmInput = totpPreview.code }, shape = RoundedCornerShape(8.dp)) { Text("Fill Code", fontSize = 12.sp, fontWeight = FontWeight.SemiBold) }
                             }
                         }
                     }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        NytheInputField(totpConfirmInput, { totpConfirmInput = it.take(6) }, label = "6-Digit Code", modifier = Modifier.weight(1f))
-                        Button(enabled = totpConfirmInput.length == 6, shape = RoundedCornerShape(11.dp), onClick = { onConfirmTotp(totpConfirmInput) }) { Text("Confirm") }
+                        NytheInputField(totpConfirmInput, { totpConfirmInput = uniffiExtractDigitsClamped(it, 6u) }, label = "6-Digit Code", modifier = Modifier.weight(1f))
+                        Button(enabled = uniffiIsValidSixDigitOtp(totpConfirmInput), shape = RoundedCornerShape(11.dp), onClick = { onConfirmTotp(totpConfirmInput) }) { Text("Confirm") }
                     }
                 }
 
@@ -237,19 +191,15 @@ fun AccountBottomSheet(
                         Text("Backup Recovery Codes (Save in a secure place):", fontWeight = FontWeight.Bold, fontSize = 12.sp)
                         SelectionContainer { Text(userAccount.totpBackupCodes, fontFamily = FontFamily.Monospace, fontSize = 12.sp, color = scheme.primary) }
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            FilledTonalButton(onClick = { copyToClipboard(context, "Nythe 2FA Backup Codes", userAccount.totpBackupCodes, "Backup codes copied") }, modifier = Modifier.weight(1f), shape = RoundedCornerShape(10.dp)) {
-                                Icon(NytheIcons.Copy, null, Modifier.size(15.dp)); Spacer(Modifier.width(6.dp)); Text("Copy Codes", fontSize = 12.sp)
-                            }
-                            Button(onClick = { saveBackupTxt.launch("nythe-2fa-backup-codes.txt") }, modifier = Modifier.weight(1f), shape = RoundedCornerShape(10.dp)) {
-                                Icon(NytheIcons.Download, null, Modifier.size(15.dp)); Spacer(Modifier.width(6.dp)); Text("Save .txt", fontSize = 12.sp)
-                            }
+                            FilledTonalButton(onClick = { copyToClipboard(context, "Nythe 2FA Backup Codes", userAccount.totpBackupCodes, "Backup codes copied") }, modifier = Modifier.weight(1f), shape = RoundedCornerShape(10.dp)) { Icon(NytheIcons.Copy, null, Modifier.size(15.dp)); Spacer(Modifier.width(6.dp)); Text("Copy Codes", fontSize = 12.sp) }
+                            Button(onClick = { saveBackupTxt.launch("nythe-2fa-backup-codes.txt") }, modifier = Modifier.weight(1f), shape = RoundedCornerShape(10.dp)) { Icon(NytheIcons.Download, null, Modifier.size(15.dp)); Spacer(Modifier.width(6.dp)); Text("Save .txt", fontSize = 12.sp) }
                         }
                     }
                 }
             }
 
-            NytheSectionHeader("Passkeys (WebAuthn)", countBadge = passkeys.size, actionText = "Add Passkey", onActionClick = { onRegisterPasskey(context) })
-            if (passkeys.isEmpty()) {
+            NytheSectionHeader("Passkeys (WebAuthn)", countBadge = schema.passkeyCards.size, actionText = "Add Passkey") { onRegisterPasskey(context) }
+            if (schema.passkeyCards.isEmpty()) {
                 NytheCard {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         NytheIconBox(NytheIcons.Passkey, scheme.primary)
@@ -260,23 +210,10 @@ fun AccountBottomSheet(
                     }
                 }
             } else {
-                passkeys.forEach { pk ->
-                    NytheCard {
-                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                            Column(Modifier.weight(1f)) {
-                                Text("Passkey Credential", fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = scheme.onSurface)
-                                Text("ID: ${pk.id}", fontSize = 12.sp, fontFamily = FontFamily.Monospace, color = scheme.onSurfaceVariant)
-                                Text("Created: ${formatIsoDateShort(pk.createdAt)}", fontSize = 12.sp, color = scheme.onSurfaceVariant)
-                            }
-                            IconButton(onClick = { deletingPasskey = pk }, modifier = Modifier.size(48.dp)) {
-                                Icon(NytheIcons.Trash, "Delete Passkey", tint = scheme.error)
-                            }
-                        }
-                    }
-                }
+                schema.passkeyCards.forEach { card -> CredentialCardRow(card, "Delete Passkey") { deletingPasskey = card } }
             }
 
-            NytheSectionHeader("Access Keys", countBadge = accessKeys.size, actionText = "New Key", onActionClick = { showCreateKey = true })
+            NytheSectionHeader("Access Keys", countBadge = schema.accessKeyCards.size, actionText = "New Key") { showCreateKey = true }
             if (userAccount.newlyCreatedAccessKeyToken.isNotBlank()) {
                 NytheCard(containerColor = scheme.primaryContainer, borderColor = scheme.primary.copy(alpha = 0.4f)) {
                     Text("New Access Key (Shown only once):", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = scheme.onPrimaryContainer)
@@ -287,110 +224,88 @@ fun AccountBottomSheet(
                     }
                 }
             }
-            accessKeys.forEach { keyItem ->
-                NytheCard {
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                        Column(Modifier.weight(1f)) {
-                            Text(keyItem.name, fontWeight = FontWeight.SemiBold, fontSize = 14.5.sp, color = scheme.onSurface)
-                            Text("ID: ${keyItem.id}", fontSize = 12.sp, fontFamily = FontFamily.Monospace, color = scheme.onSurfaceVariant)
-                            Text(
-                                if (keyItem.expiresAt.isNotBlank()) "Expires: ${formatIsoDateShort(keyItem.expiresAt)}"
-                                else "No expiration · Created: ${formatIsoDateShort(keyItem.createdAt)}",
-                                fontSize = 12.sp, color = scheme.onSurfaceVariant
-                            )
-                        }
-                        IconButton(onClick = { deletingAccessKey = keyItem }, modifier = Modifier.size(48.dp)) {
-                            Icon(NytheIcons.Trash, "Delete Key", tint = scheme.error)
+            schema.accessKeyCards.forEach { card -> CredentialCardRow(card, "Delete Key") { deletingAccessKey = card } }
+
+            NytheSectionHeader("Alias CSV Import & Export")
+            NytheSettingsGroupCard {
+                schema.csvRows.forEachIndexed { idx, row ->
+                    if (idx > 0) NytheGroupDivider()
+                    NytheSchemaRow(row) {
+                        when (row.actionKey) {
+                            "export_csv" -> onExportAliasesCsv { exportedCsv = it }
+                            "import_csv" -> showImportCsv = true
                         }
                     }
                 }
             }
 
-            NytheSectionHeader(title = "Alias CSV Import & Export")
-            NytheSettingsGroupCard {
-                NytheSectionRow("Export All Aliases as CSV", "Export $aliasCount aliases with status, recipients, and notes", startIcon = NytheIcons.Download, iconTint = semantics.forwarded, endIcon = NytheIcons.ChevronRight, grouped = true, onClick = { onExportAliasesCsv { exportedCsv = it } })
-                NytheGroupDivider()
-                NytheSectionRow("Import Aliases from CSV", "Import CSV rows (alias,description,enabled,recipients)", startIcon = NytheIcons.Upload, iconTint = semantics.relay, endIcon = NytheIcons.ChevronRight, grouped = true, onClick = { showImportCsv = true })
-            }
-
-            NytheSectionHeader(title = "Danger Zone")
-            NytheSectionRow("Delete Account Permanently", "Permanently delete your account and all aliases", startIcon = NytheIcons.Trash, accentColor = scheme.error, onClick = { showDeleteAccount = true })
+            NytheSectionHeader("Danger Zone")
+            NytheSchemaRow(schema.dangerRow, grouped = false) { showDeleteAccount = true }
         }
     }
 
     if (showChangePassword) {
-        var oldPw by remember { mutableStateOf("") }
-        var newPw by remember { mutableStateOf("") }
-        NytheModernDialog("Change Password", "Enter your current password and choose a strong new password (12+ characters).", icon = NytheIcons.Lock, confirmText = "Update Password", confirmEnabled = oldPw.isNotEmpty() && newPw.length >= 8, onConfirm = { showChangePassword = false; onChangePassword(oldPw, newPw) }, onDismiss = { showChangePassword = false }) {
+        var oldPw by remember { mutableStateOf("") }; var newPw by remember { mutableStateOf("") }
+        NytheModernDialog("Change Password", "Enter your current password and choose a strong new password (12+ characters).", NytheIcons.Lock, confirmText = "Update Password", confirmEnabled = uniffiCanSubmitPasswordChange(oldPw, newPw), onConfirm = { showChangePassword = false; onChangePassword(oldPw, newPw) }, onDismiss = { showChangePassword = false }) {
             NytheInputField(oldPw, { oldPw = it }, label = "Current Password", isPassword = true)
             NytheInputField(newPw, { newPw = it }, label = "New Password (12+ chars)", isPassword = true)
         }
     }
-
     if (showChangeEmail) {
-        var newEm by remember { mutableStateOf(userAccount.email) }
-        var curPw by remember { mutableStateOf("") }
-        NytheModernDialog("Change Primary Email", if (userAccount.hasPassword) "Update your primary account email address." else "Verify with your Passkey if step-up auth is required.", icon = NytheIcons.Mail, confirmText = "Update", confirmEnabled = "@" in newEm, onConfirm = { showChangeEmail = false; onChangeEmail(newEm, curPw) }, onDismiss = { showChangeEmail = false }) {
+        var newEm by remember { mutableStateOf(userAccount.email) }; var curPw by remember { mutableStateOf("") }
+        NytheModernDialog("Change Primary Email", if (userAccount.hasPassword) "Update your primary account email address." else "Verify with your Passkey if step-up auth is required.", NytheIcons.Mail, confirmText = "Update", confirmEnabled = uniffiIsValidEmailInput(newEm), onConfirm = { showChangeEmail = false; onChangeEmail(newEm, curPw) }, onDismiss = { showChangeEmail = false }) {
             NytheInputField(newEm, { newEm = it }, label = "New Email Address")
             if (userAccount.hasPassword) NytheInputField(curPw, { curPw = it }, label = "Current Password (optional if Passkey verified)", isPassword = true)
         }
     }
-
     if (showCreateKey) {
-        val expiryOptions = remember { listOf(7 to "1 week", 30 to "1 month", 90 to "3 months", 180 to "6 months", 365 to "1 year") }
-        var keyName by remember { mutableStateOf("") }
-        var nameError by remember { mutableStateOf(false) }
-        var selectedExpiryDays by remember { mutableIntStateOf(365) }
-        var showExpiryPicker by remember { mutableStateOf(false) }
+        val expiryOptions = remember { uniffiAccessKeyExpiryOptions().map { it.code to it.label } }
+        var keyName by remember { mutableStateOf("") }; var nameError by remember { mutableStateOf(false) }
+        var selectedExpiryDays by remember { mutableIntStateOf(365) }; var showExpiryPicker by remember { mutableStateOf(false) }
         val selectedLabel = expiryOptions.firstOrNull { it.first == selectedExpiryDays }?.second ?: "1 year"
-
-        NytheModernDialog("New Access Key", "Create a scoped API Access Key for your account.", icon = NytheIcons.KeyRound, confirmText = "Create Access Key", onConfirm = {
+        NytheModernDialog("New Access Key", "Create a scoped API Access Key for your account.", NytheIcons.KeyRound, confirmText = "Create Access Key", onConfirm = {
             if (keyName.trim().isEmpty()) nameError = true else { showCreateKey = false; onCreateAccessKey(keyName.trim(), selectedExpiryDays) }
         }, onDismiss = { showCreateKey = false }) {
             NytheInputField(keyName, { keyName = it; if (it.isNotBlank()) nameError = false }, label = "Key Name", placeholder = "e.g. Android Phone, CLI", isError = nameError)
             if (nameError) Text("Key name is required", fontSize = 12.sp, color = scheme.error)
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                expiryOptions.forEach { (days, label) ->
-                    FilterChip(selected = selectedExpiryDays == days, onClick = { selectedExpiryDays = days }, shape = RoundedCornerShape(9.dp), label = { Text(label, fontSize = 12.sp) })
-                }
+                expiryOptions.forEach { (days, label) -> FilterChip(selectedExpiryDays == days, { selectedExpiryDays = days }, shape = RoundedCornerShape(9.dp), label = { Text(label, fontSize = 12.sp) }) }
             }
-            NythePickerRow("Selected duration: $selectedLabel", onClick = { showExpiryPicker = true })
+            NythePickerRow("Selected duration: $selectedLabel") { showExpiryPicker = true }
         }
-        if (showExpiryPicker) {
-            NytheOptionPickerDialog("Key Expiration", "Access Keys automatically expire after the selected period.", expiryOptions, selectedExpiryDays, onSelect = { selectedExpiryDays = it; showExpiryPicker = false }, onDismiss = { showExpiryPicker = false })
-        }
+        if (showExpiryPicker) NytheOptionPickerDialog("Key Expiration", "Access Keys automatically expire after the selected period.", expiryOptions, selectedExpiryDays, { selectedExpiryDays = it; showExpiryPicker = false }, { showExpiryPicker = false })
     }
-
-    deletingAccessKey?.let { keyToDelete ->
-        NytheModernDialog("Delete Access Key", "Delete \"${keyToDelete.name.ifBlank { keyToDelete.id }}\"? Active sessions using this key will stop immediately.", icon = NytheIcons.Trash2, iconTint = scheme.error, confirmText = "Delete", isDestructive = true, onConfirm = { val id = keyToDelete.id; deletingAccessKey = null; onDeleteAccessKey(id) }, onDismiss = { deletingAccessKey = null }) {}
+    deletingAccessKey?.let { key ->
+        NytheModernDialog("Delete Access Key", key.deletePrompt, NytheIcons.Trash2, scheme.error, "Delete", isDestructive = true, onConfirm = { val id = key.id; deletingAccessKey = null; onDeleteAccessKey(id) }, onDismiss = { deletingAccessKey = null }) {}
     }
     deletingPasskey?.let { pk ->
-        NytheModernDialog("Delete Passkey", "Remove passkey credential (${pk.id}) from your account?", icon = NytheIcons.Trash2, iconTint = scheme.error, confirmText = "Delete", isDestructive = true, onConfirm = { val id = pk.id; deletingPasskey = null; onDeletePasskey(id) }, onDismiss = { deletingPasskey = null }) {}
+        NytheModernDialog("Delete Passkey", pk.deletePrompt, NytheIcons.Trash2, scheme.error, "Delete", isDestructive = true, onConfirm = { val id = pk.id; deletingPasskey = null; onDeletePasskey(id) }, onDismiss = { deletingPasskey = null }) {}
     }
     if (showDisableTotp) {
         var otp by remember { mutableStateOf("") }
-        NytheModernDialog("Disable 2FA", "Enter your current 6-digit authenticator code to disable TOTP.", icon = NytheIcons.ShieldCheck, iconTint = scheme.error, confirmText = "Disable", confirmEnabled = otp.length == 6, isDestructive = true, onConfirm = { showDisableTotp = false; onDisableTotp(otp) }, onDismiss = { showDisableTotp = false }) {
-            NytheInputField(otp, { otp = it.take(6) }, label = "6-Digit 2FA Code")
+        NytheModernDialog("Disable 2FA", "Enter your current 6-digit authenticator code to disable TOTP.", NytheIcons.ShieldCheck, scheme.error, "Disable", uniffiIsValidSixDigitOtp(otp), isDestructive = true, onConfirm = { showDisableTotp = false; onDisableTotp(otp) }, onDismiss = { showDisableTotp = false }) {
+            NytheInputField(otp, { otp = uniffiExtractDigitsClamped(it, 6u) }, label = "6-Digit 2FA Code")
         }
     }
     exportedCsv?.let { csv ->
-        NytheModernDialog("Aliases CSV Export", "Copy your exported aliases CSV below:", icon = NytheIcons.Download, confirmText = "Copy CSV", onConfirm = { copyToClipboard(context, "Nythe Aliases CSV", csv, "CSV copied"); exportedCsv = null }, dismissText = "Close", onDismiss = { exportedCsv = null }) {
-            NytheMonoScrollBox(csv)
-        }
+        NytheModernDialog("Aliases CSV Export", "Copy your exported aliases CSV below:", NytheIcons.Download, confirmText = "Copy CSV", onConfirm = { copyToClipboard(context, "Nythe Aliases CSV", csv, "CSV copied"); exportedCsv = null }, dismissText = "Close", onDismiss = { exportedCsv = null }) { NytheMonoScrollBox(csv) }
     }
     if (showImportCsv) {
         var csvInput by remember { mutableStateOf("") }
-        NytheModernDialog("Import Aliases from CSV", "Paste CSV lines: alias,description,enabled,recipients", icon = NytheIcons.Upload, confirmText = "Import", confirmEnabled = csvInput.isNotBlank(), onConfirm = { val c = csvInput; showImportCsv = false; onImportAliasesCsv(c) }, onDismiss = { showImportCsv = false }) {
+        NytheModernDialog("Import Aliases from CSV", "Paste CSV lines: alias,description,enabled,recipients", NytheIcons.Upload, confirmText = "Import", confirmEnabled = csvInput.isNotBlank(), onConfirm = { val c = csvInput; showImportCsv = false; onImportAliasesCsv(c) }, onDismiss = { showImportCsv = false }) {
             NytheInputField(csvInput, { csvInput = it }, placeholder = "alias,description,enabled,recipients\nshop@mydomain.com,Shopping,true,me@proton.me", singleLine = false, minLines = 5, maxLines = 9)
         }
     }
     if (showDeleteAccount) {
-        var stepPw by remember { mutableStateOf("") }
-        var confirmCode by remember { mutableStateOf("") }
+        var stepPw by remember { mutableStateOf("") }; var confirmCode by remember { mutableStateOf("") }
         val expected = userAccount.deleteAccountOtp
-        NytheModernDialog("Delete Account", "WARNING: Permanently deletes your account and all aliases.", icon = NytheIcons.Trash, iconTint = scheme.error, confirmText = if (expected.isBlank()) "Request Code" else "Permanently Delete", confirmEnabled = if (expected.isBlank()) (!userAccount.hasPassword || stepPw.isNotEmpty()) else confirmCode.trim().length == 8, isDestructive = true, onConfirm = {
-            if (expected.isBlank()) onRequestDeleteAccount(stepPw) else { showDeleteAccount = false; onConfirmDeleteAccount(confirmCode.trim()) }
-        }, onDismiss = { showDeleteAccount = false }) {
+        NytheModernDialog(
+            "Delete Account", "WARNING: Permanently deletes your account and all aliases.", NytheIcons.Trash, scheme.error,
+            if (expected.isBlank()) "Request Code" else "Permanently Delete",
+            uniffiCanSubmitAccountDeletion(expected, userAccount.hasPassword, stepPw, confirmCode), isDestructive = true,
+            onConfirm = { if (expected.isBlank()) onRequestDeleteAccount(stepPw) else { showDeleteAccount = false; onConfirmDeleteAccount(confirmCode.trim()) } },
+            onDismiss = { showDeleteAccount = false }
+        ) {
             if (expected.isBlank()) {
                 if (userAccount.hasPassword) NytheInputField(stepPw, { stepPw = it }, label = "Enter Current Password", isPassword = true)
                 else Text("Tap Request Code to verify via Passkey and generate a confirmation code.", style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant)
@@ -398,6 +313,21 @@ fun AccountBottomSheet(
                 Text("Enter confirmation code: $expected", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = scheme.error)
                 NytheInputField(confirmCode, { confirmCode = it.take(8) }, label = "8-Symbol Confirmation Code")
             }
+        }
+    }
+}
+
+@Composable
+private fun CredentialCardRow(card: CredentialCardSchemaRecord, deleteDesc: String, onDelete: () -> Unit) {
+    val scheme = MaterialTheme.colorScheme
+    NytheCard {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+            Column(Modifier.weight(1f)) {
+                Text(card.title, fontWeight = FontWeight.SemiBold, fontSize = 14.5.sp, color = scheme.onSurface)
+                Text(card.idLine, fontSize = 12.sp, fontFamily = FontFamily.Monospace, color = scheme.onSurfaceVariant)
+                Text(card.metaLine, fontSize = 12.sp, color = scheme.onSurfaceVariant)
+            }
+            IconButton(onClick = onDelete, modifier = Modifier.size(48.dp)) { Icon(NytheIcons.Trash, deleteDesc, tint = scheme.error) }
         }
     }
 }
@@ -410,7 +340,7 @@ fun DiagnosticsBottomSheet(
     serverHealthStatus: String = "",
     onCheckServerHealth: () -> Unit = {},
     onToggleLogIssues: (Boolean) -> Unit,
-    onFetchBounceFile: (logId: String, onLoaded: (String) -> Unit) -> Unit,
+    onFetchBounceFile: (String, (String) -> Unit) -> Unit,
     onDeleteAllLogs: () -> Unit,
     onRefreshLogs: () -> Unit,
     onDismiss: () -> Unit
@@ -418,59 +348,45 @@ fun DiagnosticsBottomSheet(
     val scheme = MaterialTheme.colorScheme
     val semantics = LocalNytheSemanticColors.current
     var viewingRawBounce by remember { mutableStateOf<String?>(null) }
+    val headerRows = remember(logIssuesEnabled, serverHealthStatus) {
+        uniffiPresentDiagnosticsHeaderRows(logIssuesEnabled, serverHealthStatus)
+    }
 
-    NytheSheetScaffold(
-        title = "Diagnostics & Delivery Logs",
-        onDismiss = onDismiss,
-        trailingHeaderContent = {
-            IconButton(onClick = onRefreshLogs, modifier = Modifier.size(48.dp)) {
-                Icon(NytheIcons.Refresh, "Refresh", tint = scheme.onSurfaceVariant)
-            }
-        }
-    ) {
+    NytheSheetScaffold("Diagnostics & Delivery Logs", onDismiss = onDismiss, trailingHeaderContent = {
+        IconButton(onClick = onRefreshLogs, modifier = Modifier.size(48.dp)) { Icon(NytheIcons.Refresh, "Refresh", tint = scheme.onSurfaceVariant) }
+    }) {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             NytheSettingsGroupCard {
-                NytheSectionRow("Server Health Check (/livez & /readyz)", serverHealthStatus.ifBlank { "Tap to verify live API connectivity" }, startIcon = NytheIcons.Server, iconTint = semantics.relay, grouped = true, onClick = onCheckServerHealth)
-                NytheGroupDivider()
-                NytheSectionRow("Enable Diagnostics Logging", "Record delivery errors, bounces, and rule-blocked emails", startIcon = NytheIcons.Bug, iconTint = semantics.paused, showSwitch = true, switchChecked = logIssuesEnabled, onSwitchChange = onToggleLogIssues, grouped = true)
+                headerRows.forEachIndexed { idx, row ->
+                    if (idx > 0) NytheGroupDivider()
+                    NytheSchemaRow(row, onSwitchChange = { onToggleLogIssues(it) }, onClick = onCheckServerHealth)
+                }
             }
-
             if (logs.isNotEmpty()) {
-                Button(onClick = onDeleteAllLogs, colors = ButtonDefaults.buttonColors(containerColor = scheme.error, contentColor = scheme.onError), shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
+                Button(onClick = onDeleteAllLogs, colors = ButtonDefaults.buttonColors(scheme.error, scheme.onError), shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
                     Icon(NytheIcons.Trash, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text("Delete All Logs")
                 }
             }
-
             if (logs.isEmpty()) {
                 EmptyStateBox(NytheIcons.ShieldCheck, "No diagnostic logs found", "There are no recorded delivery failures, bounces, or blocked logs.")
             } else {
                 logs.forEach { log ->
-                    val bounce = remember(log.id, log.status, log.message, log.remoteMta) {
-                        uniffiAnalyzeBounce(log.logType, log.status, log.message, log.remoteMta, "")
-                    }
+                    val card = remember(log) { uniffiPresentDiagnosticCard(log) }
                     NytheCard(radius = 14.dp, spacing = 5.dp, onClick = { onFetchBounceFile(log.id) { viewingRawBounce = it } }) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Text(log.logType.uppercase(), fontSize = 12.sp, fontWeight = FontWeight.Bold, color = semantics.paused)
-                                NythePillBadge(
-                                    bounce.classification.ifBlank { "Diagnostic" },
-                                    if (bounce.isPermanentFailure) scheme.errorContainer else semantics.relayContainer,
-                                    if (bounce.isPermanentFailure) scheme.onErrorContainer else semantics.onRelayContainer
-                                )
+                                Text(card.logTypeUpper, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = semantics.paused)
+                                val (bg, fg) = resolveSchemaToneContainerPair(if (card.isPermanentFailure) "error" else "relay")
+                                NythePillBadge(card.classification, bg, fg)
                             }
-                            Text(formatIsoDateShort(log.attemptedAt.ifBlank { log.createdAt }), fontSize = 12.sp, color = scheme.onSurfaceVariant)
+                            Text(card.formattedDate, fontSize = 12.sp, color = scheme.onSurfaceVariant)
                         }
-                        if (log.from.isNotBlank() || log.destination.isNotBlank()) {
-                            Text("${log.from} → ${log.destination}", fontSize = 13.sp, fontWeight = FontWeight.Medium, color = scheme.onSurface)
-                        }
+                        if (card.routeLine.isNotEmpty()) Text(card.routeLine, fontSize = 13.sp, fontWeight = FontWeight.Medium, color = scheme.onSurface)
                         if (log.message.isNotBlank()) Text(log.message, fontSize = 12.sp, color = scheme.onSurfaceVariant)
-                        if (log.remoteMta.isNotBlank() || log.status.isNotBlank()) {
-                            Text("Status: ${log.status} · MTA: ${log.remoteMta}", fontSize = 12.sp, fontFamily = FontFamily.Monospace, color = scheme.onSurfaceVariant)
-                        }
-                        if (bounce.recommendedAction.isNotBlank()) {
-                            val prefix = bounce.enhancedStatus.takeIf { it.isNotBlank() }?.let { "RFC-3463 [$it]: " }.orEmpty()
+                        if (card.statusMtaLine.isNotEmpty()) Text(card.statusMtaLine, fontSize = 12.sp, fontFamily = FontFamily.Monospace, color = scheme.onSurfaceVariant)
+                        if (card.guidanceLine.isNotEmpty()) {
                             NytheCard(radius = 8.dp, containerColor = scheme.surfaceContainerHigh, contentPadding = PaddingValues(horizontal = 9.dp, vertical = 6.dp)) {
-                                Text("$prefix${bounce.recommendedAction}", fontSize = 12.sp, color = scheme.onSurfaceVariant)
+                                Text(card.guidanceLine, fontSize = 12.sp, color = scheme.onSurfaceVariant)
                             }
                         }
                     }
@@ -495,7 +411,7 @@ fun DiagnosticsBottomSheet(
 @Composable
 fun AnnouncementsBottomSheet(announcements: List<UiAnnouncement>, onDismiss: () -> Unit) {
     val scheme = MaterialTheme.colorScheme
-    NytheSheetScaffold(title = "Service Announcements", onDismiss = onDismiss) {
+    NytheSheetScaffold("Service Announcements", onDismiss = onDismiss) {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             if (announcements.isEmpty()) {
                 EmptyStateBox(NytheIcons.Megaphone, "No announcements", "Service updates and announcements from your server will appear here.")
@@ -517,58 +433,43 @@ fun AnnouncementsBottomSheet(announcements: List<UiAnnouncement>, onDismiss: () 
 fun TrackersReportBottomSheet(initialUrl: String = "", onDismiss: () -> Unit) {
     val context = LocalContext.current
     val scheme = MaterialTheme.colorScheme
-    val semantics = LocalNytheSemanticColors.current
-
     var inputUrlOrHash by remember(initialUrl) { mutableStateOf(initialUrl) }
     var report by remember { mutableStateOf<TrackersReportResult?>(null) }
-
-    fun decode(raw: String) {
-        report = if (raw.isBlank()) null else NytheRustBridge.decodeTrackersDeepLink(raw)
-    }
-
+    fun decode(raw: String) { report = if (raw.isBlank()) null else NytheRustBridge.decodeTrackersDeepLink(raw) }
     LaunchedEffect(initialUrl) { if (initialUrl.isNotBlank()) decode(initialUrl) }
 
-    NytheSheetScaffold(title = "Trackers Report Inspector", subtitle = "100% offline Rust decoder — never contacts any server", onDismiss = onDismiss) {
+    NytheSheetScaffold("Trackers Report Inspector", "100% offline Rust decoder — never contacts any server", onDismiss = onDismiss) {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text("Paste a 'View report' link (or #fragment) from any forwarded email.", fontSize = 12.5.sp, color = scheme.onSurfaceVariant)
-            NytheInputField(
-                value = inputUrlOrHash,
-                onValueChange = { inputUrlOrHash = it; decode(it) },
-                label = "Trackers Report URL or #fragment",
-                placeholder = "https://relay.example/trackers-report#eyJuI...",
-                trailingIcon = {
-                    IconButton(onClick = {
-                        val cb = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                        val clip = cb.primaryClip?.getItemAt(0)?.coerceToText(context)?.toString()?.trim().orEmpty()
-                        if (clip.isNotEmpty()) { inputUrlOrHash = clip; decode(clip) }
-                    }, modifier = Modifier.size(48.dp)) { Icon(NytheIcons.Paste, "Paste") }
-                }
-            )
+            NytheInputField(inputUrlOrHash, { inputUrlOrHash = it; decode(it) }, label = "Trackers Report URL or #fragment", placeholder = "https://relay.example/trackers-report#eyJuI...", trailingIcon = {
+                IconButton(onClick = {
+                    val clip = (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).primaryClip?.getItemAt(0)?.coerceToText(context)?.toString()?.trim().orEmpty()
+                    if (clip.isNotEmpty()) { inputUrlOrHash = clip; decode(clip) }
+                }, modifier = Modifier.size(48.dp)) { Icon(NytheIcons.Paste, "Paste") }
+            })
             val res = report
             if (res != null && !res.ok) {
                 Text(res.error ?: "Invalid report link or fragment", fontSize = 12.sp, color = scheme.error)
             } else if (res != null && res.ok) {
+                val view = remember(res) { uniffiPresentTrackersReportView(res) }
                 NytheCard(radius = 14.dp, spacing = 10.dp) {
-                    Text("Relay removed ${res.total} ${if (res.total == 1u) "tracker" else "trackers"} before forwarding.", fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, color = scheme.onSurface)
+                    Text(view.headline, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, color = scheme.onSurface)
                     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        NythePillBadge("${res.highSeverityCount} High Severity", scheme.errorContainer, scheme.onErrorContainer)
-                        NythePillBadge("${res.pixelBeaconCount} Pixel Beacons", semantics.pausedContainer, semantics.onPausedContainer)
-                        NythePillBadge("${res.linkRedirectCount} Redirects", semantics.relayContainer, semantics.onRelayContainer)
+                        view.summaryPills.forEach { pill ->
+                            val (bg, fg) = resolveSchemaToneContainerPair(pill.tone)
+                            NythePillBadge(pill.label, bg, fg)
+                        }
                     }
                 }
-                res.findings.forEachIndexed { idx, t ->
-                    val (bg, fg) = when (t.severity.lowercase()) {
-                        "high" -> scheme.errorContainer to scheme.onErrorContainer
-                        "medium" -> semantics.pausedContainer to semantics.onPausedContainer
-                        else -> semantics.relayContainer to semantics.onRelayContainer
-                    }
+                view.items.forEach { item ->
+                    val (bg, fg) = resolveSchemaToneContainerPair(item.tone)
                     NytheCard(radius = 14.dp, spacing = 6.dp) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                            Text("${idx + 1}. ${t.domain}", fontSize = 13.5.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.SemiBold, color = scheme.onSurface, modifier = Modifier.weight(1f))
-                            NythePillBadge("${t.severity.uppercase()} · ${t.vendorName}", bg, fg)
+                            Text(item.title, fontSize = 13.5.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.SemiBold, color = scheme.onSurface, modifier = Modifier.weight(1f))
+                            NythePillBadge(item.badge, bg, fg)
                         }
-                        Text("Element: ${t.elementLabel} · Reason: ${t.reasonLabel} · ${t.category}", fontSize = 12.sp, fontWeight = FontWeight.Medium, color = scheme.onSurfaceVariant)
-                        if (t.technicalSummary.isNotBlank()) Text(t.technicalSummary, fontSize = 12.sp, color = scheme.onSurfaceVariant)
+                        Text(item.metaLine, fontSize = 12.sp, fontWeight = FontWeight.Medium, color = scheme.onSurfaceVariant)
+                        if (item.technicalSummary.isNotBlank()) Text(item.technicalSummary, fontSize = 12.sp, color = scheme.onSurfaceVariant)
                     }
                 }
             }
@@ -582,8 +483,7 @@ private fun TotpQrCodeView(payload: String, modifier: Modifier = Modifier) {
     if (qr.ok && qr.rows.isNotEmpty()) {
         Surface(shape = RoundedCornerShape(14.dp), color = Color.White, modifier = modifier) {
             Canvas(Modifier.fillMaxSize().padding(12.dp)) {
-                val count = qr.rows.size
-                val cell = size.width / count.toFloat()
+                val count = qr.rows.size; val cell = size.width / count.toFloat()
                 for (y in 0 until count) {
                     val row = qr.rows[y]
                     for (x in 0 until row.length.coerceAtMost(count)) {
