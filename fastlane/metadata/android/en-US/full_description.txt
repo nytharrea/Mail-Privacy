@@ -1,17 +1,14 @@
-Mailx for Android is an independent, unofficial open-source client for the IVPN Mailx email-alias server (hosted or self-hosted), built on a Rust-dominant core and a Carbon Slate Jetpack Compose UI.
+Nythe is an independent, open-source Android client for managing private email aliases on hosted or self-hosted servers, built on a Rust-dominant core and a Carbon Slate Jetpack Compose UI.
 
-Features:
-- Create, search, pin, pause, filter, and manage email aliases on the go with green/red status dots and customizable color-coded notes.
-- Generate random, word-based, UUID, or wildcard aliases locally seeded by the OS CSPRNG.
-- Reverse-alias sending (`mailto:` and selected-text share), recipients, custom domains, DNS checks, routing rules, and blocklist controls.
-- Full authentication: Email/Password, TOTP 2FA, Passkeys, Step-Up Auth, and Access Key Lite mode.
-- Offline Rust privacy tools: OpenPGP key inspector (RFC-4880), MTA bounce analyzer (RFC-3463), local rule simulator, and trackers-report decoder.
-- Native Android integration: 5 switchable launcher icons, Material 3 animated splash, Quick Settings Tile, Alias Watch notifications, opt-in AppSearch shortcuts, and 3 home-screen widgets.
+Key features:
+- Create, search, filter, pin, toggle, wildcard-generate, and manage email aliases.
+- Reverse-alias sending via mailto: and text selection without revealing your real inbox.
+- Manage verified recipients, custom domains & DNS templates, OpenPGP keys, routing rules, and sender/domain blocklists.
+- Offline privacy tools: local Trackers Report decoder, OpenPGP RFC 4880 inspector, RFC 3463 bounce diagnostics, and routing rule simulator.
+- Account security: Email/Password + TOTP 2FA, WebAuthn Passkeys, API Access Key mode, biometric app lock, and recents screenshot protection.
+- Home-screen widgets (Quick Alias, Privacy Stats, Pinned Aliases), Quick Settings tile, alias-watch notifications, and opt-in AppSearch shortcuts.
+- 5 custom Material 3 app icons (Official Blue & Red, Turkish Turquoise, Ice Turquoise, Iznik Night, Classic Carbon), 3 themes + AMOLED Black, and 6 alias note colors.
+- Hardware-backed Android Keystore (StrongBox / TEE) encryption with zero analytics, zero ads, and zero Google Play Services.
+- Password-protected NYTHEBKP v1 encrypted backups powered by Rust (PBKDF2-HMAC-SHA256 310k + AES-256-GCM).
 
-Security & Privacy:
-- 100% FOSS: zero Google Play Services, zero analytics, zero trackers, and zero bundled third-party fonts.
-- Hardware-backed Android Keystore (StrongBox preferred, TEE fallback) wrapping Tink AES-256-GCM encrypted DataStore.
-- Password-protected MAILXBKP v1 encrypted backups powered by Rust (PBKDF2-HMAC-SHA256 310k + AES-256-GCM).
-- Rust core over a single UniFFI boundary with HTTPS-only enforcement, same-origin redirect blocking, and single-flight token refresh.
-
-Note: Independent community project — not affiliated with, sponsored by, or endorsed by IVPN, addy.io, or SimpleLogin.
+Note: Independent open-source project — not affiliated with, sponsored by, or endorsed by any third-party email service provider.

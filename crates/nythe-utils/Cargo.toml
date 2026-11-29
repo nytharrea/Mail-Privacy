@@ -1,0 +1,12 @@
+[package]
+name = "nythe-utils"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+nythe-domain = { path = "../nythe-domain" }
+serde_json.workspace = true
+getrandom = "0.4"
+zeroize = "1"
+qrcode-rs = { version = "2.2.0", default-features = false }

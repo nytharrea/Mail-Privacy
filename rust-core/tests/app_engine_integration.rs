@@ -1,16 +1,16 @@
 #![cfg(feature = "uniffi")]
 
-//! End-to-end integration tests exercising the public UniFFI facade (`MailxAppEngine`,
+//! End-to-end integration tests exercising the public UniFFI facade (`NytheAppEngine`,
 //! `SecureStorePort`, encrypted backup codec, headless workflows,
 //! rule simulation, DNS setup cards, trackers decoding, and typed presenters).
 
-use mailx_core::secure_store_port::{SecureStorePort, SecureStorePortError};
-use mailx_core::uniffi_api::{AppEvent, Route, SessionCapability, Sheet};
-use mailx_core::uniffi_records::{
+use nythe_core::secure_store_port::{SecureStorePort, SecureStorePortError};
+use nythe_core::uniffi_api::{AppEvent, Route, SessionCapability, Sheet};
+use nythe_core::uniffi_records::{
     AliasCreateDraftRecord, BackupCodecException, BackupPrefValueRecord, DnsConfigRecord,
     RuleActionRecord, RuleConditionRecord, RuleRecord, RuleSimulationInputRecord,
 };
-use mailx_core::uniffi_store::{
+use nythe_core::uniffi_store::{
     uniffi_action_label, uniffi_activity_ring_segments, uniffi_alias_filter_chips,
     uniffi_alias_format_catalog, uniffi_analyze_bounce, uniffi_build_alias_create_json,
     uniffi_build_settings_backup_json, uniffi_condition_label, uniffi_decrypt_backup_container,
@@ -23,7 +23,7 @@ use mailx_core::uniffi_store::{
     uniffi_read_reverse_alias_bootstrap, uniffi_reverse_alias, uniffi_rule_catalog,
     uniffi_run_quick_alias_workflow, uniffi_simulate_rule_typed, uniffi_totp_preview,
     uniffi_unsubscribe_label, uniffi_validate_access_key_error, uniffi_validate_wildcard_suffix,
-    uniffi_wildcard_address, MailxAppEngine,
+    uniffi_wildcard_address, NytheAppEngine,
 };
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
@@ -118,7 +118,7 @@ fn app_engine_full_web_session_hydration_navigation_filtering_theme_and_logout()
     port.seed("remove_header", "true");
     port.seed("cached_aliases", sample_aliases_json());
 
-    let engine = MailxAppEngine::new();
+    let engine = NytheAppEngine::new();
     engine.attach_secure_store(port.clone());
 
     let snap = engine.hydrate();
@@ -225,7 +225,7 @@ fn app_engine_access_key_lite_gates_web_only_sheets_and_tracks_dispatched_events
     port.seed("access_key", "mx_key_abc123");
     port.seed("default_domain", "mailx.net");
 
-    let engine = MailxAppEngine::new();
+    let engine = NytheAppEngine::new();
     engine.attach_secure_store(port);
     let snap = engine.hydrate();
     assert!(snap.shell.authenticated);
@@ -319,9 +319,9 @@ fn encrypted_backup_codec_and_restore_planner_enforce_integrity_and_schema() {
     ));
 
     let sealed =
-        uniffi_encrypt_backup_container(backup_json.clone(), "mailx-rust-core-backup-pass!".into())
+        uniffi_encrypt_backup_container(backup_json.clone(), "nythe-rust-core-backup-pass!".into())
             .unwrap();
-    assert_eq!(&sealed[..8], b"MAILXBKP");
+    assert_eq!(&sealed[..8], b"NYTHEBKP");
 
     let wrong = uniffi_decrypt_backup_container(sealed.clone(), "wrong-passphrase-here!!".into());
     assert!(matches!(
@@ -330,7 +330,7 @@ fn encrypted_backup_codec_and_restore_planner_enforce_integrity_and_schema() {
     ));
 
     let opened =
-        uniffi_decrypt_backup_container(sealed, "mailx-rust-core-backup-pass!".into()).unwrap();
+        uniffi_decrypt_backup_container(sealed, "nythe-rust-core-backup-pass!".into()).unwrap();
     assert_eq!(opened, backup_json);
 
     let plan = uniffi_plan_settings_backup_restore(opened, "{}".into(), false).unwrap();
@@ -449,7 +449,7 @@ fn typed_presenters_draft_builders_and_simulators_work_across_ffi() {
     assert!(uniffi_wildcard_address("*.abc12345@mailx.net".into(), "news".into()).ok);
     assert_eq!(uniffi_nato_phonetic_pairs("ab".into()).len(), 2);
     assert!(uniffi_totp_preview("GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ".into(), 59).valid);
-    assert!(uniffi_qr_matrix("otpauth://totp/Mailx:test?secret=GEZDGNBV".into()).ok);
+    assert!(uniffi_qr_matrix("otpauth://totp/Nythe:test?secret=GEZDGNBV".into()).ok);
     assert!(
         uniffi_format_totp_backup_codes("ops@example.com".into(), "1111-2222".into())
             .contains("1111-2222")

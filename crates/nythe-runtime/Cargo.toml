@@ -1,0 +1,23 @@
+[package]
+name = "nythe-runtime"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[features]
+default = []
+network = [
+    "dep:nythe-network",
+    "nythe-network/network",
+    "dep:nythe-application",
+    "nythe-application/network",
+]
+
+[dependencies]
+nythe-application = { path = "../nythe-application", default-features = false, optional = true }
+nythe-domain = { path = "../nythe-domain" }
+nythe-network = { path = "../nythe-network", default-features = false, optional = true }
+nythe-security = { path = "../nythe-security" }
+nythe-utils = { path = "../nythe-utils" }
+serde.workspace = true
+serde_json.workspace = true

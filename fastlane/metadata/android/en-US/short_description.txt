@@ -1,1 +1,1 @@
-Unofficial Android client for Mailx email aliases.
+Open-source Android client for private email aliases.

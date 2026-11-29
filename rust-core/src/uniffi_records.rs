@@ -2,10 +2,10 @@
 //! backup codec, presenters, and headless OS workflows.
 
 use crate::uniffi_api::{AliasPage, AppState, DailyTelemetryPoint, OverviewSnapshot};
-use mailx_domain::entities;
-use mailx_domain::models;
-use mailx_runtime::{presenters, store, workflows};
-use mailx_security::backup_codec;
+use nythe_domain::entities;
+use nythe_domain::models;
+use nythe_runtime::{presenters, store, workflows};
+use nythe_security::backup_codec;
 use std::fmt;
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Error)]

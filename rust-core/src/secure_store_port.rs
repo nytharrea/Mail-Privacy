@@ -1,5 +1,5 @@
 //! Foreign platform port used by the UniFFI boundary.
-use mailx_security::secure_store::SecureStoreError;
+use nythe_security::secure_store::SecureStoreError;
 use std::fmt;
 use std::sync::Arc;
 

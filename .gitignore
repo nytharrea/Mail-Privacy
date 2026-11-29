@@ -7,7 +7,7 @@ android-app/.kotlin/
 android-app/build/
 android-app/app/build/
 android-app/app/src/main/jniLibs/
-android-app/app/src/main/java/net/mailx/android/core/uniffi/
+android-app/app/src/main/java/dev/nythe/app/core/uniffi/
 local.properties
 keystore.properties
 *.jks

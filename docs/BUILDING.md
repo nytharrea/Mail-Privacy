@@ -1,6 +1,6 @@
 # Building from Source
 
-Mailx for Android combines a **Rust core** (networking, encryption, state store, and offline security tools) with a **Jetpack Compose** Android UI connected over UniFFI.
+Nythe combines a **Rust core** (networking, encryption, state store, and offline security tools) with a **Jetpack Compose** Android UI connected over UniFFI.
 
 ---
 
@@ -28,18 +28,18 @@ cargo test --locked --workspace --all-features
 ```bash
 # Android shared library (add -t armeabi-v7a -t x86_64 -t x86 for multi-ABI builds)
 cargo ndk -t arm64-v8a -o android-app/app/src/main/jniLibs \
-  build --release --locked -p mailx-core --features "network,uniffi"
+  build --release --locked -p nythe-core --features "network,uniffi"
 
 # Host library for running Android JVM unit tests live against Rust
-cargo build --locked -p mailx-core --features "network,uniffi"
+cargo build --locked -p nythe-core --features "network,uniffi"
 
 # Generate Kotlin UniFFI bindings (untracked by Git)
 uniffi-bindgen generate \
-  --library android-app/app/src/main/jniLibs/arm64-v8a/libmailx_core.so \
+  --library android-app/app/src/main/jniLibs/arm64-v8a/libnythe_core.so \
   --language kotlin --no-format --out-dir android-app/app/src/main/java
 ```
 
-> Keep Cargo release `strip` disabled so `uniffi-bindgen` can read component metadata from `libmailx_core.so`.
+> Keep Cargo release `strip` disabled so `uniffi-bindgen` can read component metadata from `libnythe_core.so`.
 
 ---
 
@@ -61,7 +61,7 @@ Create `android-app/keystore.properties` (ignored by Git):
 ```properties
 storeFile=/absolute/path/to/release.jks
 storePassword=YOUR_STORE_PASSWORD
-keyAlias=mailx
+keyAlias=nythe
 keyPassword=YOUR_KEY_PASSWORD
 ```
 
@@ -76,7 +76,7 @@ cd android-app
 
 ## Versioning & Releases
 
-Mailx uses Semantic Versioning (`MAJOR.MINOR.PATCH`) paired with a monotonic Android `versionCode` formula:
+Nythe uses Semantic Versioning (`MAJOR.MINOR.PATCH`) paired with a monotonic Android `versionCode` formula:
 
 ```text
 versionCode = MAJOR * 100_000_000 + MINOR * 1_000_000 + PATCH * 10_000
@@ -89,8 +89,8 @@ versionCode = MAJOR * 100_000_000 + MINOR * 1_000_000 + PATCH * 10_000
 
 - **Nightly builds** automatically increment on every CI run and move the `nightly` Git tag to `HEAD`, so in-place upgrades work cleanly and GitHub's source archives always match the latest commit.
 - **Cutting a stable release (`vX.Y.Z`):**
-  1. Ensure `baseVersionName`, `baseVersionCode` in `android-app/app/build.gradle.kts`, `version` in `Cargo.toml` (plus `Cargo.lock`), and `docs/fdroid/net.mailx.android.yml` match `X.Y.Z`.
+  1. Ensure `baseVersionName`, `baseVersionCode` in `android-app/app/build.gradle.kts`, `version` in `Cargo.toml` (plus `Cargo.lock`), and `docs/fdroid/dev.nythe.app.yml` match `X.Y.Z`.
   2. Tag and push: `git tag vX.Y.Z && git push origin vX.Y.Z`. Because stable `versionCode` is strictly higher than that release's nightly window, nightly testers upgrade directly to stable without reinstalling.
   3. Immediately bump `baseVersionName`/`baseVersionCode` (and `Cargo.toml`) to the next target version (e.g. `0.6.1` / `6010000` or `0.7.0` / `7000000`) so subsequent nightlies stay strictly above the released stable build.
 
-For automated CI, tagged GitHub Releases, and reproducible F-Droid packaging, see `.github/workflows/` and [`docs/fdroid/net.mailx.android.yml`](fdroid/net.mailx.android.yml).
+For automated CI, tagged GitHub Releases, and reproducible F-Droid packaging, see `.github/workflows/` and [`docs/fdroid/dev.nythe.app.yml`](fdroid/dev.nythe.app.yml).

@@ -1,5 +1,5 @@
-Mailx for Android (https://github.com/nytharrea/Mail-Privacy)
-Copyright (C) 2026 nytharrea and Mail-Privacy contributors
+Nythe (dev.nythe.app — https://github.com/nytharrea/Mail-Privacy)
+Copyright (C) 2026 nytharrea and Nythe contributors
 
 This program is free software: you can redistribute it and/or modify it under
 the terms of the GNU General Public License as published by the Free Software
@@ -9,20 +9,20 @@ This program is distributed in the hope that it will be useful, but WITHOUT
 ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
 FOR A PARTICULAR PURPOSE. See the LICENSE file for details.
 
-Unofficial Client & Non-Affiliation Notice:
-Mailx for Android is an independent, unofficial client for the open-source
-IVPN Mailx email-alias server (https://github.com/ivpn/mailx, GPL-3.0). It is
-not affiliated with, sponsored by, or endorsed by IVPN, addy.io, or SimpleLogin.
+Independence & Non-Affiliation Notice:
+Nythe is an independent, community-built open-source Android client for
+managing private email aliases on hosted or self-hosted servers. It is not
+affiliated with, sponsored by, or endorsed by any third-party email service
+provider, including addy.io or SimpleLogin.
 
 Ecosystem Acknowledgments:
 Design and Android workflow concepts were informed by the open-source email
 privacy ecosystem, notably:
-- IVPN Mailx (https://github.com/ivpn/mailx, GPL-3.0) — upstream API service
 - addy.io for Android (https://github.com/anonaddy/addy-android, MIT)
 - SimpleLogin for Android (https://github.com/simple-login/Simple-Login-Android, Apache-2.0)
 
 No source files, brand logos, or icon artwork from those repositories were
-copied into Mail-Privacy; see README.md for full attribution details.
+copied into Nythe; see README.md for full attribution details.
 
 Third-Party Packaging Notice:
 Release APKs strip duplicate /META-INF/{AL2.0,LGPL2.1} packaging files; full

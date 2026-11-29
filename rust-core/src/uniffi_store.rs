@@ -1,9 +1,9 @@
-//! UniFFI bindings for the Rust-owned `MailxAppEngine`, headless OS workflows,
+//! UniFFI bindings for the Rust-owned `NytheAppEngine`, headless OS workflows,
 //! encrypted backup codec, and typed presentation helpers.
 
 use crate::secure_store_port::SecureStorePort;
 use crate::uniffi_api::{
-    AppEvent, AppState, MailxCoreError, Route, Sheet, TrackerFindingRecord, TrackersReportResult,
+    AppEvent, AppState, NytheCoreError, Route, Sheet, TrackerFindingRecord, TrackersReportResult,
 };
 use crate::uniffi_records::{
     ActionOutcomeRecord, ActivityRingSegmentRecord, AliasCreateDraftRecord,
@@ -16,13 +16,13 @@ use crate::uniffi_records::{
     RuleCatalogRecord, RuleConditionRecord, RuleRecord, RuleSimulationInputRecord,
     RuleSimulationRecord, TotpLivePreviewRecord, WidgetRefreshRecord,
 };
-use mailx_domain::entities;
-use mailx_runtime::presenters;
-use mailx_runtime::skeleton;
-use mailx_runtime::store::AppStore;
-use mailx_runtime::workflows::{self, KeyValueStore};
-use mailx_security::backup_codec;
-use mailx_security::secure_store::validate_secure_store_key;
+use nythe_domain::entities;
+use nythe_runtime::presenters;
+use nythe_runtime::skeleton;
+use nythe_runtime::store::AppStore;
+use nythe_runtime::workflows::{self, KeyValueStore};
+use nythe_security::backup_codec;
+use nythe_security::secure_store::validate_secure_store_key;
 use serde_json::json;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
@@ -71,12 +71,12 @@ impl KeyValueStore for DetachedKv {
 /// Process-scoped Rust Application Engine owning the complete `AppStore` state
 /// and executing all business actions through the attached `SecureStorePort`.
 #[derive(uniffi::Object)]
-pub struct MailxAppEngine {
+pub struct NytheAppEngine {
     store: Mutex<AppStore>,
     kv_port: Mutex<Option<Arc<dyn SecureStorePort>>>,
 }
 
-impl MailxAppEngine {
+impl NytheAppEngine {
     fn store_guard(&self) -> MutexGuard<'_, AppStore> {
         self.store.lock().unwrap_or_else(PoisonError::into_inner)
     }
@@ -91,7 +91,7 @@ impl MailxAppEngine {
 }
 
 #[uniffi::export]
-impl MailxAppEngine {
+impl NytheAppEngine {
     #[uniffi::constructor]
     pub fn new() -> Arc<Self> {
         Arc::new(Self {
@@ -113,12 +113,12 @@ impl MailxAppEngine {
         self.store_guard().snapshot().into()
     }
 
-    pub fn dispatch_shell(&self, event: AppEvent) -> Result<AppState, MailxCoreError> {
+    pub fn dispatch_shell(&self, event: AppEvent) -> Result<AppState, NytheCoreError> {
         let next = self.store_guard().dispatch_shell(event.into())?;
         Ok(next.into())
     }
 
-    pub fn navigate(&self, route: Route) -> Result<AppSnapshotRecord, MailxCoreError> {
+    pub fn navigate(&self, route: Route) -> Result<AppSnapshotRecord, NytheCoreError> {
         let mut s = self.store_guard();
         s.navigate_to_route(route.into())?;
         Ok(s.snapshot().into())
@@ -152,13 +152,13 @@ impl MailxAppEngine {
 
     pub fn close_sheet(&self) -> AppSnapshotRecord {
         let mut s = self.store_guard();
-        let _ = s.dispatch_shell(mailx_runtime::app_shell::AppEvent::CloseSheet);
+        let _ = s.dispatch_shell(nythe_runtime::app_shell::AppEvent::CloseSheet);
         s.snapshot().into()
     }
 
-    pub fn back(&self) -> Result<AppSnapshotRecord, MailxCoreError> {
+    pub fn back(&self) -> Result<AppSnapshotRecord, NytheCoreError> {
         let mut s = self.store_guard();
-        s.dispatch_shell(mailx_runtime::app_shell::AppEvent::Back)?;
+        s.dispatch_shell(nythe_runtime::app_shell::AppEvent::Back)?;
         Ok(s.snapshot().into())
     }
 
@@ -1288,7 +1288,7 @@ mod tests {
         )
         .unwrap();
 
-        let engine = MailxAppEngine::new();
+        let engine = NytheAppEngine::new();
         engine.attach_secure_store(port.clone());
 
         let snap = engine.hydrate();
@@ -1338,7 +1338,7 @@ mod tests {
         assert_eq!(uniffi_alias_format_catalog().len(), 5);
         assert_eq!(uniffi_alias_note_color_catalog().len(), 6);
         assert_eq!(uniffi_app_icon_catalog().len(), 5);
-        assert_eq!(uniffi_app_icon_catalog()[0].key, "ivpn_crimson");
+        assert_eq!(uniffi_app_icon_catalog()[0].key, "official_crimson");
         assert_eq!(uniffi_quick_note_presets().len(), 6);
         assert!(uniffi_validate_wildcard_suffix("abc12345".into()));
         assert_eq!(uniffi_activity_ring_segments(10, 5, 0, 5).len(), 3);

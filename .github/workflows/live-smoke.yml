@@ -17,7 +17,7 @@ env:
 
 jobs:
   live-smoke:
-    name: Mailx live account smoke test
+    name: Nythe live account smoke test
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -31,16 +31,16 @@ jobs:
 
       - name: Run live smoke test
         env:
-          MAILX_LIVE_ACCESS_KEY: ${{ secrets.MAILX_LIVE_ACCESS_KEY }}
-          MAILX_LIVE_BASE_URL: ${{ vars.MAILX_LIVE_BASE_URL }}
+          NYTHE_LIVE_ACCESS_KEY: ${{ secrets.NYTHE_LIVE_ACCESS_KEY }}
+          NYTHE_LIVE_BASE_URL: ${{ vars.NYTHE_LIVE_BASE_URL }}
           ALLOW_MUTATION: ${{ inputs.allow_mutation }}
         run: |
           set -euo pipefail
-          if [ -z "${MAILX_LIVE_ACCESS_KEY}" ]; then
-            echo "::error::Repository secret MAILX_LIVE_ACCESS_KEY is not configured."
+          if [ -z "${NYTHE_LIVE_ACCESS_KEY}" ]; then
+            echo "::error::Repository secret NYTHE_LIVE_ACCESS_KEY is not configured."
             exit 1
           fi
           if [ "${ALLOW_MUTATION}" = "true" ]; then
-            export MAILX_LIVE_ALLOW_MUTATION=1
+            export NYTHE_LIVE_ALLOW_MUTATION=1
           fi
-          cargo test -p mailx-network --test live_smoke -- --ignored --nocapture
+          cargo test -p nythe-network --test live_smoke -- --ignored --nocapture

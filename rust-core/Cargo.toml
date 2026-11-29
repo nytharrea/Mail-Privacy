@@ -1,5 +1,5 @@
 [package]
-name = "mailx-core"
+name = "nythe-core"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -7,21 +7,21 @@ authors.workspace = true
 repository.workspace = true
 
 [lib]
-name = "mailx_core"
+name = "nythe_core"
 crate-type = ["cdylib", "rlib"]
 
 [features]
 default = ["network"]
-network = ["mailx-network/network", "mailx-application/network", "mailx-runtime/network"]
+network = ["nythe-network/network", "nythe-application/network", "nythe-runtime/network"]
 uniffi = ["dep:uniffi"]
 
 [dependencies]
-mailx-domain = { path = "../crates/mailx-domain" }
-mailx-utils = { path = "../crates/mailx-utils" }
-mailx-security = { path = "../crates/mailx-security" }
-mailx-network = { path = "../crates/mailx-network", default-features = false }
-mailx-application = { path = "../crates/mailx-application", default-features = false }
-mailx-runtime = { path = "../crates/mailx-runtime", default-features = false }
+nythe-domain = { path = "../crates/nythe-domain" }
+nythe-utils = { path = "../crates/nythe-utils" }
+nythe-security = { path = "../crates/nythe-security" }
+nythe-network = { path = "../crates/nythe-network", default-features = false }
+nythe-application = { path = "../crates/nythe-application", default-features = false }
+nythe-runtime = { path = "../crates/nythe-runtime", default-features = false }
 serde.workspace = true
 serde_json.workspace = true
 uniffi = { workspace = true, optional = true }

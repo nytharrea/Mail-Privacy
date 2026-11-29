@@ -1,12 +1,12 @@
 [workspace]
 members = [
     "rust-core",
-    "crates/mailx-domain",
-    "crates/mailx-utils",
-    "crates/mailx-security",
-    "crates/mailx-network",
-    "crates/mailx-application",
-    "crates/mailx-runtime",
+    "crates/nythe-domain",
+    "crates/nythe-utils",
+    "crates/nythe-security",
+    "crates/nythe-network",
+    "crates/nythe-application",
+    "crates/nythe-runtime",
 ]
 resolver = "2"
 

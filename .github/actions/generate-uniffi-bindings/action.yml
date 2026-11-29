@@ -3,7 +3,7 @@ description: Installs the uniffi-bindgen release that matches the locked uniffi 
 
 inputs:
   library:
-    description: Path to the compiled libmailx_core.so
+    description: Path to the compiled libnythe_core.so
     required: true
   out-dir:
     description: Kotlin source root that receives the generated bindings
@@ -43,7 +43,7 @@ runs:
       run: |
         set -euo pipefail
         uniffi-bindgen generate --library "${LIBRARY}" --language kotlin --no-format --out-dir "${OUT_DIR}"
-        package_dir="${OUT_DIR}/net/mailx/android/core/uniffi"
+        package_dir="${OUT_DIR}/dev/nythe/app/core/uniffi"
         shopt -s nullglob
         generated=("${package_dir}"/*.kt)
         if [ "${#generated[@]}" -eq 0 ]; then
@@ -53,6 +53,6 @@ runs:
         fi
         printf '%s\n' "${generated[@]}"
         echo "::group::Generated declarations used by AppShell.kt"
-        grep -hnE '^\s*(open |sealed |data |enum |abstract )*(class|interface|object) (MailxCore|MailxCoreInterface|MailxCoreException|Route|Sheet|AppState|AppEvent|SecureStorePort)\b' "${generated[@]}" || true
+        grep -hnE '^\s*(open |sealed |data |enum |abstract )*(class|interface|object) (NytheCore|NytheCoreInterface|NytheCoreException|Route|Sheet|AppState|AppEvent|SecureStorePort)\b' "${generated[@]}" || true
         grep -h -A6 'enum class Route' "${generated[@]}" || true
         echo "::endgroup::"

@@ -1,0 +1,16 @@
+[package]
+name = "nythe-application"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[features]
+default = ["network"]
+network = ["dep:nythe-network", "nythe-network/network"]
+
+[dependencies]
+nythe-domain = { path = "../nythe-domain" }
+nythe-network = { path = "../nythe-network", default-features = false, optional = true }
+nythe-utils = { path = "../nythe-utils" }
+serde.workspace = true
+serde_json.workspace = true

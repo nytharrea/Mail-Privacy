@@ -1,0 +1,16 @@
+[package]
+name = "nythe-network"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[features]
+default = ["network"]
+network = ["dep:ureq"]
+
+[dependencies]
+nythe-domain = { path = "../nythe-domain" }
+nythe-utils = { path = "../nythe-utils" }
+serde.workspace = true
+serde_json.workspace = true
+ureq = { version = "3.5.2", default-features = false, features = ["rustls", "json"], optional = true }

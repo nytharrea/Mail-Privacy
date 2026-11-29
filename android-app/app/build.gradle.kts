@@ -13,21 +13,21 @@ if (keystorePropertiesFile.exists()) {
 }
 
 android {
-    namespace = "net.mailx.android"
+    namespace = "dev.nythe.app"
     compileSdk = 37
     ndkVersion = "30.0.16248370"
 
     defaultConfig {
-        applicationId = "net.mailx.android"
+        applicationId = "dev.nythe.app"
         minSdk = 26
         targetSdk = 36
         // SemVer versionCode scheme: MAJOR * 100_000_000 + MINOR * 1_000_000 + PATCH * 10_000
-        // Nightly CI builds pass -PmailxVersionCode=<base - 10_000 + offset> (strictly below stable)
-        // and -PmailxVersionName=<base>-nightly.<run>+<sha>
+        // Nightly CI builds pass -PnytheVersionCode=<base - 10_000 + offset> (strictly below stable)
+        // and -PnytheVersionName=<base>-nightly.<run>+<sha>
         val baseVersionCode = 6000000
         val baseVersionName = "0.6.0"
-        val ciVersionCode = (project.findProperty("mailxVersionCode") as? String)?.toIntOrNull()
-        val ciVersionName = (project.findProperty("mailxVersionName") as? String)?.takeIf { it.isNotBlank() }
+        val ciVersionCode = (project.findProperty("nytheVersionCode") as? String)?.toIntOrNull()
+        val ciVersionName = (project.findProperty("nytheVersionName") as? String)?.takeIf { it.isNotBlank() }
         versionCode = ciVersionCode ?: baseVersionCode
         versionName = ciVersionName ?: baseVersionName
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"

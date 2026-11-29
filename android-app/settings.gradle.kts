@@ -15,5 +15,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "MailxAndroid"
+rootProject.name = "NytheAndroid"
 include(":app")

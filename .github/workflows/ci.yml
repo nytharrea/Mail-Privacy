@@ -1,4 +1,4 @@
-name: Mailx Android CI
+name: Nythe Android CI
 
 on:
   push:
@@ -17,7 +17,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: mailx-ci-${{ github.ref }}
+  group: nythe-ci-${{ github.ref }}
   cancel-in-progress: true
 
 env:
@@ -90,7 +90,7 @@ jobs:
         run: |
           cargo ndk -t arm64-v8a -t x86_64 \
             -o android-app/app/src/main/jniLibs \
-            build --release -p mailx-core --features "network,uniffi"
+            build --release -p nythe-core --features "network,uniffi"
 
       - name: Verify 16 KB ELF alignment (Rust libraries)
         run: bash scripts/check-elf-alignment.sh android-app/app/src/main/jniLibs
@@ -100,7 +100,7 @@ jobs:
       - name: Generate UniFFI Kotlin bindings
         uses: ./.github/actions/generate-uniffi-bindings
         with:
-          library: android-app/app/src/main/jniLibs/arm64-v8a/libmailx_core.so
+          library: android-app/app/src/main/jniLibs/arm64-v8a/libnythe_core.so
           out-dir: android-app/app/src/main/java
 
       - name: Prepare Gradle Wrapper
@@ -114,7 +114,7 @@ jobs:
         run: bash ./gradlew assembleDebug --no-daemon --stacktrace
 
       - name: Build host Rust UniFFI library for JVM unit tests
-        run: cargo build --locked -p mailx-core --features "network,uniffi"
+        run: cargo build --locked -p nythe-core --features "network,uniffi"
 
       - name: Run Android unit tests & compile instrumented tests
         working-directory: android-app
@@ -152,9 +152,9 @@ jobs:
             echo "Installing smoke-test APK: $APK"
             adb install -r "$APK"
             adb logcat -c
-            adb shell monkey -p net.mailx.android.debug 1
+            adb shell monkey -p dev.nythe.app.debug 1
             sleep 8
-            adb shell pidof net.mailx.android.debug
+            adb shell pidof dev.nythe.app.debug
             if adb logcat -d -t 2000 | grep -E 'FATAL EXCEPTION|UnsatisfiedLinkError|ExceptionInInitializerError|com\.sun\.jna|core\.uniffi'; then
               echo "Android startup, JNI or UniFFI crash detected"
               exit 1

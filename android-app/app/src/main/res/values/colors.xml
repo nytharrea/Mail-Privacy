@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="mailx_launcher_background">#0B1018</color>
+    <color name="nythe_launcher_background">#0B1018</color>
 
     <!-- Material 3 Light Splash Background -->
     <color name="splash_background">#F6F7F9</color>

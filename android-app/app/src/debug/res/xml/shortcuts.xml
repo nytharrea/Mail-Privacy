@@ -3,12 +3,12 @@
     <shortcut
         android:shortcutId="quick_create_alias"
         android:enabled="true"
-        android:icon="@drawable/ic_mx_add"
+        android:icon="@drawable/ic_ny_add"
         android:shortcutShortLabel="@string/shortcut_quick_create_short"
         android:shortcutLongLabel="@string/shortcut_quick_create_long">
         <intent
-            android:action="net.mailx.android.action.QUICK_CREATE_ALIAS"
-            android:targetPackage="net.mailx.android.debug"
-            android:targetClass="net.mailx.android.ui.MainActivity" />
+            android:action="dev.nythe.app.action.QUICK_CREATE_ALIAS"
+            android:targetPackage="dev.nythe.app.debug"
+            android:targetClass="dev.nythe.app.ui.MainActivity" />
     </shortcut>
 </shortcuts>

@@ -1,17 +1,17 @@
 //! Typed UniFFI boundary.
 //!
-//! The records, enums and errors below mirror the pure `mailx_runtime` and
-//! `mailx_domain` types so that the core crates stay free of FFI dependencies.
+//! The records, enums and errors below mirror the pure `nythe_runtime` and
+//! `nythe_domain` types so that the core crates stay free of FFI dependencies.
 //! Every mapping is an exhaustive `match`, so adding a variant on either side
 //! fails to compile until the mirror is updated.
 use crate::secure_store_port::{SecureStorePort, SecureStorePortError};
-use mailx_domain::alias_engine as domain_alias;
-use mailx_domain::models as domain_models;
-use mailx_domain::tracker_db as domain_tracker;
-use mailx_runtime::app_shell as shell;
-use mailx_runtime::skeleton;
-use mailx_security::secure_store::validate_secure_store_key;
-use mailx_utils::SecretString;
+use nythe_domain::alias_engine as domain_alias;
+use nythe_domain::models as domain_models;
+use nythe_domain::tracker_db as domain_tracker;
+use nythe_runtime::app_shell as shell;
+use nythe_runtime::skeleton;
+use nythe_security::secure_store::validate_secure_store_key;
+use nythe_utils::SecretString;
 use std::fmt;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
@@ -178,13 +178,13 @@ impl From<AppEvent> for shell::AppEvent {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Error)]
-pub enum MailxCoreError {
+pub enum NytheCoreError {
     AuthenticationRequired,
     WebSessionRequired,
     NothingToGoBack,
 }
 
-impl fmt::Display for MailxCoreError {
+impl fmt::Display for NytheCoreError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::AuthenticationRequired => f.write_str("Authentication is required"),
@@ -196,9 +196,9 @@ impl fmt::Display for MailxCoreError {
     }
 }
 
-impl std::error::Error for MailxCoreError {}
+impl std::error::Error for NytheCoreError {}
 
-impl From<shell::AppError> for MailxCoreError {
+impl From<shell::AppError> for NytheCoreError {
     fn from(error: shell::AppError) -> Self {
         match error {
             shell::AppError::AuthenticationRequired => Self::AuthenticationRequired,
@@ -257,7 +257,7 @@ impl ApiCallResult {
     }
 
     #[cfg(feature = "network")]
-    fn from_mailx_error(error: &mailx_network::MailxError) -> Self {
+    fn from_nythe_error(error: &nythe_network::NytheError) -> Self {
         Self::failure(error.to_string(), error.error_code())
     }
 }
@@ -269,7 +269,7 @@ struct ActiveSession {
     bearer_token: SecretString,
     account_email: String,
     #[cfg(feature = "network")]
-    client: Option<mailx_network::MailxClient>,
+    client: Option<nythe_network::NytheClient>,
 }
 
 impl ActiveSession {
@@ -306,7 +306,7 @@ fn normalize_base_url(raw: &str) -> String {
     }
     #[cfg(feature = "network")]
     {
-        mailx_network::MailxClient::normalize_base_url(trimmed)
+        nythe_network::NytheClient::normalize_base_url(trimmed)
     }
     #[cfg(not(feature = "network"))]
     {
@@ -634,19 +634,19 @@ pub struct TrackersReportResult {
 }
 
 #[derive(uniffi::Object)]
-pub struct MailxCore {
-    inner: mailx_runtime::MailxCore,
+pub struct NytheCore {
+    inner: nythe_runtime::NytheCore,
     secure_store: Mutex<Option<Arc<dyn SecureStorePort>>>,
     session: Mutex<Option<ActiveSession>>,
-    aliases_cache: Mutex<Vec<mailx_domain::models::Alias>>,
+    aliases_cache: Mutex<Vec<nythe_domain::models::Alias>>,
 }
 
 #[uniffi::export]
-impl MailxCore {
+impl NytheCore {
     #[uniffi::constructor]
     pub fn new() -> Arc<Self> {
         Arc::new(Self {
-            inner: mailx_runtime::MailxCore::new(),
+            inner: nythe_runtime::NytheCore::new(),
             secure_store: Mutex::new(None),
             session: Mutex::new(None),
             aliases_cache: Mutex::new(Vec::new()),
@@ -655,7 +655,7 @@ impl MailxCore {
 
     pub fn set_cached_aliases_json(&self, aliases_json: String) -> u32 {
         let trimmed = aliases_json.trim();
-        let parsed: Vec<mailx_domain::models::Alias> = if trimmed.is_empty() {
+        let parsed: Vec<nythe_domain::models::Alias> = if trimmed.is_empty() {
             Vec::new()
         } else {
             serde_json::from_str(trimmed).unwrap_or_default()
@@ -733,7 +733,7 @@ impl MailxCore {
         self.inner.state().into()
     }
 
-    pub fn dispatch(&self, event: AppEvent) -> Result<AppState, MailxCoreError> {
+    pub fn dispatch(&self, event: AppEvent) -> Result<AppState, NytheCoreError> {
         let next = self.inner.dispatch(event.into())?;
         Ok(next.into())
     }
@@ -891,13 +891,13 @@ impl MailxCore {
     pub fn login_with_access_key(&self, base_url: String, access_key: String) -> ApiCallResult {
         #[cfg(feature = "network")]
         {
-            let client = match mailx_network::MailxClient::new(&base_url, true) {
+            let client = match nythe_network::NytheClient::new(&base_url, true) {
                 Ok(c) => c,
-                Err(e) => return ApiCallResult::from_mailx_error(&e),
+                Err(e) => return ApiCallResult::from_nythe_error(&e),
             };
             let res = match client.authenticate(&access_key) {
                 Ok(r) => r,
-                Err(e) => return ApiCallResult::from_mailx_error(&e),
+                Err(e) => return ApiCallResult::from_nythe_error(&e),
             };
             let email = self.session_snapshot().account_email;
             let saved = self.save_session(base_url, access_key, res.token.clone(), email);
@@ -922,13 +922,13 @@ impl MailxCore {
     ) -> ApiCallResult {
         #[cfg(feature = "network")]
         {
-            let client = match mailx_network::MailxClient::new(&base_url, true) {
+            let client = match nythe_network::NytheClient::new(&base_url, true) {
                 Ok(c) => c,
-                Err(e) => return ApiCallResult::from_mailx_error(&e),
+                Err(e) => return ApiCallResult::from_nythe_error(&e),
             };
             let res = match client.login_with_credentials(&email, &password, &otp) {
                 Ok(r) => r,
-                Err(e) => return ApiCallResult::from_mailx_error(&e),
+                Err(e) => return ApiCallResult::from_nythe_error(&e),
             };
             let saved = self.save_session(base_url, String::new(), res.token.clone(), email);
             if let Err(e) = saved {
@@ -946,13 +946,13 @@ impl MailxCore {
     pub fn passkey_login_begin(&self, base_url: String, email: String) -> ApiCallResult {
         #[cfg(feature = "network")]
         {
-            let client = match mailx_network::MailxClient::new(&base_url, true) {
+            let client = match nythe_network::NytheClient::new(&base_url, true) {
                 Ok(c) => c,
-                Err(e) => return ApiCallResult::from_mailx_error(&e),
+                Err(e) => return ApiCallResult::from_nythe_error(&e),
             };
             match client.passkey_login_begin(&email) {
                 Ok(res) => ApiCallResult::success(&res),
-                Err(e) => ApiCallResult::from_mailx_error(&e),
+                Err(e) => ApiCallResult::from_nythe_error(&e),
             }
         }
         #[cfg(not(feature = "network"))]
@@ -972,9 +972,9 @@ impl MailxCore {
     ) -> ApiCallResult {
         #[cfg(feature = "network")]
         {
-            let client = match mailx_network::MailxClient::new(&base_url, true) {
+            let client = match nythe_network::NytheClient::new(&base_url, true) {
                 Ok(c) => c,
-                Err(e) => return ApiCallResult::from_mailx_error(&e),
+                Err(e) => return ApiCallResult::from_nythe_error(&e),
             };
             let res = match client.passkey_login_finish(
                 &ceremony_cookie,
@@ -983,7 +983,7 @@ impl MailxCore {
                 &fallback_email,
             ) {
                 Ok(r) => r,
-                Err(e) => return ApiCallResult::from_mailx_error(&e),
+                Err(e) => return ApiCallResult::from_nythe_error(&e),
             };
             let email = if res.recipient.trim().is_empty() {
                 fallback_email
@@ -1020,7 +1020,7 @@ impl MailxCore {
             self.sync_client_rotation(&client, &orig);
             match res {
                 Ok(val) => ApiCallResult::success(&val),
-                Err(e) => ApiCallResult::from_mailx_error(&e),
+                Err(e) => ApiCallResult::from_nythe_error(&e),
             }
         }
         #[cfg(not(feature = "network"))]
@@ -1044,7 +1044,7 @@ impl MailxCore {
             self.sync_client_rotation(&client, &orig);
             match res {
                 Ok(val) => ApiCallResult::success(&val),
-                Err(e) => ApiCallResult::from_mailx_error(&e),
+                Err(e) => ApiCallResult::from_nythe_error(&e),
             }
         }
         #[cfg(not(feature = "network"))]
@@ -1065,7 +1065,7 @@ impl MailxCore {
             self.sync_client_rotation(&client, &orig);
             match res {
                 Ok(val) => ApiCallResult::success(&val),
-                Err(e) => ApiCallResult::from_mailx_error(&e),
+                Err(e) => ApiCallResult::from_nythe_error(&e),
             }
         }
         #[cfg(not(feature = "network"))]
@@ -1086,7 +1086,7 @@ impl MailxCore {
             self.sync_client_rotation(&client, &orig);
             match res {
                 Ok(val) => ApiCallResult::success(&val),
-                Err(e) => ApiCallResult::from_mailx_error(&e),
+                Err(e) => ApiCallResult::from_nythe_error(&e),
             }
         }
         #[cfg(not(feature = "network"))]
@@ -1110,7 +1110,7 @@ impl MailxCore {
             self.sync_client_rotation(&client, &orig);
             match res {
                 Ok(val) => ApiCallResult::success(&val),
-                Err(e) => ApiCallResult::from_mailx_error(&e),
+                Err(e) => ApiCallResult::from_nythe_error(&e),
             }
         }
         #[cfg(not(feature = "network"))]
@@ -1127,7 +1127,7 @@ impl MailxCore {
                 Ok(pair) => pair,
                 Err(err) => return err,
             };
-            let res = mailx_application::controller::execute_controller_action(
+            let res = nythe_application::controller::execute_controller_action(
                 &client,
                 &action,
                 &params_json,
@@ -1135,7 +1135,7 @@ impl MailxCore {
             self.sync_client_rotation(&client, &orig);
             match res {
                 Ok(val) => ApiCallResult::success(&val),
-                Err(e) => ApiCallResult::from_mailx_error(&e),
+                Err(e) => ApiCallResult::from_nythe_error(&e),
             }
         }
         #[cfg(not(feature = "network"))]
@@ -1161,7 +1161,7 @@ impl MailxCore {
             self.sync_client_rotation(&client, &orig);
             match res {
                 Ok(val) => ApiCallResult::success(&val),
-                Err(e) => ApiCallResult::from_mailx_error(&e),
+                Err(e) => ApiCallResult::from_nythe_error(&e),
             }
         }
         #[cfg(not(feature = "network"))]
@@ -1182,7 +1182,7 @@ impl MailxCore {
             self.sync_client_rotation(&client, &orig);
             match res {
                 Ok(val) => ApiCallResult::success(&val),
-                Err(e) => ApiCallResult::from_mailx_error(&e),
+                Err(e) => ApiCallResult::from_nythe_error(&e),
             }
         }
         #[cfg(not(feature = "network"))]
@@ -1203,7 +1203,7 @@ impl MailxCore {
             self.sync_client_rotation(&client, &orig);
             match res {
                 Ok(val) => ApiCallResult::success(&val),
-                Err(e) => ApiCallResult::from_mailx_error(&e),
+                Err(e) => ApiCallResult::from_nythe_error(&e),
             }
         }
         #[cfg(not(feature = "network"))]
@@ -1225,7 +1225,7 @@ impl MailxCore {
                 Ok(pair) => pair,
                 Err(err) => return err,
             };
-            let filter = mailx_domain::models::AliasFilter {
+            let filter = nythe_domain::models::AliasFilter {
                 page: page.max(1) as usize,
                 status,
                 wildcard,
@@ -1236,7 +1236,7 @@ impl MailxCore {
             self.sync_client_rotation(&client, &orig);
             match res {
                 Ok(val) => ApiCallResult::success(&val),
-                Err(e) => ApiCallResult::from_mailx_error(&e),
+                Err(e) => ApiCallResult::from_nythe_error(&e),
             }
         }
         #[cfg(not(feature = "network"))]
@@ -1284,7 +1284,7 @@ impl MailxCore {
             if !matches!(clean_format.as_str(), "words" | "random" | "uuid") {
                 clean_format = "words".to_string();
             }
-            let req = mailx_domain::models::AliasRequest {
+            let req = nythe_domain::models::AliasRequest {
                 description: description.trim().to_string(),
                 enabled: true,
                 recipients: clean_recipient,
@@ -1306,7 +1306,7 @@ impl MailxCore {
                     drop(cache);
                     ApiCallResult::success(&val)
                 }
-                Err(e) => ApiCallResult::from_mailx_error(&e),
+                Err(e) => ApiCallResult::from_nythe_error(&e),
             }
         }
         #[cfg(not(feature = "network"))]
@@ -1319,7 +1319,7 @@ impl MailxCore {
     pub fn create_alias(&self, request_json: String) -> ApiCallResult {
         #[cfg(feature = "network")]
         {
-            let req: mailx_domain::models::AliasRequest = match serde_json::from_str(&request_json)
+            let req: nythe_domain::models::AliasRequest = match serde_json::from_str(&request_json)
             {
                 Ok(r) => r,
                 Err(e) => return ApiCallResult::failure(e.to_string(), None),
@@ -1339,7 +1339,7 @@ impl MailxCore {
                     drop(cache);
                     ApiCallResult::success(&val)
                 }
-                Err(e) => ApiCallResult::from_mailx_error(&e),
+                Err(e) => ApiCallResult::from_nythe_error(&e),
             }
         }
         #[cfg(not(feature = "network"))]
@@ -1352,7 +1352,7 @@ impl MailxCore {
     pub fn update_alias(&self, alias_id: String, request_json: String) -> ApiCallResult {
         #[cfg(feature = "network")]
         {
-            let req: mailx_domain::models::AliasRequest = match serde_json::from_str(&request_json)
+            let req: nythe_domain::models::AliasRequest = match serde_json::from_str(&request_json)
             {
                 Ok(r) => r,
                 Err(e) => return ApiCallResult::failure(e.to_string(), None),
@@ -1365,7 +1365,7 @@ impl MailxCore {
             self.sync_client_rotation(&client, &orig);
             match res {
                 Ok(val) => ApiCallResult::success(&val),
-                Err(e) => ApiCallResult::from_mailx_error(&e),
+                Err(e) => ApiCallResult::from_nythe_error(&e),
             }
         }
         #[cfg(not(feature = "network"))]
@@ -1386,7 +1386,7 @@ impl MailxCore {
             self.sync_client_rotation(&client, &orig);
             match res {
                 Ok(val) => ApiCallResult::success(&val),
-                Err(e) => ApiCallResult::from_mailx_error(&e),
+                Err(e) => ApiCallResult::from_nythe_error(&e),
             }
         }
         #[cfg(not(feature = "network"))]
@@ -1407,7 +1407,7 @@ impl MailxCore {
             self.sync_client_rotation(&client, &orig);
             match res {
                 Ok(val) => ApiCallResult::success(&val),
-                Err(e) => ApiCallResult::from_mailx_error(&e),
+                Err(e) => ApiCallResult::from_nythe_error(&e),
             }
         }
         #[cfg(not(feature = "network"))]
@@ -1434,7 +1434,7 @@ impl MailxCore {
     }
 }
 
-impl MailxCore {
+impl NytheCore {
     fn store_slot(&self) -> MutexGuard<'_, Option<Arc<dyn SecureStorePort>>> {
         self.secure_store
             .lock()
@@ -1445,7 +1445,7 @@ impl MailxCore {
         self.session.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    fn aliases_slot(&self) -> MutexGuard<'_, Vec<mailx_domain::models::Alias>> {
+    fn aliases_slot(&self) -> MutexGuard<'_, Vec<nythe_domain::models::Alias>> {
         self.aliases_cache
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
@@ -1458,7 +1458,7 @@ impl MailxCore {
     }
 
     #[cfg(feature = "network")]
-    fn build_session_client(&self) -> Result<(mailx_network::MailxClient, String), ApiCallResult> {
+    fn build_session_client(&self) -> Result<(nythe_network::NytheClient, String), ApiCallResult> {
         if self.session_slot().is_none() && self.store_slot().is_some() {
             if let Err(e) = self.restore_session() {
                 return Err(ApiCallResult::failure(e.to_string(), None));
@@ -1472,8 +1472,8 @@ impl MailxCore {
         if let Some(client) = &active.client {
             return Ok((client.clone(), token));
         }
-        let client = mailx_network::MailxClient::new(&active.base_url, true)
-            .map_err(|e| ApiCallResult::from_mailx_error(&e))?;
+        let client = nythe_network::NytheClient::new(&active.base_url, true)
+            .map_err(|e| ApiCallResult::from_nythe_error(&e))?;
         let key = active.access_key.as_ref().map(|k| k.expose().to_string());
         client.set_credentials(key, Some(token.clone()));
         active.client = Some(client.clone());
@@ -1481,7 +1481,7 @@ impl MailxCore {
     }
 
     #[cfg(feature = "network")]
-    fn sync_client_rotation(&self, client: &mailx_network::MailxClient, original_token: &str) {
+    fn sync_client_rotation(&self, client: &nythe_network::NytheClient, original_token: &str) {
         if let Some(current) = client.current_token() {
             if !current.is_empty() && current != original_token {
                 let _ = self.rotate_session_token(original_token.to_string(), current);
@@ -1534,7 +1534,7 @@ pub fn uniffi_detect_alias_watch_events(
         Ok(value) => value,
         Err(error) => return json_err(error),
     };
-    match mailx_domain::alias_watch::detect_alias_watch_events(&previous, &current, &watched) {
+    match nythe_domain::alias_watch::detect_alias_watch_events(&previous, &current, &watched) {
         Ok(events) => json_ok(events),
         Err(error) => json_err(error),
     }
@@ -1542,7 +1542,7 @@ pub fn uniffi_detect_alias_watch_events(
 
 #[uniffi::export]
 pub fn uniffi_validate_access_key(access_key: String) -> String {
-    match mailx_utils::utils::validate_access_key(&access_key) {
+    match nythe_utils::utils::validate_access_key(&access_key) {
         Ok(()) => json_ok(true),
         Err(error) => json_err(error),
     }
@@ -1550,7 +1550,7 @@ pub fn uniffi_validate_access_key(access_key: String) -> String {
 
 #[uniffi::export]
 pub fn uniffi_generate_reverse_alias(alias_email: String, target_email: String) -> String {
-    match mailx_utils::utils::generate_reverse_alias(&alias_email, &target_email) {
+    match nythe_utils::utils::generate_reverse_alias(&alias_email, &target_email) {
         Ok(addr) => json_ok(addr),
         Err(error) => json_err(error),
     }
@@ -1558,7 +1558,7 @@ pub fn uniffi_generate_reverse_alias(alias_email: String, target_email: String) 
 
 #[uniffi::export]
 pub fn uniffi_generate_wildcard(wildcard_alias: String, prefix: String) -> String {
-    match mailx_utils::utils::generate_wildcard_on_the_fly(&wildcard_alias, &prefix) {
+    match nythe_utils::utils::generate_wildcard_on_the_fly(&wildcard_alias, &prefix) {
         Ok(addr) => json_ok(addr),
         Err(error) => json_err(error),
     }
@@ -1574,7 +1574,7 @@ pub fn uniffi_decode_trackers_report(raw_input: String) -> String {
 
 #[uniffi::export]
 pub fn uniffi_encode_qr_matrix(payload: String) -> String {
-    match mailx_utils::utils::encode_qr_matrix(&payload) {
+    match nythe_utils::utils::encode_qr_matrix(&payload) {
         Ok(matrix) => json_ok(matrix),
         Err(error) => json_err(error),
     }
@@ -1582,12 +1582,12 @@ pub fn uniffi_encode_qr_matrix(payload: String) -> String {
 
 #[uniffi::export]
 pub fn uniffi_encode_nato_phonetic(email: String) -> String {
-    json_ok(mailx_utils::utils::encode_nato_phonetic(&email))
+    json_ok(nythe_utils::utils::encode_nato_phonetic(&email))
 }
 
 #[uniffi::export]
 pub fn uniffi_generate_random_suffix(length: i32) -> String {
-    json_ok(mailx_utils::utils::generate_random_suffix(
+    json_ok(nythe_utils::utils::generate_random_suffix(
         length.max(0) as usize
     ))
 }
@@ -1707,7 +1707,7 @@ mod tests {
         entries: Mutex<HashMap<String, Vec<u8>>>,
         calls: AtomicUsize,
         fail_with: Mutex<Option<SecureStorePortError>>,
-        reenter: Mutex<Option<Arc<MailxCore>>>,
+        reenter: Mutex<Option<Arc<NytheCore>>>,
     }
 
     impl MemoryStore {
@@ -1744,7 +1744,7 @@ mod tests {
 
     #[test]
     fn typed_api_preserves_state_between_calls() {
-        let core = MailxCore::new();
+        let core = NytheCore::new();
         let authenticated = core
             .dispatch(AppEvent::Authenticate {
                 capability: SessionCapability::FullWeb,
@@ -1765,16 +1765,16 @@ mod tests {
 
     #[test]
     fn rejected_events_surface_typed_errors_and_keep_state() {
-        let core = MailxCore::new();
+        let core = NytheCore::new();
         assert_eq!(
             core.dispatch(AppEvent::Navigate {
                 route: Route::Aliases
             }),
-            Err(MailxCoreError::AuthenticationRequired)
+            Err(NytheCoreError::AuthenticationRequired)
         );
         assert_eq!(
             core.dispatch(AppEvent::Back),
-            Err(MailxCoreError::NothingToGoBack)
+            Err(NytheCoreError::NothingToGoBack)
         );
         assert_eq!(core.state().revision, 0);
 
@@ -1786,13 +1786,13 @@ mod tests {
             core.dispatch(AppEvent::OpenSheet {
                 sheet: Sheet::Account
             }),
-            Err(MailxCoreError::WebSessionRequired)
+            Err(NytheCoreError::WebSessionRequired)
         );
     }
 
     #[test]
     fn back_unwinds_sheet_then_route_through_the_boundary() {
-        let core = MailxCore::new();
+        let core = NytheCore::new();
         core.dispatch(AppEvent::Authenticate {
             capability: SessionCapability::FullWeb,
         })
@@ -1864,7 +1864,7 @@ mod tests {
 
     #[test]
     fn secure_store_requires_an_attached_adapter() {
-        let core = MailxCore::new();
+        let core = NytheCore::new();
         assert_eq!(
             core.secure_store_get("auth.token".into()),
             Err(SecureStorePortError::NotAttached)
@@ -1881,7 +1881,7 @@ mod tests {
 
     #[test]
     fn secure_store_round_trips_through_the_attached_adapter() {
-        let core = MailxCore::new();
+        let core = NytheCore::new();
         core.attach_secure_store(Arc::new(MemoryStore::default()));
 
         assert_eq!(core.secure_store_get("auth.token".into()), Ok(None));
@@ -1898,7 +1898,7 @@ mod tests {
     #[test]
     fn invalid_keys_never_reach_the_adapter() {
         let store = Arc::new(MemoryStore::default());
-        let core = MailxCore::new();
+        let core = NytheCore::new();
         core.attach_secure_store(store.clone());
 
         for key in ["", "../token", "a/b", "white space", &"k".repeat(129)] {
@@ -1924,7 +1924,7 @@ mod tests {
         *store.fail_with.lock().unwrap() = Some(SecureStorePortError::Backend {
             detail: "keystore locked".into(),
         });
-        let core = MailxCore::new();
+        let core = NytheCore::new();
         core.attach_secure_store(store);
 
         assert_eq!(
@@ -1937,7 +1937,7 @@ mod tests {
 
     #[test]
     fn adapter_may_reenter_the_core_without_deadlock() {
-        let core = MailxCore::new();
+        let core = NytheCore::new();
         let store = Arc::new(MemoryStore::default());
         *store.reenter.lock().unwrap() = Some(core.clone());
         core.attach_secure_store(store.clone());
@@ -1949,7 +1949,7 @@ mod tests {
     #[test]
     fn session_save_restore_and_clear_round_trip_through_secure_store() {
         let store = Arc::new(MemoryStore::default());
-        let core = MailxCore::new();
+        let core = NytheCore::new();
         core.attach_secure_store(store.clone());
 
         let saved = core
@@ -1968,7 +1968,7 @@ mod tests {
         assert!(core.state().authenticated);
         assert_eq!(core.state().capability, SessionCapability::AccessKeyLite);
 
-        let restarted = MailxCore::new();
+        let restarted = NytheCore::new();
         restarted.attach_secure_store(store);
         let restored = restarted.restore_session().unwrap();
         assert_eq!(restored, saved);
@@ -1986,7 +1986,7 @@ mod tests {
     #[test]
     fn session_token_rotation_prevents_stale_token_overwrite() {
         let store = Arc::new(MemoryStore::default());
-        let core = MailxCore::new();
+        let core = NytheCore::new();
         core.attach_secure_store(store);
 
         core.save_session(
@@ -2015,7 +2015,7 @@ mod tests {
 
     #[test]
     fn session_operations_require_attached_secure_store() {
-        let core = MailxCore::new();
+        let core = NytheCore::new();
         assert_eq!(
             core.restore_session(),
             Err(SecureStorePortError::NotAttached)
@@ -2025,7 +2025,7 @@ mod tests {
 
     #[test]
     fn api_request_requires_active_session() {
-        let core = MailxCore::new();
+        let core = NytheCore::new();
         let res = core.api_request("GET".into(), "/v1/user".into(), String::new());
         assert!(!res.ok);
         assert!(res.error.is_some());
@@ -2045,7 +2045,7 @@ mod tests {
         use std::sync::Barrier;
 
         let store = Arc::new(MemoryStore::default());
-        let core = MailxCore::new();
+        let core = NytheCore::new();
         core.attach_secure_store(store);
         core.save_session(
             "https://api.mailx.net".into(),
@@ -2088,7 +2088,7 @@ mod tests {
     #[test]
     fn uniffi_logout_session_clears_state_and_store() {
         let store = Arc::new(MemoryStore::default());
-        let core = MailxCore::new();
+        let core = NytheCore::new();
         core.attach_secure_store(store);
         core.save_session(
             "http://127.0.0.1:1".into(),
@@ -2107,7 +2107,7 @@ mod tests {
     #[test]
     fn uniffi_rotate_session_token_rejects_empty_and_identical() {
         let store = Arc::new(MemoryStore::default());
-        let core = MailxCore::new();
+        let core = NytheCore::new();
         core.attach_secure_store(store);
         core.save_session(
             "https://api.mailx.net".into(),
@@ -2165,7 +2165,7 @@ mod tests {
                 .unwrap();
         assert_eq!(totp["ok"], true);
 
-        let core = MailxCore::new();
+        let core = NytheCore::new();
         let encoded = "eyJuIjoyLCJ0IjpbeyJkIjoidHJhY2suZXhhbXBsZS5jb20iLCJlIjoiaW1nIiwiciI6ImRvbWFpbiJ9LHsiZCI6Im1haWxjaGltcC5jb20iLCJlIjoiaW1nIiwiciI6InRpbnkifV19";
         let trackers =
             core.decode_trackers_deep_link(format!("https://mailx.net/trackers-report#{encoded}"));
@@ -2176,7 +2176,7 @@ mod tests {
 
     #[test]
     fn uniffi_alias_rows_and_overview_work_end_to_end() {
-        let core = MailxCore::new();
+        let core = NytheCore::new();
         let sample = concat!(
             r#"[{"id":"a1","name":"quiet.haze16@mailx.net","enabled":true,"pinned":true,"#,
             r#""description":"GitHub","stats":{"forwards":12,"blocks":0,"replies":1,"sends":0}},"#,

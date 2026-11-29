@@ -11,7 +11,7 @@
 -keep class com.sun.jna.** { *; }
 -keep class net.java.dev.jna.** { *; }
 -keepclassmembers class * extends com.sun.jna.* { public *; }
--keep class net.mailx.android.core.uniffi.** { *; }
+-keep class dev.nythe.app.core.uniffi.** { *; }
 -dontwarn com.sun.jna.**
 
 -assumenosideeffects class android.util.Log {

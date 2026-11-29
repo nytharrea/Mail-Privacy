@@ -542,87 +542,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "5d15f86d12da44cd8d4ec3c73984537eb7f4cadcb9776a575a0a8a05ca11005c"
 
 [[package]]
-name = "mailx-application"
-version = "0.6.0"
-dependencies = [
- "mailx-domain",
- "mailx-network",
- "mailx-utils",
- "serde",
- "serde_json",
-]
-
-[[package]]
-name = "mailx-core"
-version = "0.6.0"
-dependencies = [
- "mailx-application",
- "mailx-domain",
- "mailx-network",
- "mailx-runtime",
- "mailx-security",
- "mailx-utils",
- "serde",
- "serde_json",
- "uniffi",
-]
-
-[[package]]
-name = "mailx-domain"
-version = "0.6.0"
-dependencies = [
- "serde",
- "serde_json",
-]
-
-[[package]]
-name = "mailx-network"
-version = "0.6.0"
-dependencies = [
- "mailx-domain",
- "mailx-utils",
- "serde",
- "serde_json",
- "ureq",
-]
-
-[[package]]
-name = "mailx-runtime"
-version = "0.6.0"
-dependencies = [
- "mailx-application",
- "mailx-domain",
- "mailx-network",
- "mailx-security",
- "mailx-utils",
- "serde",
- "serde_json",
-]
-
-[[package]]
-name = "mailx-security"
-version = "0.6.0"
-dependencies = [
- "hmac",
- "ring",
- "serde",
- "serde_json",
- "sha1",
- "zeroize",
-]
-
-[[package]]
-name = "mailx-utils"
-version = "0.6.0"
-dependencies = [
- "getrandom 0.4.3",
- "mailx-domain",
- "qrcode-rs",
- "serde_json",
- "zeroize",
-]
-
-[[package]]
 name = "memchr"
 version = "2.8.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -649,6 +568,87 @@ name = "num-conv"
 version = "0.2.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "521739c6d2bac4aa25192232afe6841231376b2b26d4d9fae5ecf8ca5772e441"
+
+[[package]]
+name = "nythe-application"
+version = "0.6.0"
+dependencies = [
+ "nythe-domain",
+ "nythe-network",
+ "nythe-utils",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "nythe-core"
+version = "0.6.0"
+dependencies = [
+ "nythe-application",
+ "nythe-domain",
+ "nythe-network",
+ "nythe-runtime",
+ "nythe-security",
+ "nythe-utils",
+ "serde",
+ "serde_json",
+ "uniffi",
+]
+
+[[package]]
+name = "nythe-domain"
+version = "0.6.0"
+dependencies = [
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "nythe-network"
+version = "0.6.0"
+dependencies = [
+ "nythe-domain",
+ "nythe-utils",
+ "serde",
+ "serde_json",
+ "ureq",
+]
+
+[[package]]
+name = "nythe-runtime"
+version = "0.6.0"
+dependencies = [
+ "nythe-application",
+ "nythe-domain",
+ "nythe-network",
+ "nythe-security",
+ "nythe-utils",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "nythe-security"
+version = "0.6.0"
+dependencies = [
+ "hmac",
+ "ring",
+ "serde",
+ "serde_json",
+ "sha1",
+ "zeroize",
+]
+
+[[package]]
+name = "nythe-utils"
+version = "0.6.0"
+dependencies = [
+ "getrandom 0.4.3",
+ "nythe-domain",
+ "qrcode-rs",
+ "serde_json",
+ "zeroize",
+]
 
 [[package]]
 name = "once_cell"
