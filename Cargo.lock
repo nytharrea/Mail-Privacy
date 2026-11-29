@@ -543,7 +543,7 @@ checksum = "5d15f86d12da44cd8d4ec3c73984537eb7f4cadcb9776a575a0a8a05ca11005c"
 
 [[package]]
 name = "mailx-application"
-version = "0.5.0"
+version = "0.6.0"
 dependencies = [
  "mailx-domain",
  "mailx-network",
@@ -554,7 +554,7 @@ dependencies = [
 
 [[package]]
 name = "mailx-core"
-version = "0.5.0"
+version = "0.6.0"
 dependencies = [
  "mailx-application",
  "mailx-domain",
@@ -569,7 +569,7 @@ dependencies = [
 
 [[package]]
 name = "mailx-domain"
-version = "0.5.0"
+version = "0.6.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -577,7 +577,7 @@ dependencies = [
 
 [[package]]
 name = "mailx-network"
-version = "0.5.0"
+version = "0.6.0"
 dependencies = [
  "mailx-domain",
  "mailx-utils",
@@ -588,7 +588,7 @@ dependencies = [
 
 [[package]]
 name = "mailx-runtime"
-version = "0.5.0"
+version = "0.6.0"
 dependencies = [
  "mailx-application",
  "mailx-domain",
@@ -601,7 +601,7 @@ dependencies = [
 
 [[package]]
 name = "mailx-security"
-version = "0.5.0"
+version = "0.6.0"
 dependencies = [
  "hmac",
  "ring",
@@ -613,7 +613,7 @@ dependencies = [
 
 [[package]]
 name = "mailx-utils"
-version = "0.5.0"
+version = "0.6.0"
 dependencies = [
  "getrandom 0.4.3",
  "mailx-domain",

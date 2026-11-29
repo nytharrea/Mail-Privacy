@@ -1,11 +1,46 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Transparent vector placeholder so Android 12+ (including Samsung One UI) shows only the solid splash background before Compose plays MailxLaunchScreen. -->
+<!--
+  Pixel-matched Android 12+ SplashScreen icon (288dp slot -> exact 116dp centered Phase-1 squircle
+  with intact pure envelope and NO red slash). Hands off seamlessly at exact full-window center to
+  Compose MailxLaunchScreen, which sweeps the diagonal red slash across the exact same envelope.
+-->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="108dp"
-    android:height="108dp"
-    android:viewportWidth="108"
-    android:viewportHeight="108">
+    android:width="288dp"
+    android:height="288dp"
+    android:viewportWidth="288"
+    android:viewportHeight="288">
+    <!-- 116x116 squircle centered at (144, 144) matching MailxBrandEmblem(size = 116.dp) -->
     <path
-        android:fillColor="#00000000"
-        android:pathData="M0,0 h1 v1 h-1 z" />
+        android:fillColor="#FF0B1018"
+        android:strokeColor="#1AFFFFFF"
+        android:strokeWidth="1.07"
+        android:pathData="M114,86 H174 A28,28 0 0,1 202,114 V174 A28,28 0 0,1 174,202 H114 A28,28 0 0,1 86,174 V114 A28,28 0 0,1 114,86 Z" />
+    <!-- Pure intact Phase-1 envelope (exact 0.9237 scale = 116/108 * 0.86 around center 54 -> 144) -->
+    <group
+        android:translateX="90"
+        android:translateY="90"
+        android:pivotX="54"
+        android:pivotY="54"
+        android:scaleX="0.9237"
+        android:scaleY="0.9237">
+        <path
+            android:fillColor="@android:color/transparent"
+            android:strokeColor="#FFEBF2FF"
+            android:strokeWidth="5.3"
+            android:strokeLineJoin="round"
+            android:pathData="M24.45,29.65 H83.45 A3.8,3.8 0 0,1 87.25,33.45 V74.45 A3.8,3.8 0 0,1 83.45,78.25 H24.45 A3.8,3.8 0 0,1 20.65,74.45 V33.45 A3.8,3.8 0 0,1 24.45,29.65 Z" />
+        <path
+            android:fillColor="@android:color/transparent"
+            android:strokeColor="#FFEBF2FF"
+            android:strokeWidth="5.3"
+            android:strokeLineCap="butt"
+            android:pathData="M20.65,78.15 L44.4,54.4 M87.25,78.15 L63.5,54.4" />
+        <path
+            android:fillColor="@android:color/transparent"
+            android:strokeColor="#FFEBF2FF"
+            android:strokeWidth="5.3"
+            android:strokeLineCap="butt"
+            android:strokeLineJoin="miter"
+            android:pathData="M20.65,30.65 L54.0,64.0 L87.25,30.65" />
+    </group>
 </vector>

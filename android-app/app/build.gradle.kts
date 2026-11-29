@@ -21,8 +21,15 @@ android {
         applicationId = "net.mailx.android"
         minSdk = 26
         targetSdk = 36
-        versionCode = 5
-        versionName = "0.5.0"
+        // SemVer versionCode scheme: MAJOR * 100_000_000 + MINOR * 1_000_000 + PATCH * 10_000
+        // Nightly CI builds pass -PmailxVersionCode=<base - 10_000 + offset> (strictly below stable)
+        // and -PmailxVersionName=<base>-nightly.<run>+<sha>
+        val baseVersionCode = 6000000
+        val baseVersionName = "0.6.0"
+        val ciVersionCode = (project.findProperty("mailxVersionCode") as? String)?.toIntOrNull()
+        val ciVersionName = (project.findProperty("mailxVersionName") as? String)?.takeIf { it.isNotBlank() }
+        versionCode = ciVersionCode ?: baseVersionCode
+        versionName = ciVersionName ?: baseVersionName
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 

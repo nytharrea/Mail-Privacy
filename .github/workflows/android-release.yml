@@ -41,6 +41,54 @@ jobs:
     steps:
       - name: "Checkout Mailx Android"
         uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: "Resolve Release Tag & Version"
+        id: meta
+        env:
+          INPUT_TAG: ${{ inputs.release_tag }}
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+          COMMIT_SHA: ${{ github.sha }}
+          RUN_NUMBER: ${{ github.run_number }}
+        run: |
+          set -euo pipefail
+          if [ "${REF_TYPE}" = "tag" ] && [ -n "${REF_NAME}" ]; then
+            TAG_NAME="${REF_NAME}"
+          elif [ -n "${INPUT_TAG}" ]; then
+            TAG_NAME="${INPUT_TAG}"
+          else
+            TAG_NAME="nightly"
+          fi
+
+          BASE_CODE="$(sed -nE '/val baseVersionCode = [0-9]+/{s/.*val baseVersionCode = ([0-9]+).*/\1/p; q;}' android-app/app/build.gradle.kts)"
+          BASE_NAME="$(sed -nE '/val baseVersionName = "[^"]+"/{s/.*val baseVersionName = "([^"]+)".*/\1/p; q;}' android-app/app/build.gradle.kts)"
+          if [ -z "${BASE_CODE}" ] || [ -z "${BASE_NAME}" ]; then
+            echo "::error::Failed to parse baseVersionCode/baseVersionName from android-app/app/build.gradle.kts"
+            exit 1
+          fi
+          SHORT_SHA="${COMMIT_SHA:0:7}"
+
+          if [ "${TAG_NAME}" = "nightly" ]; then
+            # SemVer pre-release nightly slot: strictly above previous patch and strictly below target stable baseCode
+            OFFSET=$(( ((RUN_NUMBER - 1) % 9998) + 1 ))
+            BUILD_CODE=$(( BASE_CODE - 10000 + OFFSET ))
+            BUILD_NAME="${BASE_NAME}-nightly.${RUN_NUMBER}+${SHORT_SHA}"
+          else
+            if [[ "${TAG_NAME}" =~ ^v([0-9]+\.[0-9]+\.[0-9]+)$ ]] && [ "${BASH_REMATCH[1]}" != "${BASE_NAME}" ]; then
+              echo "::error::Tag ${TAG_NAME} does not match baseVersionName=${BASE_NAME} in android-app/app/build.gradle.kts. Bump baseVersionName, baseVersionCode, and Cargo.toml before tagging."
+              exit 1
+            fi
+            BUILD_CODE="${BASE_CODE}"
+            BUILD_NAME="${BASE_NAME}"
+          fi
+
+          echo "tag_name=${TAG_NAME}" >> "${GITHUB_OUTPUT}"
+          echo "version_code=${BUILD_CODE}" >> "${GITHUB_OUTPUT}"
+          echo "version_name=${BUILD_NAME}" >> "${GITHUB_OUTPUT}"
+          echo "short_sha=${SHORT_SHA}" >> "${GITHUB_OUTPUT}"
+          echo "Resolved release: tag=${TAG_NAME}, version=${BUILD_NAME} (${BUILD_CODE})"
 
       - name: "Set up JDK"
         uses: actions/setup-java@v6
@@ -133,7 +181,14 @@ jobs:
 
       - name: "Build Signed Mailx APKs"
         working-directory: android-app
-        run: bash ./gradlew assembleRelease --no-daemon --stacktrace
+        env:
+          BUILD_CODE: ${{ steps.meta.outputs.version_code }}
+          BUILD_NAME: ${{ steps.meta.outputs.version_name }}
+        run: |
+          bash ./gradlew assembleRelease \
+            -PmailxVersionCode="${BUILD_CODE}" \
+            -PmailxVersionName="${BUILD_NAME}" \
+            --no-daemon --stacktrace
 
       - name: "Verify packaged native libraries"
         run: bash scripts/check-elf-alignment.sh android-app/app/build/outputs/apk/release/*.apk
@@ -159,47 +214,36 @@ jobs:
       - name: "Publish Mailx GitHub Release"
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          INPUT_TAG: ${{ inputs.release_tag }}
-          REF_TYPE: ${{ github.ref_type }}
-          REF_NAME: ${{ github.ref_name }}
+          TAG_NAME: ${{ steps.meta.outputs.tag_name }}
+          BUILD_CODE: ${{ steps.meta.outputs.version_code }}
+          BUILD_NAME: ${{ steps.meta.outputs.version_name }}
           COMMIT_SHA: ${{ github.sha }}
         run: |
-          if [ "${REF_TYPE}" = "tag" ] && [ -n "${REF_NAME}" ]; then
-            TAG_NAME="${REF_NAME}"
-          elif [ -n "${INPUT_TAG}" ]; then
-            TAG_NAME="${INPUT_TAG}"
-          else
-            TAG_NAME="nightly"
-          fi
+          set -euo pipefail
           if [ "${TAG_NAME}" = "nightly" ]; then
-            RELEASE_TITLE="Mailx Android (Nightly Build)"
-            RELEASE_NOTES="16 KB aligned, multi-ABI (arm64-v8a, armeabi-v7a, x86_64, x86), signed automatic build of commit ${COMMIT_SHA}. Verify downloads against SHA256SUMS.txt."
-            PRERELEASE_ARGS=(--prerelease)
+            RELEASE_TITLE="Mailx Android (Nightly ${BUILD_NAME})"
+            RELEASE_NOTES="16 KB aligned, multi-ABI (arm64-v8a, armeabi-v7a, x86_64, x86), signed automatic build \`${BUILD_NAME}\` (versionCode \`${BUILD_CODE}\`) of commit ${COMMIT_SHA}. Verify downloads against \`SHA256SUMS.txt\`."
+
+            # Recreate the rolling nightly release and move the Git tag to COMMIT_SHA
+            # so release date, commit pointer, and Source code (.zip / .tar.gz) always match HEAD.
+            if gh release view "nightly" >/dev/null 2>&1; then
+              gh release delete "nightly" --yes
+            fi
+            git tag -f "nightly" "${COMMIT_SHA}"
+            git push origin -f "refs/tags/nightly"
+            gh release create "nightly" dist-apks/* \
+              --target "${COMMIT_SHA}" \
+              --title "${RELEASE_TITLE}" \
+              --notes "${RELEASE_NOTES}" \
+              --prerelease
           else
             RELEASE_TITLE="Mailx Android ${TAG_NAME}"
-            RELEASE_NOTES=""
-            PRERELEASE_ARGS=()
-          fi
-
-          # Do not use `create || upload`: that masks unrelated create failures
-          # as if the release already existed. Check existence explicitly.
-          if gh release view "${TAG_NAME}" >/dev/null 2>&1; then
-            echo "Release ${TAG_NAME} already exists; replacing matching assets."
-            gh release upload "${TAG_NAME}" dist-apks/* --clobber
-            if [ "${TAG_NAME}" = "nightly" ]; then
-              gh release edit "${TAG_NAME}" \
-                --title "${RELEASE_TITLE}" \
-                --notes "${RELEASE_NOTES}" \
-                --prerelease
-            fi
-          else
-            if [ "${TAG_NAME}" = "nightly" ]; then
-              gh release create "${TAG_NAME}" dist-apks/* \
-                --title "${RELEASE_TITLE}" \
-                --notes "${RELEASE_NOTES}" \
-                "${PRERELEASE_ARGS[@]}"
+            if gh release view "${TAG_NAME}" >/dev/null 2>&1; then
+              echo "Release ${TAG_NAME} already exists; replacing matching assets."
+              gh release upload "${TAG_NAME}" dist-apks/* --clobber
             else
               gh release create "${TAG_NAME}" dist-apks/* \
+                --target "${COMMIT_SHA}" \
                 --title "${RELEASE_TITLE}" \
                 --generate-notes
             fi

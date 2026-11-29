@@ -72,4 +72,25 @@ cd android-app
 ./gradlew assembleRelease --no-daemon
 ```
 
+---
+
+## Versioning & Releases
+
+Mailx uses Semantic Versioning (`MAJOR.MINOR.PATCH`) paired with a monotonic Android `versionCode` formula:
+
+```text
+versionCode = MAJOR * 100_000_000 + MINOR * 1_000_000 + PATCH * 10_000
+```
+
+| Channel | Trigger | `versionName` | `versionCode` |
+|---|---|---|---|
+| **Nightly** (rolling) | Every push to `main` | `<next>-nightly.<run>+<sha>` (e.g. `0.6.0-nightly.42+a1b2c3d`) | `baseVersionCode - 10_000 + offset` (`5990001..5999999`) |
+| **Stable** | Annotated/lightweight Git tag `vX.Y.Z` | `X.Y.Z` (e.g. `0.6.0`) | Exact `baseVersionCode` (`6000000`) |
+
+- **Nightly builds** automatically increment on every CI run and move the `nightly` Git tag to `HEAD`, so in-place upgrades work cleanly and GitHub's source archives always match the latest commit.
+- **Cutting a stable release (`vX.Y.Z`):**
+  1. Ensure `baseVersionName`, `baseVersionCode` in `android-app/app/build.gradle.kts`, `version` in `Cargo.toml` (plus `Cargo.lock`), and `docs/fdroid/net.mailx.android.yml` match `X.Y.Z`.
+  2. Tag and push: `git tag vX.Y.Z && git push origin vX.Y.Z`. Because stable `versionCode` is strictly higher than that release's nightly window, nightly testers upgrade directly to stable without reinstalling.
+  3. Immediately bump `baseVersionName`/`baseVersionCode` (and `Cargo.toml`) to the next target version (e.g. `0.6.1` / `6010000` or `0.7.0` / `7000000`) so subsequent nightlies stay strictly above the released stable build.
+
 For automated CI, tagged GitHub Releases, and reproducible F-Droid packaging, see `.github/workflows/` and [`docs/fdroid/net.mailx.android.yml`](fdroid/net.mailx.android.yml).

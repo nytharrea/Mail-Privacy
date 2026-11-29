@@ -246,7 +246,8 @@ private fun MailxLaunchScreen(
     val emphasizedDecel = remember { CubicBezierEasing(0.05f, 0.7f, 0.1f, 1.0f) }
     val currentOnFinished by rememberUpdatedState(onFinished)
 
-    val entryAnim = remember(replayToken) { Animatable(if (reducedMotion) 1f else 0f) }
+    val isReplay = replayToken > 0
+    val entryAnim = remember(replayToken) { Animatable(if (reducedMotion || !isReplay) 1f else 0f) }
     val slashAnim = remember(replayToken) { Animatable(if (reducedMotion) 1f else 0f) }
     val accentAnim = remember(replayToken) { Animatable(if (reducedMotion) 1f else 0f) }
     val pulseAnim = remember(replayToken) { Animatable(1f) }
@@ -263,10 +264,15 @@ private fun MailxLaunchScreen(
             wordmarkAnim.snapTo(1f)
             delay(160)
         } else {
-            // Phase 1 (0..340ms): Pure intact envelope appears cleanly WITHOUT the red slash
-            entryAnim.animateTo(1f, tween(340, easing = emphasizedDecel))
-            delay(40)
-            // Phase 2 (380..760ms): Diagonal red slash sweeps top-right -> bottom-left,
+            if (isReplay) {
+                // Settings Preview replay: full 3-phase entrance from pure envelope
+                entryAnim.animateTo(1f, tween(340, easing = emphasizedDecel))
+                delay(40)
+            } else {
+                // Cold start: exact 116dp Phase-1 pure envelope is already visible from system splash
+                delay(90)
+            }
+            // Phase 2: Diagonal red slash sweeps top-right -> bottom-left,
             // igniting the upper-left corner & inward '>' chevron + micro Material spring settle
             launch {
                 delay(70)
@@ -278,9 +284,9 @@ private fun MailxLaunchScreen(
                 pulseAnim.animateTo(1f, tween(160, easing = emphasizedDecel))
             }
             slashAnim.animateTo(1f, tween(370, easing = emphasizedDecel))
-            // Phase 3 (750..1040ms): Mailx wordmark & privacy subtitle glide cleanly into place
+            // Phase 3: Mailx wordmark & privacy subtitle glide cleanly below the centered mark
             wordmarkAnim.animateTo(1f, tween(280, easing = emphasizedDecel))
-            delay(140)
+            delay(150)
         }
         animFinished = true
     }
@@ -292,8 +298,9 @@ private fun MailxLaunchScreen(
     }
 
     val iconScale = (0.84f + 0.16f * entryAnim.value) * pulseAnim.value
-    val isReplay = replayToken > 0
 
+    // Full edge-to-edge centering (no safeDrawing inset shift) so the 116dp mark matches
+    // Android 12+ SplashScreenView's exact screen center pixel-for-pixel.
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -308,9 +315,7 @@ private fun MailxLaunchScreen(
                 } else {
                     Modifier
                 }
-            )
-            .windowInsetsPadding(WindowInsets.safeDrawing)
-            .padding(24.dp),
+            ),
         contentAlignment = Alignment.Center
     ) {
         // Subtle Material 3 tonal ambient aura that glows as the slash locks into place
@@ -327,44 +332,42 @@ private fun MailxLaunchScreen(
             )
         }
 
+        MailxBrandEmblem(
+            size = 116.dp,
+            appIcon = appIcon,
+            useDarkTile = true,
+            slashProgress = slashAnim.value,
+            accentProgress = accentAnim.value,
+            modifier = Modifier.graphicsLayer {
+                alpha = entryAnim.value
+                scaleX = iconScale
+                scaleY = iconScale
+            }
+        )
+
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(20.dp)
-        ) {
-            MailxBrandEmblem(
-                size = 116.dp,
-                appIcon = appIcon,
-                useDarkTile = true,
-                slashProgress = slashAnim.value,
-                accentProgress = accentAnim.value,
-                modifier = Modifier.graphicsLayer {
-                    alpha = entryAnim.value
-                    scaleX = iconScale
-                    scaleY = iconScale
-                }
-            )
-
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-                modifier = Modifier.graphicsLayer {
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+            modifier = Modifier
+                .align(Alignment.Center)
+                .offset(y = 94.dp)
+                .graphicsLayer {
                     alpha = wordmarkAnim.value
                     translationY = (1f - wordmarkAnim.value) * 12.dp.toPx()
                 }
-            ) {
-                Text(
-                    "Mailx",
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    letterSpacing = 0.4.sp,
-                    color = scheme.onSurface
-                )
-                Text(
-                    "Your inbox. Your privacy.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = scheme.onSurfaceVariant
-                )
-            }
+        ) {
+            Text(
+                "Mailx",
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.SemiBold,
+                letterSpacing = 0.4.sp,
+                color = scheme.onSurface
+            )
+            Text(
+                "Your inbox. Your privacy.",
+                style = MaterialTheme.typography.bodySmall,
+                color = scheme.onSurfaceVariant
+            )
         }
     }
 }
@@ -754,7 +757,7 @@ private fun MailxCommandBottomSheet(
                 MailxGroupDivider()
                 MailxSectionRow("Sign Out & Clear Cache", "Wipe local credentials and offline cache", MailxIcons.LogOut, MailxIcons.ChevronRight, accentColor = scheme.error, grouped = true, onClick = onRequestLogout)
             }
-            Text("$baseUrl · Rust Core v0.5.0 · Carbon Slate v3", style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+            Text("$baseUrl · v${net.mailx.android.BuildConfig.VERSION_NAME} · Carbon Slate v3", style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
         }
     }
 }
