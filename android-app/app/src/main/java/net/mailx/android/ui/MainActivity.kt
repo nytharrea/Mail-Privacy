@@ -62,6 +62,7 @@ import net.mailx.android.core.uniffi.AliasRow
 import net.mailx.android.core.uniffi.SessionCapability
 import net.mailx.android.service.AliasWatchManager
 import net.mailx.android.service.AliasWatchWorker
+import net.mailx.android.ui.components.MailxBrandEmblem
 import net.mailx.android.ui.components.MailxGroupDivider
 import net.mailx.android.ui.components.MailxModernDialog
 import net.mailx.android.ui.components.MailxPrimaryButton
@@ -263,7 +264,7 @@ class MainActivity : FragmentActivity() {
                     color = MaterialTheme.colorScheme.background
                 ) {
                     if (!initialPrefsLoaded) {
-                        Box(Modifier.fillMaxSize())
+                        MailxLaunchScreen()
                     } else if (appLocked && sessionConfigured) {
                         VaultLockScreen(onUnlock = { authenticate() })
                     } else {
@@ -281,6 +282,44 @@ class MainActivity : FragmentActivity() {
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun MailxLaunchScreen() {
+    val scheme = MaterialTheme.colorScheme
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(scheme.background)
+            .windowInsetsPadding(WindowInsets.safeDrawing)
+            .padding(24.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        MailxBrandEmblem(size = 132.dp)
+
+        Column(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(bottom = 24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Text(
+                text = "Mailx",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                letterSpacing = 0.6.sp,
+                color = scheme.onSurface
+            )
+            Text(
+                text = "RUST CORE · PRIVACY RELAY",
+                fontSize = 12.sp,
+                fontFamily = FontFamily.Monospace,
+                letterSpacing = 1.2.sp,
+                color = scheme.onSurfaceVariant
+            )
         }
     }
 }
@@ -309,6 +348,7 @@ private fun VaultLockScreen(onUnlock: () -> Unit) {
         modifier = Modifier
             .fillMaxSize()
             .background(scheme.background)
+            .windowInsetsPadding(WindowInsets.safeDrawing)
             .padding(24.dp),
         contentAlignment = Alignment.Center
     ) {
@@ -317,7 +357,7 @@ private fun VaultLockScreen(onUnlock: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(18.dp)
         ) {
             Box(
-                modifier = Modifier.size(112.dp),
+                modifier = Modifier.size(132.dp),
                 contentAlignment = Alignment.Center
             ) {
                 Canvas(
@@ -334,26 +374,12 @@ private fun VaultLockScreen(onUnlock: () -> Unit) {
                         style = Stroke(width = 1.dp.toPx())
                     )
                     drawCircle(
-                        color = scheme.outlineVariant.copy(alpha = 0.35f),
-                        radius = size.minDimension / 2.6f,
-                        style = Stroke(width = 1.dp.toPx())
+                        color = scheme.outlineVariant.copy(alpha = 0.30f),
+                        radius = size.minDimension / 2.45f,
+                        style = Stroke(width = 0.75.dp.toPx())
                     )
                 }
-                Surface(
-                    shape = RoundedCornerShape(18.dp),
-                    color = scheme.surfaceContainerLow,
-                    border = BorderStroke(0.75.dp, scheme.outlineVariant),
-                    modifier = Modifier.size(60.dp)
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = MailxIcons.MailxMark,
-                            contentDescription = "Mailx Vault",
-                            tint = scheme.primary,
-                            modifier = Modifier.size(30.dp)
-                        )
-                    }
-                }
+                MailxBrandEmblem(size = 96.dp)
             }
 
             Column(

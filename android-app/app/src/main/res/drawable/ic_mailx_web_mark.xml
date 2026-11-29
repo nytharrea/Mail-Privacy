@@ -4,21 +4,45 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
+    <!-- Sculpted Carbon Vault Shield -->
     <path
-        android:fillColor="@android:color/transparent"
-        android:strokeColor="#40DDC3"
-        android:strokeWidth="3.4"
+        android:fillColor="#14171F"
+        android:strokeColor="#ECEEF2"
+        android:strokeWidth="3.2"
         android:strokeLineCap="round"
         android:strokeLineJoin="round"
-        android:pathData="M54,25 L74.51,33.49 L83,54 L74.51,74.51 L54,83 L33.49,74.51 L25,54 L33.49,33.49 Z M54,37.5 L65.67,42.33 L70.5,54 L65.67,65.67 L54,70.5 L42.33,65.67 L37.5,54 L42.33,42.33 Z M54,37.5 L54,25 M65.67,42.33 L74.51,33.49 M70.5,54 L83,54 M65.67,65.67 L74.51,74.51 M54,70.5 L54,83 M42.33,65.67 L33.49,74.51 M37.5,54 L25,54 M42.33,42.33 L33.49,33.49" />
-    <path
-        android:fillColor="#B4FFF0"
-        android:pathData="M50.30,25.00 a3.7,3.7 0 1,0 7.4,0 a3.7,3.7 0 1,0 -7.4,0 M70.81,33.49 a3.7,3.7 0 1,0 7.4,0 a3.7,3.7 0 1,0 -7.4,0 M79.30,54.00 a3.7,3.7 0 1,0 7.4,0 a3.7,3.7 0 1,0 -7.4,0 M70.81,74.51 a3.7,3.7 0 1,0 7.4,0 a3.7,3.7 0 1,0 -7.4,0 M50.30,83.00 a3.7,3.7 0 1,0 7.4,0 a3.7,3.7 0 1,0 -7.4,0 M29.79,74.51 a3.7,3.7 0 1,0 7.4,0 a3.7,3.7 0 1,0 -7.4,0 M21.30,54.00 a3.7,3.7 0 1,0 7.4,0 a3.7,3.7 0 1,0 -7.4,0 M29.79,33.49 a3.7,3.7 0 1,0 7.4,0 a3.7,3.7 0 1,0 -7.4,0" />
+        android:pathData="M54,26.5 L76.5,34.8 V53.2 C76.5,66.2 67.2,76.6 54,81.5 C40.8,76.6 31.5,66.2 31.5,53.2 V34.8 Z" />
+
+    <!-- Architectural Inner Hairline Bevel -->
     <path
         android:fillColor="@android:color/transparent"
-        android:strokeColor="#B4FFF0"
-        android:strokeWidth="3.1"
+        android:strokeColor="#2E3443"
+        android:strokeWidth="1.0"
+        android:strokeLineJoin="round"
+        android:pathData="M54,30.8 L72.5,37.6 V53.0 C72.5,63.6 64.8,72.3 54,76.6 C43.2,72.3 35.5,63.6 35.5,53.0 V37.6 Z" />
+
+    <!-- Desaturated Emerald Privacy Seal Diamond -->
+    <path
+        android:fillColor="#63CFA2"
+        android:pathData="M54,34.7 L57.1,37.8 L54,40.9 L50.9,37.8 Z" />
+
+    <!-- Solid Carbon Ivory Relay Envelope -->
+    <path
+        android:fillColor="#ECEEF2"
+        android:pathData="M44.0,45.6 H64.0 A3.0,3.0 0 0 1 67.0,48.6 V60.2 A3.0,3.0 0 0 1 64.0,63.2 H44.0 A3.0,3.0 0 0 1 41.0,60.2 V48.6 A3.0,3.0 0 0 1 44.0,45.6 Z" />
+
+    <!-- Negative-Space Relay Flap Chevron & Lower Folds -->
+    <path
+        android:fillColor="@android:color/transparent"
+        android:strokeColor="#14171F"
+        android:strokeWidth="3.0"
         android:strokeLineCap="round"
         android:strokeLineJoin="round"
-        android:pathData="M47.1,47.9 H60.9 A2.6,2.6 0 0 1 63.5,50.5 V58.7 A2.6,2.6 0 0 1 60.9,61.3 H47.1 A2.6,2.6 0 0 1 44.5,58.7 V50.5 A2.6,2.6 0 0 1 47.1,47.9 Z M46.1,50.5 L54,55.67 L61.9,50.5" />
+        android:pathData="M42.0,47.8 L54.0,56.4 L66.0,47.8" />
+    <path
+        android:fillColor="@android:color/transparent"
+        android:strokeColor="#14171F"
+        android:strokeWidth="2.0"
+        android:strokeLineCap="round"
+        android:pathData="M43.2,61.0 L49.1,55.4 M64.8,61.0 L58.9,55.4" />
 </vector>

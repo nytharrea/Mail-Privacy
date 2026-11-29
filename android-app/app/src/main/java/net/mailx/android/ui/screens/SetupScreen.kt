@@ -4,7 +4,6 @@ import android.content.ClipboardManager
 import android.content.Context
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -22,7 +21,6 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -108,16 +106,12 @@ fun SetupScreen(
                     ) {
                         Surface(
                             shape = RoundedCornerShape(14.dp),
-                            color = scheme.surfaceContainerHigh,
+                            color = scheme.surfaceContainer,
                             border = BorderStroke(0.75.dp, scheme.outlineVariant),
-                            modifier = Modifier.size(48.dp)
+                            modifier = Modifier.size(54.dp)
                         ) {
                             Box(contentAlignment = Alignment.Center) {
-                                Image(
-                                    painter = painterResource(id = net.mailx.android.R.drawable.ic_mailx_web_mark),
-                                    contentDescription = "Mailx logo",
-                                    modifier = Modifier.size(30.dp)
-                                )
+                                net.mailx.android.ui.components.MailxBrandEmblem(size = 52.dp)
                             }
                         }
 

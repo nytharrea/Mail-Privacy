@@ -2,6 +2,13 @@
 <resources>
     <color name="mailx_launcher_background">#0D0E11</color>
 
+    <!-- Carbon Slate v3 Dark Splash Tokens -->
+    <color name="splash_background">#0D0E11</color>
+    <color name="splash_mark_primary">#ECEEF2</color>
+    <color name="splash_mark_surface">#14171F</color>
+    <color name="splash_mark_inner_border">#2E3443</color>
+    <color name="splash_mark_accent">#63CFA2</color>
+
     <!-- Carbon Slate v3 Dark Widget & Autofill Tokens -->
     <color name="widget_card_bg">#14161B</color>
     <color name="widget_card_stroke">#2E333E</color>

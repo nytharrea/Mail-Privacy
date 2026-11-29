@@ -195,7 +195,7 @@ class AliasWatchWorker(
         )
         val notification = NotificationCompat.Builder(applicationContext, CHANNEL_ID)
             .addAction(0, "Stop watching", stopPendingIntent)
-            .setSmallIcon(R.drawable.ic_mailx_web_mark)
+            .setSmallIcon(R.drawable.ic_stat_mailx)
             .setContentTitle("Watched alias activity")
             .setContentText(text)
             .setStyle(NotificationCompat.BigTextStyle().bigText(text))
