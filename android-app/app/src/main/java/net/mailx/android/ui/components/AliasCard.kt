@@ -23,6 +23,7 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
@@ -40,16 +41,18 @@ import net.mailx.android.ui.theme.*
 private data class StatusMeta(val dotColor: Color, val inlineTag: String?, val inlineColor: Color)
 
 @Composable
-private fun resolveStatusMeta(alias: UiAlias, aliasRow: AliasRow?): StatusMeta {
+private fun resolveStatusMeta(alias: UiAlias, aliasRow: AliasRow?, isDeleted: Boolean): StatusMeta {
     val scheme = MaterialTheme.colorScheme
     val semantic = LocalMailxSemanticColors.current
     val isDark = LocalMailxDarkTheme.current
     val activeGreen = if (isDark) MailxPalette.StatusActiveDark else MailxPalette.StatusActiveLight
     val disabledRed = if (isDark) MailxPalette.StatusDisabledDark else MailxPalette.StatusDisabledLight
+    if (isDeleted) return StatusMeta(scheme.outline, null, scheme.outline)
     val isEnabled = aliasRow?.enabled ?: alias.enabled
     val isWildcard = aliasRow?.kind == AliasKind.WILDCARD || alias.wildcard
     val isInbound = aliasRow?.origin == AliasOrigin.INBOUND || alias.origin == 1
     return when (val chip = aliasRow?.chip) {
+        is AliasChip.Deleted -> StatusMeta(scheme.outline, null, scheme.outline)
         is AliasChip.BrokenDomain -> StatusMeta(disabledRed, "DNS issue", scheme.error)
         is AliasChip.HighSpam -> StatusMeta(disabledRed, "High spam", scheme.error)
         is AliasChip.Paused -> StatusMeta(semantic.paused, if (chip.daysLeft == 0u) "Paused" else "Paused ${chip.daysLeft}d", semantic.paused)
@@ -97,8 +100,8 @@ fun AliasCard(
     val isEnabled = aliasRow?.enabled ?: alias.enabled
     val isPinned = aliasRow?.pinned ?: alias.pinned
     val isDeleted = aliasRow?.deleted ?: alias.deletedAt.isNotBlank()
-    val status = resolveStatusMeta(alias, aliasRow)
-    val showSecondLine = isPinned || description.isNotEmpty() || status.inlineTag != null || forwards > 0 || blocks > 0
+    val status = resolveStatusMeta(alias, aliasRow, isDeleted)
+    val showSecondLine = (isPinned && !isDeleted) || description.isNotEmpty() || status.inlineTag != null || forwards > 0 || blocks > 0
     val animSpec = if (reducedMotion) snap<Color>() else tween(140)
     val rowBg by animateColorAsState(if (isSelected) scheme.primaryContainer.copy(alpha = 0.45f) else scheme.surfaceContainerLow, animSpec, label = "alias_bg")
     val actionBg by animateColorAsState(if (justCopied) semantic.forwardedContainer else Color.Transparent, animSpec, label = "copy_bg")
@@ -117,8 +120,11 @@ fun AliasCard(
                 Checkbox(isSelected, { onToggleSelect() }, modifier = Modifier.padding(end = 6.dp))
             } else {
                 Box(Modifier.width(16.dp), contentAlignment = Alignment.Center) {
-                    if (isWildcard) Text("*", fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, fontSize = 16.sp, color = status.dotColor)
-                    else Box(Modifier.size(8.dp).clip(CircleShape).background(status.dotColor))
+                    when {
+                        isDeleted -> Icon(MailxIcons.Trash, "Deleted", tint = scheme.outline, modifier = Modifier.size(14.dp))
+                        isWildcard -> Text("*", fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, fontSize = 16.sp, color = status.dotColor)
+                        else -> Box(Modifier.size(8.dp).clip(CircleShape).background(status.dotColor))
+                    }
                 }
                 Spacer(Modifier.width(10.dp))
             }
@@ -126,26 +132,29 @@ fun AliasCard(
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(
                     text = buildAnnotatedString {
-                        withStyle(SpanStyle(color = if (isEnabled) scheme.onSurface else scheme.onSurfaceVariant, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Medium, fontSize = 14.sp)) { append(local) }
-                        if (domain.isNotEmpty()) withStyle(SpanStyle(color = scheme.onSurfaceVariant, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Normal, fontSize = 13.sp)) { append("@"); append(domain) }
+                        val decoration = if (isDeleted) TextDecoration.LineThrough else null
+                        withStyle(SpanStyle(color = if (isEnabled && !isDeleted) scheme.onSurface else scheme.onSurfaceVariant, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Medium, fontSize = 14.sp, textDecoration = decoration)) { append(local) }
+                        if (domain.isNotEmpty()) withStyle(SpanStyle(color = if (isDeleted) scheme.outline else scheme.onSurfaceVariant, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Normal, fontSize = 13.sp, textDecoration = decoration)) { append("@"); append(domain) }
                     },
                     style = MailxAddressStyle, maxLines = 1, overflow = TextOverflow.Ellipsis
                 )
                 if (showSecondLine) {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                         Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            if (isPinned) Icon(MailxIcons.Pin, "Pinned", tint = scheme.onSurfaceVariant, modifier = Modifier.size(12.dp))
+                            if (isPinned && !isDeleted) Icon(MailxIcons.Pin, "Pinned", tint = scheme.onSurfaceVariant, modifier = Modifier.size(12.dp))
                             if (description.isNotEmpty()) {
+                                val noteTint = if (isDeleted) scheme.onSurfaceVariant else noteColor
+                                val noteBg = if (isDeleted) scheme.surfaceContainerHigh else noteColor.copy(alpha = 0.15f)
                                 Surface(
                                     shape = RoundedCornerShape(6.dp),
-                                    color = noteColor.copy(alpha = 0.15f),
+                                    color = noteBg,
                                     modifier = Modifier.weight(1f, fill = false)
                                 ) {
                                     Text(
                                         text = description,
                                         fontSize = 12.sp,
                                         fontWeight = FontWeight.Medium,
-                                        color = noteColor,
+                                        color = noteTint,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
                                         modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)

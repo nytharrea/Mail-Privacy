@@ -350,6 +350,7 @@ impl From<domain_alias::AliasOrigin> for AliasOrigin {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
 pub enum AliasChip {
+    Deleted,
     BrokenDomain,
     HighSpam,
     Paused { days_left: u32 },
@@ -360,6 +361,7 @@ pub enum AliasChip {
 impl From<domain_alias::AliasChip> for AliasChip {
     fn from(chip: domain_alias::AliasChip) -> Self {
         match chip {
+            domain_alias::AliasChip::Deleted => Self::Deleted,
             domain_alias::AliasChip::BrokenDomain => Self::BrokenDomain,
             domain_alias::AliasChip::HighSpam => Self::HighSpam,
             domain_alias::AliasChip::Paused { days_left } => Self::Paused { days_left },

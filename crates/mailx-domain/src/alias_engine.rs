@@ -284,6 +284,7 @@ impl AliasOrigin {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum AliasChip {
+    Deleted,
     BrokenDomain,
     HighSpam,
     Paused { days_left: u32 },
@@ -416,6 +417,9 @@ pub fn paused_days_left(alias: &Alias, now_unix: i64) -> Option<u32> {
 }
 
 pub fn chip_for(alias: &Alias, now_unix: i64) -> Option<AliasChip> {
+    if is_alias_deleted(alias) {
+        return Some(AliasChip::Deleted);
+    }
     if is_alias_domain_broken(alias) {
         return Some(AliasChip::BrokenDomain);
     }
@@ -696,14 +700,22 @@ mod tests {
     }
 
     #[test]
-    fn test_deleted_alias_never_reports_high_spam() {
+    fn test_deleted_alias_always_reports_deleted_chip() {
         let now = parse_iso_utc_unix("2026-11-27T00:00:00Z").unwrap();
-        let mut deleted = sample_alias("1", "gone@mailx.net", false, false, 0);
-        deleted.deleted_at = Some(serde_json::Value::String(
+        let mut deleted_disabled = sample_alias("1", "gone@mailx.net", false, false, 0);
+        deleted_disabled.deleted_at = Some(serde_json::Value::String(
             "2026-11-20T00:00:00Z".to_string(),
         ));
-        deleted.stats.blocks = 10;
-        assert_eq!(chip_for(&deleted, now), Some(AliasChip::Disabled));
+        deleted_disabled.stats.blocks = 10;
+        assert_eq!(chip_for(&deleted_disabled, now), Some(AliasChip::Deleted));
+
+        let mut deleted_was_active = sample_alias("2", "wasactive@mailx.net", true, true, 5);
+        deleted_was_active.deleted_at = Some(serde_json::Value::String(
+            "2026-11-25T12:00:00Z".to_string(),
+        ));
+        deleted_was_active.paused_until = Some("2026-12-10T00:00:00Z".to_string());
+        deleted_was_active.wildcard = true;
+        assert_eq!(chip_for(&deleted_was_active, now), Some(AliasChip::Deleted));
     }
 
     #[test]

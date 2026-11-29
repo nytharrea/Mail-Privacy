@@ -37,9 +37,10 @@ Defined in [`Color.kt`](../android-app/app/src/main/java/net/mailx/android/ui/th
 
 Alias rows (`AliasCard.kt`) are engineered for rapid visual scanning without redundant prose:
 
-### 1. Active / Disabled Status Dots
+### 1. Active / Disabled / Trash Status Indicators
 - **Active alias:** Vivid green dot (`#2ED573` dark / `#15803D` light) — no `"Active"` text label.
 - **Disabled alias:** Vivid red dot (`#EF5350` dark / `#C62828` light) — no `"Disabled"` text label.
+- **Deleted (Trash) alias:** Muted gray trash icon (`MailxIcons.Trash`) with dimmed, struck-through address and muted note pill — never displays pre-deletion green/red active dots.
 - **Special state tags** appear inline only when actionable: `DNS issue`, `High spam`, `Paused Xd`, `Wildcard`, `Catch-all`.
 - When an alias has no pin, description, special tag, or forward/block count, the secondary line collapses so the monospace address centers vertically inside the `62 dp` row.
 

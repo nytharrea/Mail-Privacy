@@ -87,7 +87,11 @@ fun ManageAliasBottomSheet(
                 SelectionContainer {
                     Text(alias.name, fontSize = 15.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.SemiBold, color = scheme.onSurface, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
                 }
-                if (alias.isPaused) {
+                if (alias.deletedAt.isNotBlank()) {
+                    Surface(shape = CircleShape, color = scheme.surfaceContainerHigh, modifier = Modifier.align(Alignment.CenterHorizontally)) {
+                        Text("In Trash · Deleted ${formatIsoDateShort(alias.deletedAt)}", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = scheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp))
+                    }
+                } else if (alias.isPaused) {
                     Surface(shape = CircleShape, color = semantics.pausedContainer, modifier = Modifier.align(Alignment.CenterHorizontally)) {
                         Text("Paused until ${formatIsoDateShort(alias.pausedUntil)}", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = semantics.onPausedContainer, modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp))
                     }
@@ -106,7 +110,7 @@ fun ManageAliasBottomSheet(
                     }
                 }
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                    MailxActivityRing(alias.forwards, alias.replies, alias.sends, alias.blocks, alias.enabled, size = 64.dp, strokeWidth = 6.dp)
+                    MailxActivityRing(alias.forwards, alias.replies, alias.sends, alias.blocks, alias.enabled && alias.deletedAt.isBlank(), size = 64.dp, strokeWidth = 6.dp)
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         MailxTelemetryBar(alias.forwards, alias.replies, alias.sends, alias.blocks)
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
