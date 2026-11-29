@@ -1,7 +1,9 @@
 target/
 .gradle/
+.kotlin/
 build/
 android-app/.gradle/
+android-app/.kotlin/
 android-app/build/
 android-app/app/build/
 android-app/app/src/main/jniLibs/

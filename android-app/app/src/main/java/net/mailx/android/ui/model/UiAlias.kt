@@ -85,8 +85,8 @@ val ThemePreferencesRecord.appIcon: net.mailx.android.ui.theme.MailxAppIcon
 typealias ThemeUiState = ThemePreferencesRecord
 
 enum class MainNavTab(val label: String, val icon: ImageVector, val selectedIcon: ImageVector) {
-    HOME("Overview", MailxIcons.LayoutDashboard, MailxIcons.LayoutDashboardSelected),
     ALIASES("Aliases", MailxIcons.AtSign, MailxIcons.AtSignSelected),
+    HOME("Overview", MailxIcons.LayoutDashboard, MailxIcons.LayoutDashboardSelected),
     RECIPIENTS("Recipients", MailxIcons.Inbox, MailxIcons.InboxSelected),
     RULES("Rules", MailxIcons.SlidersHorizontal, MailxIcons.SlidersHorizontalSelected),
     SETTINGS("Settings", MailxIcons.Settings, MailxIcons.SettingsSelected)

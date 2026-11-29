@@ -26,12 +26,12 @@ Create and manage private email aliases on Android to keep your real email addre
 <table>
   <tr>
     <td align="center" width="25%">
-      <img src="assets/screenshots/overview.png" alt="Overview screen" width="210" /><br />
-      <sub><b>Overview &amp; Quick Create</b></sub>
-    </td>
-    <td align="center" width="25%">
       <img src="assets/screenshots/aliases.png" alt="Aliases screen" width="210" /><br />
       <sub><b>Aliases &amp; Color Notes</b></sub>
+    </td>
+    <td align="center" width="25%">
+      <img src="assets/screenshots/overview.png" alt="Privacy Overview screen" width="210" /><br />
+      <sub><b>Privacy Overview</b></sub>
     </td>
     <td align="center" width="25%">
       <img src="assets/screenshots/settings.png" alt="Appearance and App Icons" width="210" /><br />
@@ -49,11 +49,12 @@ Create and manage private email aliases on Android to keep your real email addre
 
 ## What You Can Do
 
-- **Create Aliases in One Tap:** Generate random, word-based, or custom email aliases and copy them straight to your clipboard — with an instant **Add Note** prompt so you always remember where you used an address.
-- **Stop Spam & Trackers:** Pause, disable, or delete noisy aliases anytime. Turn on tracker stripping, view removed spy-pixel reports locally, and manage forwarding rules or blocklists.
+- **Start Right in Your Aliases:** Launches straight into your alias list with instant search, filter chips, color-coded notes, and a one-tap **+** button — plus quick **Add Note** prompts so you always remember where you used an address.
+- **Privacy Shield & Relay Overview:** Check your live **Privacy Shield** security score (2FA, Passkeys, Tracker Blocking, OpenPGP, Header Stripping, Custom Domains), 7-day / 90-day relay traffic, alias fleet stats, and quick tools in one clean dashboard.
+- **Stop Spam & Trackers:** Pause, disable, or delete noisy aliases anytime. Turn on tracker stripping, decode removed spy-pixel reports locally, and manage forwarding rules or blocklists.
 - **Reply & Send Privately:** Send emails *from* your aliases via `mailto:` links or selected text without ever exposing your real inbox.
 - **Widgets & Quick Settings Tile:** Create a fresh alias right from your home screen or Android quick-settings shade, check privacy stats at a glance, or copy pinned aliases with one tap.
-- **Make It Yours:** Switch between **5 custom app icons** (*IVPN Blue & Red*, *Turkish Turquoise*, *Ice Turquoise*, *Iznik Night*, *Classic Carbon*), **Dark / AMOLED Black / Light / Dynamic Wallpaper** themes, **6 alias note colors**, and your preferred start screen (**Overview** or **Aliases**).
+- **Make It Yours:** Switch between **5 custom app icons** (*IVPN Blue & Red*, *Turkish Turquoise*, *Ice Turquoise*, *Iznik Night*, *Classic Carbon*), **Dark / AMOLED Black / Light / Dynamic Wallpaper** themes, and **6 alias note colors**.
 - **Full Account Control:** Manage verified recipients, custom domains & DNS setup, OpenPGP forwarding keys, 2FA, Passkeys, CSV import/export, and password-protected settings backups.
 
 ---
@@ -72,7 +73,7 @@ Create and manage private email aliases on Android to keep your real email addre
 ## Getting Started
 
 1. **Sign in** using your [mailx.net](https://mailx.net) account (Email & Password, 2FA, Passkey, or API Access Key) — or enter your own **self-hosted IVPN Mailx** server URL.
-2. **Tap Quick Create & Copy** on the Overview screen whenever a website asks for your email address.
+2. **Create or copy aliases** right from the **Aliases** start screen — or tap **Quick Create & Copy** in **Overview** whenever a website asks for your email address.
 3. **Customize** your app icon, theme, note colors, and home-screen widgets under **Settings**.
 
 ---

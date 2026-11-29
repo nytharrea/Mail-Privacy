@@ -412,7 +412,7 @@ impl AppStore {
                 KEY_ALIAS_NOTE_COLOR,
                 "sky",
             )),
-            start_tab_key: normalize_start_tab(&read_str_or(store, KEY_START_TAB, "overview")),
+            start_tab_key: normalize_start_tab(&read_str_or(store, KEY_START_TAB, "aliases")),
             app_icon_key: normalize_app_icon(&read_str_or(store, KEY_APP_ICON, "ivpn_crimson")),
             expressive_motion_enabled: read_bool_or(store, KEY_EXPRESSIVE_MOTION, false),
             reduced_motion_enabled: read_bool_or(store, KEY_REDUCED_MOTION, false),
@@ -425,9 +425,6 @@ impl AppStore {
                 SessionCapability::AccessKeyLite
             };
             let _ = self.dispatch_shell(AppEvent::Authenticate(cap));
-            if self.theme.start_tab_key == "aliases" && self.shell.route == Route::Home {
-                let _ = self.dispatch_shell(AppEvent::Navigate(Route::Aliases));
-            }
             let cached = read_cached_aliases(store);
             if !cached.is_empty() {
                 self.aliases = cached;
@@ -3137,22 +3134,22 @@ mod tests {
         let mut store = AppStore::new();
         store.hydrate_from_store(&kv);
 
-        let s1 = store.navigate_to_route(Route::Aliases).unwrap();
-        assert_eq!(s1.route, Route::Aliases);
+        let s1 = store.navigate_to_route(Route::Home).unwrap();
+        assert_eq!(s1.route, Route::Home);
         assert!(s1.can_go_back());
 
         let s2 = store.navigate_to_route(Route::Settings).unwrap();
         assert_eq!(s2.route, Route::Settings);
         assert!(s2.can_go_back());
 
-        let _ = store.navigate_to_route(Route::Aliases).unwrap();
+        let _ = store.navigate_to_route(Route::Home).unwrap();
         let (snap_filtered, refetch) = store.select_filter_chip("high_spam".into());
         assert!(!refetch);
-        assert_eq!(snap_filtered.shell.route, Route::Aliases);
+        assert_eq!(snap_filtered.shell.route, Route::Home);
         assert_eq!(snap_filtered.filter.selected_chip, "high_spam");
 
         let back = store.dispatch_shell(AppEvent::Back).unwrap();
-        assert_eq!(back.route, Route::Home);
+        assert_eq!(back.route, Route::Aliases);
     }
 
     #[test]

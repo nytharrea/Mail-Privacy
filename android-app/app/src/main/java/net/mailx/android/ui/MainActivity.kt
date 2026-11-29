@@ -41,8 +41,10 @@ import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.viewmodel.compose.viewModel
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import net.mailx.android.core.MailxLauncherIconManager
 import net.mailx.android.core.SecurePrefsManager
 import net.mailx.android.core.uniffi.SessionCapability
@@ -152,9 +154,12 @@ class MainActivity : FragmentActivity() {
             }
         }
         lifecycleScope.launch {
-            val enabled = runCatching { prefs.readDurableSnapshot() }.getOrNull()?.optBoolean("alias_watch_enabled", false) == true
-            val watched = prefs.getWatchedAliasIdsDurable()
-            AliasWatchWorker.schedule(this@MainActivity, enabled && watched.isNotEmpty())
+            val enabled = withContext(Dispatchers.IO) {
+                val watchEnabled = runCatching { prefs.readDurableSnapshot() }.getOrNull()?.optBoolean("alias_watch_enabled", false) == true
+                val watched = if (watchEnabled) prefs.getWatchedAliasIdsDurable() else emptySet()
+                AliasWatchWorker.schedule(this@MainActivity, watchEnabled && watched.isNotEmpty())
+                watchEnabled
+            }
             if (Build.VERSION.SDK_INT >= 33 && enabled && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
                 requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 3401)
             }
@@ -170,7 +175,9 @@ class MainActivity : FragmentActivity() {
 
             LaunchedEffect(storeHydrated, activeIcon) {
                 if (storeHydrated) {
-                    MailxLauncherIconManager.applyAppIcon(this@MainActivity, activeIcon)
+                    withContext(Dispatchers.IO) {
+                        MailxLauncherIconManager.applyAppIcon(this@MainActivity, activeIcon)
+                    }
                 }
             }
 
@@ -418,13 +425,14 @@ fun MailxAppScreen(
     val localScope = rememberCoroutineScope()
 
     val snap by vm.snapshot.collectAsStateWithLifecycle()
+    val currentTab by vm.selectedTab.collectAsStateWithLifecycle()
+    val canGoBack by vm.canGoBack.collectAsStateWithLifecycle()
     val authState by vm.authState.collectAsStateWithLifecycle()
     val isLoading by vm.isLoading.collectAsStateWithLifecycle()
     val isQuickCreating by vm.isQuickCreating.collectAsStateWithLifecycle()
     val activeSheet by vm.activeSheet.collectAsStateWithLifecycle()
     val toastMessage by vm.toastMessage.collectAsStateWithLifecycle()
 
-    val currentTab = snap.shell.route.toTab()
     val isWebSession = snap.shell.capability == SessionCapability.FULL_WEB
     val aliases = snap.aliases
     val defaults = snap.defaults
@@ -460,8 +468,10 @@ fun MailxAppScreen(
             vm.createQuickAlias(onCreated = handleQuickCreated)
         }
     }
-    BackHandler(enabled = snap.shell.canGoBack) { vm.navigateBack() }
-    LaunchedEffect(aliases, authState.isLoggedIn) { if (authState.isLoggedIn) MailxWidgetUpdater.updateAll(context) }
+    BackHandler(enabled = canGoBack) { vm.navigateBack() }
+    LaunchedEffect(aliases, authState.isLoggedIn) {
+        if (authState.isLoggedIn) withContext(Dispatchers.IO) { MailxWidgetUpdater.updateAll(context) }
+    }
     LaunchedEffect(toastMessage) { toastMessage?.let { vm.clearToast(); snackbarHostState.showSnackbar(it, duration = SnackbarDuration.Short) } }
     LaunchedEffect(authState.isLoggedIn) { if (!authState.isLoggedIn) { AliasSearchIndex.clear(context); AliasWatchWorker.schedule(context, false) } }
 
@@ -491,7 +501,7 @@ fun MailxAppScreen(
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
-            MailxCompactTopBar(currentTab.label, defaults.defaultDomain, userInitials, isWebSession, { vm.refreshAllData(showIndicator = true) }, { vm.openSheet(ActiveSheet.ProfileMenu) })
+            MailxCompactTopBar(currentTab.label, defaults.defaultDomain, userInitials, isWebSession, { vm.openSheet(ActiveSheet.ProfileMenu) })
         },
         snackbarHost = {
             SnackbarHost(snackbarHostState) { data ->
@@ -521,14 +531,25 @@ fun MailxAppScreen(
             ) { tab ->
                 when (tab) {
                     MainNavTab.HOME -> HomeDashboardTab(
-                        snapshot = snap.overview, aliases = aliases, aliasRowsById = aliasRowsById, isLoading = isLoading, isQuickCreating = isQuickCreating,
-                        defaultDomain = defaults.defaultDomain, defaultFormat = defaults.defaultFormat,
+                        snapshot = snap.overview,
+                        securityPosture = snap.securityPosture,
+                        recipientsCount = snap.recipients.size,
+                        customDomainsCount = snap.customDomains.size,
+                        rulesCount = snap.rules.size,
+                        blocklistCount = snap.blocklist.size,
+                        isLoading = isLoading,
+                        isQuickCreating = isQuickCreating,
+                        defaultDomain = defaults.defaultDomain,
+                        defaultFormat = defaults.defaultFormat,
                         onRefresh = { vm.refreshAllData(showIndicator = true) },
                         onQuickCreateAlias = { cb -> vm.createQuickAlias { handleQuickCreated(it); cb(it) } },
-                        onNavigateToFilter = vm::navigateToFilteredAliases, onOpenTrackersReport = { vm.openSheet(ActiveSheet.TrackersReportSheet()) },
-                        onOpenAccountSheet = { vm.openSheet(ActiveSheet.AccountSheet) }, onSelectAlias = { vm.openSheet(ActiveSheet.ManageAlias(it.id)) },
-                        onCopyOrWildcard = openCopyOrWildcard, onToggleEnabled = vm::toggleAliasEnabled, onTogglePinned = vm::toggleAliasPinned,
-                        onOpenCreateAlias = { vm.openSheet(ActiveSheet.CreateAlias) }, onRequestSwitchToWebSession = { vm.openSheet(ActiveSheet.ConfirmLogout) }
+                        onNavigateToFilter = vm::navigateToFilteredAliases,
+                        onNavigateToTab = vm::selectTab,
+                        onOpenTrackersReport = { vm.openSheet(ActiveSheet.TrackersReportSheet()) },
+                        onOpenReverseSend = { vm.openSheet(ActiveSheet.ReverseSend(firstActiveAlias())) },
+                        onOpenAccountSheet = { vm.openSheet(ActiveSheet.AccountSheet) },
+                        onOpenCreateAlias = { vm.openSheet(ActiveSheet.CreateAlias) },
+                        onRequestSwitchToWebSession = { vm.openSheet(ActiveSheet.ConfirmLogout) }
                     )
                     MainNavTab.ALIASES -> AliasesTab(
                         aliases = displayedAliases, aliasRowsById = aliasRowsById, isLoading = isLoading, isWebSession = isWebSession, filterState = snap.filter,
@@ -562,16 +583,16 @@ fun MailxAppScreen(
                         onToggleAmoledDark = vm::toggleAmoledDark, onUpdateAccentPalette = vm::updateAccentPalette, onUpdateAliasNoteColor = vm::updateAliasNoteColor,
                         onUpdateAppIcon = { icon ->
                             vm.updateAppIcon(icon)
-                            val changed = MailxLauncherIconManager.applyAppIcon(context, icon)
-                            if (changed) {
-                                localScope.launch {
+                            localScope.launch {
+                                val changed = withContext(Dispatchers.IO) { MailxLauncherIconManager.applyAppIcon(context, icon) }
+                                if (changed) {
                                     snackbarHostState.currentSnackbarData?.dismiss()
                                     snackbarHostState.showSnackbar("App icon switched to ${icon.label}")
                                 }
                             }
                         },
                         onReplaySplash = onReplaySplash,
-                        onUpdateStartTab = vm::updateStartTab, onToggleExpressiveMotion = vm::toggleExpressiveMotion,
+                        onToggleExpressiveMotion = vm::toggleExpressiveMotion,
                         onToggleReducedMotion = vm::toggleReducedMotion, onSyncDefaults = { vm.syncServerDefaults(silent = false) },
                         onOpenDiagnosticsSheet = { vm.openSheet(ActiveSheet.DiagnosticsSheet) },
                         onOpenAccountSheet = { vm.openSheet(ActiveSheet.AccountSheet) }, onOpenAnnouncementsSheet = { vm.openSheet(ActiveSheet.AnnouncementsSheet) },
@@ -694,28 +715,20 @@ private fun MailxFlushHairlineBottomBar(currentTab: MainNavTab, isWebSession: Bo
 }
 
 @Composable
-private fun MailxCompactTopBar(title: String, defaultDomain: String, userInitials: String, isWebSession: Boolean, onRefreshClick: () -> Unit, onProfileClick: () -> Unit) {
+private fun MailxCompactTopBar(title: String, defaultDomain: String, userInitials: String, isWebSession: Boolean, onProfileClick: () -> Unit) {
     val scheme = MaterialTheme.colorScheme
-    val reducedMotion = LocalReducedMotion.current
-    var taps by remember { mutableIntStateOf(0) }
-    val rot by animateFloatAsState(taps * 360f, if (reducedMotion) snap() else tween(420), label = "spin")
     Surface(color = scheme.background, contentColor = scheme.onBackground, modifier = Modifier.fillMaxWidth()) {
         Row(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.statusBars).height(54.dp).padding(start = 16.dp, end = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.weight(1f).clickable(onClick = onProfileClick)) {
-                Icon(MailxIcons.MailxMark, "Mailx", tint = scheme.primary, modifier = Modifier.size(22.dp))
+                MailxBrandEmblem(size = 28.dp)
                 Column(Modifier.weight(1f)) {
                     Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = scheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     if (defaultDomain.isNotBlank()) Text(if (isWebSession) "@$defaultDomain" else "@$defaultDomain · Lite", fontSize = 12.sp, fontFamily = FontFamily.Monospace, color = scheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = { taps++; onRefreshClick() }, modifier = Modifier.size(48.dp)) {
-                    Icon(MailxIcons.Refresh, "Sync now", tint = scheme.onSurfaceVariant, modifier = Modifier.size(19.dp).graphicsLayer { rotationZ = rot })
-                }
-                Box(Modifier.size(48.dp).clip(CircleShape).clickable(onClick = onProfileClick), contentAlignment = Alignment.Center) {
-                    Box(Modifier.size(32.dp).clip(CircleShape).background(scheme.surfaceContainerHigh).border(0.75.dp, scheme.outlineVariant, CircleShape), contentAlignment = Alignment.Center) {
-                        Text(userInitials, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = scheme.onSurface)
-                    }
+            Box(Modifier.size(48.dp).clip(CircleShape).clickable(onClick = onProfileClick), contentAlignment = Alignment.Center) {
+                Box(Modifier.size(32.dp).clip(CircleShape).background(scheme.surfaceContainerHigh).border(0.75.dp, scheme.outlineVariant, CircleShape), contentAlignment = Alignment.Center) {
+                    Text(userInitials, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = scheme.onSurface)
                 }
             }
         }

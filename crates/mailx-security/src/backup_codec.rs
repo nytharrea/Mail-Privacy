@@ -277,7 +277,7 @@ pub fn build_settings_backup_json(
         "amoledDarkEnabled": opt_bool(stored, "amoled_dark_v3_enabled", false),
         "accentPalette": opt_str(stored, "accent_palette_v3", "monochrome"),
         "aliasNoteColor": opt_str(stored, "alias_note_color_v1", "sky"),
-        "startTab": opt_str(stored, "start_tab_v1", "overview"),
+        "startTab": opt_str(stored, "start_tab_v1", "aliases"),
         "appIcon": opt_str(stored, "app_icon_v1", "ivpn_crimson"),
         "expressiveMotionEnabled": opt_bool(stored, "expressive_motion_v6_enabled", true),
         "reducedMotionEnabled": opt_bool(stored, "reduced_motion_v1_enabled", false),
@@ -433,7 +433,7 @@ pub fn plan_settings_backup_restore(
         },
         BackupPrefEntry {
             key: "start_tab_v1".into(),
-            value: BackupPrefValue::Text(opt_str(settings, "startTab", "overview")),
+            value: BackupPrefValue::Text(opt_str(settings, "startTab", "aliases")),
         },
         BackupPrefEntry {
             key: "app_icon_v1".into(),

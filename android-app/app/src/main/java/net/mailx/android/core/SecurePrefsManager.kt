@@ -34,11 +34,21 @@ import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.SecretKeyFactory
 
-class SecurePrefsManager internal constructor(
-    private val store: DataStore<JSONObject>
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOn
+
+class SecurePrefsManager private constructor(
+    private val storeProvider: () -> DataStore<JSONObject>
 ) {
 
-    constructor(context: Context) : this(getStore(context.applicationContext))
+    private val store: DataStore<JSONObject> by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
+        storeProvider()
+    }
+
+    internal constructor(store: DataStore<JSONObject>) : this({ store })
+
+    constructor(context: Context) : this({ getStore(context.applicationContext) })
 
     companion object {
         private val processScope =
@@ -245,10 +255,17 @@ class SecurePrefsManager internal constructor(
     }
 
     val dataFlow: Flow<JSONObject>
-        get() = store.data.map { JSONObject(it.toString()) }
+        get() = flow { emitAll(store.data) }
+            .map { JSONObject(it.toString()) }
+            .flowOn(Dispatchers.IO)
 
     suspend fun readDurableSnapshot(): JSONObject =
         JSONObject(store.data.first().toString())
+
+    internal suspend fun readRawValue(key: String): String? {
+        val stored = store.data.first()
+        return if (!stored.has(key) || stored.isNull(key)) null else stored.optString(key, "")
+    }
 
     suspend fun writeValuesAndPersist(
         values: Map<String, Any?>,

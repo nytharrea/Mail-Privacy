@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -38,7 +39,7 @@ import org.json.JSONObject
  *
  * All state transitions, API pagination, optimistic mutations, token rotation,
  * step-up `80001` detection, and preference persistence run in Rust (`mailx-runtime::store`).
- * Kotlin only dispatches work to `Dispatchers.IO`, bridges Android Passkey UI, and exposes StateFlows.
+ * Every engine call runs on `Dispatchers.IO` so the UI thread never blocks on network sync locks.
  */
 class MailxViewModel(val prefs: SecurePrefsManager) : ViewModel() {
 
@@ -48,6 +49,12 @@ class MailxViewModel(val prefs: SecurePrefsManager) : ViewModel() {
 
     private val _snapshot = MutableStateFlow(engine.snapshot())
     val snapshot: StateFlow<AppSnapshotRecord> = _snapshot.asStateFlow()
+
+    private val _selectedTab = MutableStateFlow(MainNavTab.ALIASES)
+    val selectedTab: StateFlow<MainNavTab> = _selectedTab.asStateFlow()
+
+    private val _canGoBack = MutableStateFlow(false)
+    val canGoBack: StateFlow<Boolean> = _canGoBack.asStateFlow()
 
     private val _authState = MutableStateFlow(AuthUiState())
     val authState: StateFlow<AuthUiState> = _authState.asStateFlow()
@@ -64,10 +71,13 @@ class MailxViewModel(val prefs: SecurePrefsManager) : ViewModel() {
     private val _toastMessage = MutableStateFlow<String?>(null)
     val toastMessage: StateFlow<String?> = _toastMessage.asStateFlow()
 
+    private var refreshAllJob: Job? = null
+    private var searchJob: Job? = null
+
     init {
         viewModelScope.launch {
             val snap = withContext(Dispatchers.IO) { engine.hydrate() }
-            applySnapshot(snap)
+            applySnapshot(snap, syncNavigation = true)
             if (snap.shell.authenticated) refreshAllData(showIndicator = false)
         }
     }
@@ -77,17 +87,21 @@ class MailxViewModel(val prefs: SecurePrefsManager) : ViewModel() {
         engine.close()
     }
 
-    private fun applySnapshot(snap: AppSnapshotRecord) {
+    private fun applySnapshot(snap: AppSnapshotRecord, syncNavigation: Boolean = false) {
         _snapshot.value = snap
+        if (syncNavigation) {
+            _selectedTab.value = snap.shell.route.toTab()
+            _canGoBack.value = snap.shell.canGoBack
+            if (snap.shell.sheet == null && _activeSheet.value !is ActiveSheet.None) {
+                _activeSheet.value = ActiveSheet.None
+            }
+        }
         _authState.update {
             it.copy(
                 isLoggedIn = snap.shell.authenticated,
                 isWebSession = snap.isWebSession,
                 baseUrl = snap.baseUrl.ifBlank { SecurePrefsManager.DEFAULT_API_BASE_URL }
             )
-        }
-        if (snap.shell.sheet == null && _activeSheet.value !is ActiveSheet.None) {
-            _activeSheet.value = ActiveSheet.None
         }
     }
 
@@ -127,27 +141,42 @@ class MailxViewModel(val prefs: SecurePrefsManager) : ViewModel() {
     fun emitToast(msg: String) { _toastMessage.value = msg }
 
     fun selectTab(tab: MainNavTab) {
-        runCatching { engine.navigate(tab.toRoute()) }.onSuccess { snap ->
-            applySnapshot(snap)
-            onTabEntered(tab)
+        if (_selectedTab.value == tab && _activeSheet.value is ActiveSheet.None) return
+        _selectedTab.value = tab
+        _activeSheet.value = ActiveSheet.None
+        _canGoBack.value = tab != MainNavTab.ALIASES
+        onTabEntered(tab)
+        viewModelScope.launch {
+            val snap = withContext(Dispatchers.IO) { runCatching { engine.navigate(tab.toRoute()) }.getOrNull() }
+            if (snap != null) applySnapshot(snap)
         }
     }
 
     fun navigateBack() {
-        val prev = _snapshot.value.shell.route
-        runCatching { engine.back() }.onSuccess { snap ->
-            applySnapshot(snap)
-            if (snap.shell.route != prev) onTabEntered(snap.shell.route.toTab())
+        if (_activeSheet.value !is ActiveSheet.None) {
+            closeSheet()
+            return
+        }
+        if (_selectedTab.value != MainNavTab.ALIASES) {
+            _selectedTab.value = MainNavTab.ALIASES
+            _canGoBack.value = false
+            viewModelScope.launch {
+                val snap = withContext(Dispatchers.IO) { runCatching { engine.back() }.getOrNull() }
+                if (snap != null) applySnapshot(snap)
+            }
         }
     }
 
     private fun onTabEntered(tab: MainNavTab) {
         val snap = _snapshot.value
         if (!snap.shell.authenticated || !snap.isWebSession) return
+        if (refreshAllJob?.isActive == true) return
         when (tab) {
             MainNavTab.HOME -> {
                 if (snap.userStats.dailyPoints.isEmpty()) fetchUserStats()
                 if (snap.recipients.isEmpty()) fetchRecipients()
+                if (snap.customDomains.isEmpty()) fetchDomains()
+                if (snap.rules.isEmpty()) fetchRules()
             }
             MainNavTab.RECIPIENTS -> {
                 if (snap.recipients.isEmpty()) fetchRecipients()
@@ -168,19 +197,31 @@ class MailxViewModel(val prefs: SecurePrefsManager) : ViewModel() {
             closeSheet()
             return
         }
-        val outcome = engine.openSheet(rustSheet)
-        applySnapshot(outcome.snapshot)
-        if (!outcome.ok) {
-            outcome.toast?.let { _toastMessage.value = it }
+        val requiresWeb = sheet is ActiveSheet.DiagnosticsSheet ||
+            sheet is ActiveSheet.AccountSheet ||
+            sheet is ActiveSheet.StepUpAuth
+        if (requiresWeb && !_snapshot.value.isWebSession) {
+            _toastMessage.value = "Sign in with Email or Passkey to unlock this feature"
             return
         }
         _activeSheet.value = sheet
-        when (sheet) {
-            ActiveSheet.DiagnosticsSheet -> fetchDiagnosticLogs()
-            ActiveSheet.AccountSheet -> fetchAccountAndSubscription()
-            ActiveSheet.AnnouncementsSheet -> fetchAnnouncements()
-            ActiveSheet.CreateAlias -> if (_snapshot.value.isWebSession && _snapshot.value.customDomains.isEmpty()) fetchDomains()
-            else -> Unit
+        _canGoBack.value = true
+        viewModelScope.launch {
+            val outcome = withContext(Dispatchers.IO) { engine.openSheet(rustSheet) }
+            applySnapshot(outcome.snapshot)
+            if (!outcome.ok) {
+                _activeSheet.value = ActiveSheet.None
+                _canGoBack.value = _selectedTab.value != MainNavTab.ALIASES
+                outcome.toast?.let { _toastMessage.value = it }
+                return@launch
+            }
+            when (sheet) {
+                ActiveSheet.DiagnosticsSheet -> fetchDiagnosticLogs()
+                ActiveSheet.AccountSheet -> fetchAccountAndSubscription()
+                ActiveSheet.AnnouncementsSheet -> fetchAnnouncements()
+                ActiveSheet.CreateAlias -> if (_snapshot.value.isWebSession && _snapshot.value.customDomains.isEmpty()) fetchDomains()
+                else -> Unit
+            }
         }
     }
 
@@ -191,8 +232,12 @@ class MailxViewModel(val prefs: SecurePrefsManager) : ViewModel() {
     }
 
     fun closeSheet() {
-        applySnapshot(engine.closeSheet())
         _activeSheet.value = ActiveSheet.None
+        _canGoBack.value = _selectedTab.value != MainNavTab.ALIASES
+        viewModelScope.launch {
+            val snap = withContext(Dispatchers.IO) { engine.closeSheet() }
+            applySnapshot(snap)
+        }
     }
 
     fun updateBaseUrl(url: String) = _authState.update { it.copy(baseUrl = url, errorMessage = null) }
@@ -210,7 +255,7 @@ class MailxViewModel(val prefs: SecurePrefsManager) : ViewModel() {
             val outcome = withContext(Dispatchers.IO) {
                 engine.loginWithPassword(a.baseUrl, a.emailInput, a.passwordInput, a.otpInput)
             }
-            applySnapshot(outcome.snapshot)
+            applySnapshot(outcome.snapshot, syncNavigation = outcome.ok)
             if (outcome.ok) {
                 _authState.update { it.copy(isLoading = false, passwordInput = "", otpInput = "", totpRequired = false, errorMessage = null) }
                 refreshAllData(showIndicator = true)
@@ -233,7 +278,7 @@ class MailxViewModel(val prefs: SecurePrefsManager) : ViewModel() {
             val outcome = withContext(Dispatchers.IO) {
                 engine.loginWithAccessKey(a.baseUrl, a.accessKeyInput)
             }
-            applySnapshot(outcome.snapshot)
+            applySnapshot(outcome.snapshot, syncNavigation = outcome.ok)
             if (outcome.ok) {
                 _authState.update { it.copy(isLoading = false, accessKeyInput = "", errorMessage = null) }
                 refreshAllData(showIndicator = true)
@@ -260,7 +305,7 @@ class MailxViewModel(val prefs: SecurePrefsManager) : ViewModel() {
             val outcome = withContext(Dispatchers.IO) {
                 engine.passkeyLoginFinish(a.baseUrl, begin.ceremonyCookie, credJson, begin.discoverable, a.emailInput)
             }
-            applySnapshot(outcome.snapshot)
+            applySnapshot(outcome.snapshot, syncNavigation = outcome.ok)
             if (outcome.ok) {
                 _authState.update { it.copy(isLoading = false, errorMessage = null) }
                 refreshAllData(showIndicator = true)
@@ -321,16 +366,59 @@ class MailxViewModel(val prefs: SecurePrefsManager) : ViewModel() {
     fun initiatePasswordReset(email: String) = runEngine { engine.initiatePasswordReset(_authState.value.baseUrl, email) }
     fun confirmPasswordReset(otp: String, newPassword: String) = runEngine { engine.confirmPasswordReset(_authState.value.baseUrl, otp, newPassword) }
 
-    fun refreshAllData(showIndicator: Boolean = true) = runEngine(showLoading = showIndicator) { engine.refreshAllData() }
+    /**
+     * Stages network sync as independent short lock steps so the Rust `AppStore` mutex is
+     * released between endpoints and user interactions stay responsive immediately after launch.
+     */
+    fun refreshAllData(showIndicator: Boolean = true) {
+        refreshAllJob?.cancel()
+        refreshAllJob = viewModelScope.launch {
+            if (showIndicator) _isLoading.value = true
+            val aliasesRes = withContext(Dispatchers.IO) { engine.refreshAliases() }
+            if (showIndicator) _isLoading.value = false
+            applyOutcome(aliasesRes, silentError = !showIndicator)
+
+            val defaultsRes = withContext(Dispatchers.IO) { engine.syncServerDefaults() }
+            applyOutcome(defaultsRes, silentError = true)
+
+            if (_snapshot.value.isWebSession) {
+                val webSteps: List<() -> ActionOutcomeRecord> = listOf(
+                    { engine.fetchUserStats() },
+                    { engine.fetchRecipients() },
+                    { engine.fetchDomains() },
+                    { engine.fetchRules() },
+                    { engine.fetchBlocklist() },
+                    { engine.fetchAccountAndSubscription() },
+                    { engine.fetchAnnouncements() }
+                )
+                for (step in webSteps) {
+                    if (!_snapshot.value.shell.authenticated) break
+                    val outcome = withContext(Dispatchers.IO) { step() }
+                    applyOutcome(outcome, silentError = true)
+                }
+            }
+        }
+    }
+
     fun refreshAliases(showIndicator: Boolean = true) = runEngine(showLoading = showIndicator) { engine.refreshAliases() }
     fun syncServerDefaults(silent: Boolean = false) = runEngine(silentError = silent) { engine.syncServerDefaults() }
 
-    fun updateSearchQuery(query: String) = applySnapshot(engine.updateSearchQuery(query))
+    fun updateSearchQuery(query: String) {
+        _snapshot.update { it.copy(filter = it.filter.copy(searchQuery = query)) }
+        searchJob?.cancel()
+        searchJob = viewModelScope.launch {
+            val snap = withContext(Dispatchers.IO) { engine.updateSearchQuery(query) }
+            applySnapshot(snap)
+        }
+    }
 
     fun selectFilterChip(chipKey: String) {
-        val upd = engine.selectFilterChip(chipKey)
-        applySnapshot(upd.snapshot)
-        if (upd.needsServerRefetch) refreshAliases(showIndicator = true)
+        _snapshot.update { it.copy(filter = it.filter.copy(selectedChip = chipKey)) }
+        viewModelScope.launch {
+            val upd = withContext(Dispatchers.IO) { engine.selectFilterChip(chipKey) }
+            applySnapshot(upd.snapshot)
+            if (upd.needsServerRefetch) refreshAliases(showIndicator = true)
+        }
     }
 
     fun navigateToFilteredAliases(chipKey: String) {
@@ -339,17 +427,23 @@ class MailxViewModel(val prefs: SecurePrefsManager) : ViewModel() {
     }
 
     fun applyFilterOptions(selectedChip: String, sortField: AliasSortField, sortDescending: Boolean, pinnedFirst: Boolean) {
-        val upd = engine.applyFilterOptions(selectedChip, sortField.key, sortDescending, pinnedFirst)
-        applySnapshot(upd.snapshot)
         closeSheet()
-        if (upd.needsServerRefetch) refreshAliases(showIndicator = true)
+        viewModelScope.launch {
+            val upd = withContext(Dispatchers.IO) {
+                engine.applyFilterOptions(selectedChip, sortField.key, sortDescending, pinnedFirst)
+            }
+            applySnapshot(upd.snapshot)
+            if (upd.needsServerRefetch) refreshAliases(showIndicator = true)
+        }
     }
 
     fun resetFilterOptions() {
-        val upd = engine.resetFilterOptions()
-        applySnapshot(upd.snapshot)
         closeSheet()
-        if (upd.needsServerRefetch) refreshAliases(showIndicator = true)
+        viewModelScope.launch {
+            val upd = withContext(Dispatchers.IO) { engine.resetFilterOptions() }
+            applySnapshot(upd.snapshot)
+            if (upd.needsServerRefetch) refreshAliases(showIndicator = true)
+        }
     }
 
     fun updateDefaultDomain(domain: String) = runEngine { engine.setDefaultDomain(domain) }
@@ -366,7 +460,6 @@ class MailxViewModel(val prefs: SecurePrefsManager) : ViewModel() {
     fun toggleAmoledDark(enabled: Boolean) = updateTheme(amoledDark = enabled)
     fun updateAccentPalette(palette: MailxAccentPalette) = updateTheme(accentPalette = palette.key)
     fun updateAliasNoteColor(color: net.mailx.android.ui.theme.MailxAliasNoteColor) = updateTheme(aliasNoteColor = color.key)
-    fun updateStartTab(startTabKey: String) = updateTheme(startTab = startTabKey)
     fun updateAppIcon(icon: net.mailx.android.ui.theme.MailxAppIcon) = updateTheme(appIcon = icon.key)
     fun toggleExpressiveMotion(enabled: Boolean) = updateTheme(expressiveMotion = enabled)
     fun toggleReducedMotion(enabled: Boolean) = updateTheme(reducedMotion = enabled)
@@ -492,7 +585,12 @@ class MailxViewModel(val prefs: SecurePrefsManager) : ViewModel() {
     fun confirmTotpSetup(otp: String) = runEngine { engine.confirmTotp(otp) }
     fun disableTotp(otp: String) = runEngine { engine.disableTotp(otp) }
     fun createAccessKey(name: String, expiresDays: Int?) = runEngine { engine.createAccessKey(name, expiresDays ?: 365) }
-    fun clearNewlyCreatedAccessKeyToken() = applySnapshot(engine.clearNewlyCreatedAccessKeyToken())
+    fun clearNewlyCreatedAccessKeyToken() {
+        viewModelScope.launch {
+            val snap = withContext(Dispatchers.IO) { engine.clearNewlyCreatedAccessKeyToken() }
+            applySnapshot(snap)
+        }
+    }
     fun deleteAccessKey(id: String) = runEngine { engine.deleteAccessKey(id) }
     fun exportAliasesCsv(onCsvReady: (String) -> Unit) =
         runEngine(onDone = { if (it.ok && it.createdText.isNotBlank()) onCsvReady(it.createdText) }) { engine.exportAliasesCsv() }
@@ -500,7 +598,14 @@ class MailxViewModel(val prefs: SecurePrefsManager) : ViewModel() {
     fun requestAccountDeletion(currentPassword: String = "") =
         runEngine(onStepUp = { StepUpPendingAction.RequestDeleteAccount }) { engine.requestDeleteAccountWithStepup(currentPassword) }
     fun confirmAccountDeletion(otp: String) = runEngine(onDone = { if (it.ok) closeSheet() }) { engine.confirmDeleteAccount(otp) }
-    fun logoutConfirmed() = runEngine(onDone = { closeSheet() }) { engine.logout() }
+    fun logoutConfirmed() {
+        refreshAllJob?.cancel()
+        searchJob?.cancel()
+        _activeSheet.value = ActiveSheet.None
+        _selectedTab.value = MainNavTab.ALIASES
+        _canGoBack.value = false
+        runEngine(onDone = { applySnapshot(it.snapshot, syncNavigation = true) }) { engine.logout() }
+    }
 }
 
 class MailxViewModelFactory(private val prefs: SecurePrefsManager) : ViewModelProvider.Factory {

@@ -131,10 +131,12 @@ fn app_engine_full_web_session_hydration_navigation_filtering_theme_and_logout()
     assert!(snap.overview.trackers_blocked);
     assert!(snap.overview.header_stripped);
 
-    // Navigation & sheets
-    let nav_aliases = engine.navigate(Route::Aliases).unwrap();
-    assert_eq!(nav_aliases.shell.route, Route::Aliases);
-    assert!(nav_aliases.shell.can_go_back);
+    // Hydrates directly on Aliases (start route), then navigates to Overview (Home)
+    assert_eq!(snap.shell.route, Route::Aliases);
+    assert!(!snap.shell.can_go_back);
+    let nav_home = engine.navigate(Route::Home).unwrap();
+    assert_eq!(nav_home.shell.route, Route::Home);
+    assert!(nav_home.shell.can_go_back);
 
     let open_acct = engine.open_sheet(Sheet::Account);
     assert!(open_acct.ok);
@@ -201,9 +203,9 @@ fn app_engine_full_web_session_hydration_navigation_filtering_theme_and_logout()
     assert!(csv.created_text.contains("github.vault@zeropost.net"));
     assert!(csv.created_text.contains("*.shop1234@zeropost.net"));
 
-    // Back returns to Home
+    // Back returns to Aliases (start route)
     let back = engine.back().unwrap();
-    assert_eq!(back.shell.route, Route::Home);
+    assert_eq!(back.shell.route, Route::Aliases);
 
     // Logout clears credentials but keeps theme preference
     let out = engine.logout();

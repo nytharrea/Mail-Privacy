@@ -14,12 +14,7 @@ class AndroidSecureStoreAdapter(
     override fun get(key: String): ByteArray? {
         return try {
             runBlocking(Dispatchers.IO) {
-                val stored = prefs.readDurableSnapshot()
-                if (!stored.has(key) || stored.isNull(key)) {
-                    null
-                } else {
-                    stored.optString(key, "").toByteArray(StandardCharsets.UTF_8)
-                }
+                prefs.readRawValue(key)?.toByteArray(StandardCharsets.UTF_8)
             }
         } catch (_: CorruptionException) {
             throw SecureStorePortException.CorruptData()

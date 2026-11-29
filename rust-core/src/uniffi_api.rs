@@ -1754,15 +1754,13 @@ mod tests {
         assert_eq!(authenticated.capability, SessionCapability::FullWeb);
         assert_eq!(authenticated.revision, 1);
 
-        let aliases = core
-            .dispatch(AppEvent::Navigate {
-                route: Route::Aliases,
-            })
+        let overview = core
+            .dispatch(AppEvent::Navigate { route: Route::Home })
             .unwrap();
-        assert_eq!(aliases.route, Route::Aliases);
-        assert_eq!(aliases.revision, 2);
-        assert!(aliases.can_go_back);
-        assert_eq!(core.state(), aliases);
+        assert_eq!(overview.route, Route::Home);
+        assert_eq!(overview.revision, 2);
+        assert!(overview.can_go_back);
+        assert_eq!(core.state(), overview);
     }
 
     #[test]
@@ -1812,9 +1810,9 @@ mod tests {
         assert_eq!(without_sheet.sheet, None);
         assert_eq!(without_sheet.route, Route::Settings);
 
-        let at_home = core.dispatch(AppEvent::Back).unwrap();
-        assert_eq!(at_home.route, Route::Home);
-        assert!(!at_home.can_go_back);
+        let at_start = core.dispatch(AppEvent::Back).unwrap();
+        assert_eq!(at_start.route, Route::Aliases);
+        assert!(!at_start.can_go_back);
     }
 
     #[test]

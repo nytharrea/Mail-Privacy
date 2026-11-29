@@ -24,10 +24,10 @@ pub enum Route {
 }
 
 impl Route {
-    pub const START: Route = Route::Home;
+    pub const START: Route = Route::Aliases;
     pub const ALL: [Route; 5] = [
-        Route::Home,
         Route::Aliases,
+        Route::Home,
         Route::Recipients,
         Route::Rules,
         Route::Settings,
@@ -352,7 +352,7 @@ mod tests {
             revision: 9,
         };
         let next = state.reduce(AppEvent::SignOut).unwrap();
-        assert_eq!(next.route, Route::Home);
+        assert_eq!(next.route, Route::Aliases);
         assert_eq!(next.sheet, None);
         assert!(!next.authenticated);
         assert_eq!(next.capability, SessionCapability::FullWeb);
@@ -374,7 +374,7 @@ mod tests {
         assert!(after_first.can_go_back());
 
         let after_second = after_first.reduce(AppEvent::Back).unwrap();
-        assert_eq!(after_second.route, Route::Home);
+        assert_eq!(after_second.route, Route::Aliases);
         assert!(!after_second.can_go_back());
     }
 
@@ -427,7 +427,7 @@ mod tests {
         let events = all_events();
         let mut seen: HashSet<(Route, Option<Sheet>, bool, SessionCapability)> = HashSet::new();
         let mut frontier = vec![AppState::default()];
-        seen.insert((Route::Home, None, false, SessionCapability::FullWeb));
+        seen.insert((Route::START, None, false, SessionCapability::FullWeb));
 
         while let Some(state) = frontier.pop() {
             if !state.authenticated {

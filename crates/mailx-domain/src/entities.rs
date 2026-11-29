@@ -712,7 +712,7 @@ impl Default for ThemePreferences {
             amoled_dark_enabled: false,
             accent_palette_key: "monochrome".to_string(),
             alias_note_color_key: "sky".to_string(),
-            start_tab_key: "overview".to_string(),
+            start_tab_key: "aliases".to_string(),
             app_icon_key: "ivpn_crimson".to_string(),
             expressive_motion_enabled: false,
             reduced_motion_enabled: false,
@@ -720,11 +720,8 @@ impl Default for ThemePreferences {
     }
 }
 
-pub fn normalize_start_tab(raw: &str) -> String {
-    match raw.trim().to_ascii_lowercase().as_str() {
-        "aliases" => "aliases".to_string(),
-        _ => "overview".to_string(),
-    }
+pub fn normalize_start_tab(_raw: &str) -> String {
+    "aliases".to_string()
 }
 
 /// Normalizes a launcher/brand app icon key to one of the 5 supported palettes
