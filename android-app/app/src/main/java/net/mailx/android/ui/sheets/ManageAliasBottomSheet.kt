@@ -129,7 +129,9 @@ fun ManageAliasBottomSheet(
                         onClick = { if (alias.wildcard) onOpenWildcardGenerator() else copyToClipboard(context, "Mailx Alias", alias.name) },
                         modifier = Modifier.weight(1f), height = 48.dp
                     )
-                    MailxPrimaryButton("Send Email", onOpenSendFromAlias, Modifier.weight(1f), MailxIcons.Forward, height = 48.dp)
+                    if (alias.deletedAt.isBlank()) {
+                        MailxPrimaryButton("Send Email", onOpenSendFromAlias, Modifier.weight(1f), MailxIcons.Forward, height = 48.dp)
+                    }
                 }
             }
 

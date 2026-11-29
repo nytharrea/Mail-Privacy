@@ -21,13 +21,12 @@ Mailx for Android is designed around a **truthful interface**: every visible con
 | OpenPGP Key Inspector (RFC-4880) | — | — | Full offline |
 | Trackers Report `#fragment` Decoder | — | — | Full offline |
 | `MAILXBKP` v1 Encrypted Settings Backup / Restore | Full | Full | Full offline |
-| Android Autofill (`MailxAutofillService`), Widgets, QS Tile, Alias Watch | Full | Alias actions | Offline ranking / read |
+| Widgets, Quick Settings Tile, Alias Watch, `mailto:` Reverse-Alias | Full | Alias actions | Offline cached read |
 
 ---
 
 ## Native Android Integrations
 
-- **Android Autofill Service:** Detects email inputs in browsers and apps, ranks existing aliases locally in Rust, or generates a fresh site-labeled alias inline (`AutofillCreateAliasActivity`).
 - **Home-Screen Widgets (Carbon Slate v3):**
   - *Quick Alias Widget* — one-tap create & copy (no noisy `"Widget (...)"` synthetic note) + copy last alias.
   - *Privacy Stats Widget* — live forwarded / blocked / active telemetry summary.

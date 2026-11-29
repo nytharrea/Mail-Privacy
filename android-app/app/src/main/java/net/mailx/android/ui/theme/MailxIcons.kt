@@ -303,9 +303,6 @@ object MailxIcons {
     val ShieldOff: ImageVector by lazy {
         lineIcon(name = "ShieldOff", strokePaths = listOf("M12,3 L19.5,6 V11.5 C19.5,16 16.5,19.4 12,21 C7.5,19.4 4.5,16 4.5,11.5 V6 Z M4,4 L20,20"), fillPaths = emptyList(), autoMirror = false)
     }
-    val Autofill: ImageVector by lazy {
-        lineIcon(name = "Autofill", strokePaths = listOf("M4,7 H20 A2,2 0 0 1 22,9 V15 A2,2 0 0 1 20,17 H4 A2,2 0 0 1 2,15 V9 A2,2 0 0 1 4,7 Z M6.5,12 H11.5 M15,10 L17.5,12 L15,14"), fillPaths = emptyList(), autoMirror = false)
-    }
 
     val LayoutDashboard: ImageVector get() = Overview
     val SlidersHorizontal: ImageVector get() = Sliders

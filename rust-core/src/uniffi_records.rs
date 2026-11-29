@@ -1385,69 +1385,6 @@ pub struct AliasCreatePayloadRecord {
     pub error: Option<String>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
-pub struct AutofillFieldSignalsRecord {
-    pub is_text_autofill: bool,
-    pub is_password_input: bool,
-    pub is_email_input_variation: bool,
-    pub autofill_hints: Vec<String>,
-    pub html_tag: String,
-    pub html_type: String,
-    pub html_meta: String,
-    pub view_meta: String,
-}
-
-impl From<AutofillFieldSignalsRecord> for entities::AutofillFieldSignals {
-    fn from(r: AutofillFieldSignalsRecord) -> Self {
-        Self {
-            is_text_autofill: r.is_text_autofill,
-            is_password_input: r.is_password_input,
-            is_email_input_variation: r.is_email_input_variation,
-            autofill_hints: r.autofill_hints,
-            html_tag: r.html_tag,
-            html_type: r.html_type,
-            html_meta: r.html_meta,
-            view_meta: r.view_meta,
-        }
-    }
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
-pub struct AutofillSuggestionRecord {
-    pub address: String,
-    pub subtitle: String,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
-pub struct AutofillFillPlanRecord {
-    pub configured: bool,
-    pub service_label: String,
-    pub default_domain: String,
-    pub suggestions: Vec<AutofillSuggestionRecord>,
-    pub create_title: String,
-    pub create_subtitle: String,
-}
-
-impl From<workflows::AutofillFillPlan> for AutofillFillPlanRecord {
-    fn from(p: workflows::AutofillFillPlan) -> Self {
-        Self {
-            configured: p.configured,
-            service_label: p.service_label,
-            default_domain: p.default_domain,
-            suggestions: p
-                .suggestions
-                .into_iter()
-                .map(|s| AutofillSuggestionRecord {
-                    address: s.address,
-                    subtitle: s.subtitle,
-                })
-                .collect(),
-            create_title: p.create_title,
-            create_subtitle: p.create_subtitle,
-        }
-    }
-}
-
 #[derive(Debug, Clone, PartialEq, uniffi::Record)]
 pub struct ActivityRingSegmentRecord {
     pub kind: String,

@@ -61,7 +61,7 @@ Implemented in `crates/mailx-security/src/backup_codec.rs` using `ring`:
 | Cleartext Traffic | `android:usesCleartextTraffic="false"` |
 | Permissions | Strictly limited to `INTERNET`, `POST_NOTIFICATIONS`, and `USE_BIOMETRIC` |
 | Recents Protection | `setRecentsScreenshotEnabled(false)` on Android 13+ when App Lock is active |
-| Exported Components | `MainActivity` (`LAUNCHER`, `trackers-report` deep link, `text/plain` share); `ReverseAliasSendActivity` (`mailto:` `SENDTO` & `PROCESS_TEXT`); `MailxAutofillService` (`BIND_AUTOFILL_SERVICE`); `QuickAliasTileService` (`BIND_QUICK_SETTINGS_TILE`); AppWidgets (`QuickAliasWidgetProvider` validates `EXTRA_APPWIDGET_ID` against active widget IDs). `AutofillCreateAliasActivity`, `StopAliasWatchReceiver`, and `PinnedAliasesWidgetService` are `exported="false"` |
+| Exported Components | `MainActivity` (`LAUNCHER`, `trackers-report` deep link, `text/plain` share); `ReverseAliasSendActivity` (`mailto:` `SENDTO` & `PROCESS_TEXT`); `QuickAliasTileService` (`BIND_QUICK_SETTINGS_TILE`); AppWidgets (`QuickAliasWidgetProvider` validates `EXTRA_APPWIDGET_ID` against active widget IDs). `StopAliasWatchReceiver` and `PinnedAliasesWidgetService` are `exported="false"` |
 | Release Build & Signing | R8 minification + resource shrinking, ProGuard strips `Log.v/d/i`, APK Signature Scheme **v2 + v3** (`enableV1Signing = false`), 16 KB ELF LOAD alignment + 16 KB `zipalign` verified across all 4 ABIs (`arm64-v8a`, `armeabi-v7a`, `x86_64`, `x86`) and universal APK |
 | Logging Scan | Zero `println!`/`eprintln!`/`dbg!` in production Rust crates; zero `Log.v/d/i`/`println`/`printStackTrace` in production Kotlin |
 

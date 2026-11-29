@@ -671,22 +671,6 @@ impl MailxCore {
         domain_alias::build_alias_page(&guard, &spec, now_unix).into()
     }
 
-    pub fn autofill_suggestions(
-        &self,
-        query_host_or_package: String,
-        now_unix: i64,
-    ) -> Vec<AliasRow> {
-        let guard = self.aliases_slot();
-        domain_alias::resolve_autofill_suggestions(&guard, &query_host_or_package, now_unix, 5)
-            .into_iter()
-            .map(AliasRow::from)
-            .collect()
-    }
-
-    pub fn extract_service_label(&self, raw_host_or_package: String) -> String {
-        domain_alias::extract_service_label(&raw_host_or_package)
-    }
-
     #[allow(clippy::too_many_arguments)]
     pub fn compute_overview_snapshot(
         &self,
@@ -1263,7 +1247,7 @@ impl MailxCore {
     }
 
     /// Creates a real server-backed alias in one call (used by Overview Bento,
-    /// Quick Settings Tile, Widget, Launcher Shortcut, and AutofillService) and
+    /// Quick Settings Tile, Widget, and Launcher Shortcut) and
     /// immediately updates Rust's in-memory `aliases_cache`.
     pub fn create_quick_alias(
         &self,
@@ -2193,7 +2177,7 @@ mod tests {
     }
 
     #[test]
-    fn uniffi_alias_rows_overview_and_autofill_work_end_to_end() {
+    fn uniffi_alias_rows_and_overview_work_end_to_end() {
         let core = MailxCore::new();
         let sample = concat!(
             r#"[{"id":"a1","name":"quiet.haze16@mailx.net","enabled":true,"pinned":true,"#,
@@ -2218,14 +2202,6 @@ mod tests {
         assert_eq!(page.rows[0].chip, None);
         assert_eq!(page.rows[1].id, "a2");
         assert_eq!(page.rows[1].chip, Some(AliasChip::HighSpam));
-
-        let autofill = core.autofill_suggestions("com.github.android".into(), 1_795_700_000);
-        assert_eq!(autofill.len(), 1);
-        assert_eq!(autofill[0].id, "a1");
-        assert_eq!(
-            core.extract_service_label("https://login.stripe.com".into()),
-            "stripe"
-        );
 
         let overview = core.compute_overview_snapshot(
             r#"{"forwards":14,"blocks":5,"replies":1,"sends":0,"aliases":2,"messages":[{"created_at":"2026-11-17T12:00:00Z","type":0},{"created_at":"2026-11-17T13:00:00Z","type":1}]}"#.into(),

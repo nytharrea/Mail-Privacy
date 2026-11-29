@@ -289,7 +289,7 @@ fun MailxAppScreen(
     val openCopyOrWildcard: (UiAlias) -> Unit = { alias ->
         if (alias.wildcard) vm.openSheet(ActiveSheet.WildcardGen(alias)) else copyToClipboard(context, "Mailx Alias", alias.name)
     }
-    val firstActiveAlias = { aliases.firstOrNull { it.enabled && !it.wildcard }?.name ?: "example.alias@${defaults.defaultDomain}" }
+    val firstActiveAlias = { aliases.firstOrNull { it.enabled && !it.wildcard && it.deletedAt.isBlank() }?.name.orEmpty() }
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -358,8 +358,7 @@ fun MailxAppScreen(
                         onUpdateLogIssues = vm::updateLogIssues, onUpdateDarkModeMode = vm::updateDarkModeMode, onToggleDynamicColor = vm::toggleDynamicColor,
                         onToggleAmoledDark = vm::toggleAmoledDark, onUpdateAccentPalette = vm::updateAccentPalette, onUpdateAliasNoteColor = vm::updateAliasNoteColor, onToggleExpressiveMotion = vm::toggleExpressiveMotion,
                         onToggleReducedMotion = vm::toggleReducedMotion, onSyncDefaults = { vm.syncServerDefaults(silent = false) },
-                        onOpenReverseAliasTool = { vm.openSheet(ActiveSheet.ReverseSend(firstActiveAlias())) },
-                        onOpenTrackersReportSheet = { vm.openSheet(ActiveSheet.TrackersReportSheet()) }, onOpenDiagnosticsSheet = { vm.openSheet(ActiveSheet.DiagnosticsSheet) },
+                        onOpenDiagnosticsSheet = { vm.openSheet(ActiveSheet.DiagnosticsSheet) },
                         onOpenAccountSheet = { vm.openSheet(ActiveSheet.AccountSheet) }, onOpenAnnouncementsSheet = { vm.openSheet(ActiveSheet.AnnouncementsSheet) },
                         biometricEnabled = biometricEnabled, onToggleBiometric = onToggleBiometric, aliasSearchEnabled = aliasSearchEnabled,
                         onToggleAliasSearch = { enabled -> localScope.launch { runCatching { vm.prefs.writeValuesAndPersist(mapOf("alias_search_enabled" to enabled)) }; if (!enabled) AliasSearchIndex.clear(context) } },
@@ -421,7 +420,7 @@ fun MailxAppScreen(
             )
         }
         is ActiveSheet.WildcardGen -> WildcardGeneratorBottomSheet(sheet.alias, vm::closeSheet)
-        is ActiveSheet.ReverseSend -> ReverseAliasSendBottomSheet(sheet.initialAlias, aliases.filter { it.enabled && !it.wildcard }.map { it.name }, vm::closeSheet)
+        is ActiveSheet.ReverseSend -> ReverseAliasSendBottomSheet(sheet.initialAlias, aliases.filter { it.enabled && !it.wildcard && it.deletedAt.isBlank() }.map { it.name }, vm::closeSheet)
         is ActiveSheet.ConfirmDelete -> MailxModernDialog("Delete Alias", "Move ${sheet.alias.name} to Trash? Incoming emails will be rejected and the alias can be restored within 90 days.", MailxIcons.Trash2, MaterialTheme.colorScheme.error, "Delete", isDestructive = true, onConfirm = { vm.deleteAliasConfirmed(sheet.alias) }, onDismiss = vm::closeSheet) {}
         ActiveSheet.ConfirmLogout -> MailxModernDialog("Sign Out & Clear Cache", "This clears your encrypted local session tokens and offline alias cache on this device.", MailxIcons.LogOut, MaterialTheme.colorScheme.error, "Sign Out", isDestructive = true, onConfirm = vm::logoutConfirmed, onDismiss = vm::closeSheet) {}
     }

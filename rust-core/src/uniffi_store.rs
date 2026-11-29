@@ -8,14 +8,13 @@ use crate::uniffi_api::{
 use crate::uniffi_records::{
     ActionOutcomeRecord, ActivityRingSegmentRecord, AliasCreateDraftRecord,
     AliasCreatePayloadRecord, AliasNoteColorRecord, AliasWatchPollRecord, AppSnapshotRecord,
-    AutofillFieldSignalsRecord, AutofillFillPlanRecord, BackupCodecException,
-    BackupRestorePlanRecord, ComputedAddressRecord, DnsConfigRecord, DnsSetupCardListRecord,
-    FilterUpdateRecord, LabeledOptionRecord, MtaBounceRecord, PasskeyBeginRecord,
-    PgpInspectionRecord, PhoneticPairRecord, PinnedWidgetRowRecord, PrivacyStatsWidgetRecord,
-    QrMatrixRecord, QuickAliasWorkflowRecord, QuickTileStateRecord, QuickWidgetStateRecord,
-    ReverseAliasBootstrapRecord, RuleActionRecord, RuleCatalogRecord, RuleConditionRecord,
-    RuleRecord, RuleSimulationInputRecord, RuleSimulationRecord, TotpLivePreviewRecord,
-    WidgetRefreshRecord,
+    BackupCodecException, BackupRestorePlanRecord, ComputedAddressRecord, DnsConfigRecord,
+    DnsSetupCardListRecord, FilterUpdateRecord, LabeledOptionRecord, MtaBounceRecord,
+    PasskeyBeginRecord, PgpInspectionRecord, PhoneticPairRecord, PinnedWidgetRowRecord,
+    PrivacyStatsWidgetRecord, QrMatrixRecord, QuickAliasWorkflowRecord, QuickTileStateRecord,
+    QuickWidgetStateRecord, ReverseAliasBootstrapRecord, RuleActionRecord, RuleCatalogRecord,
+    RuleConditionRecord, RuleRecord, RuleSimulationInputRecord, RuleSimulationRecord,
+    TotpLivePreviewRecord, WidgetRefreshRecord,
 };
 use mailx_domain::entities;
 use mailx_runtime::presenters;
@@ -1231,21 +1230,6 @@ pub fn uniffi_build_alias_create_json(draft: AliasCreateDraftRecord) -> AliasCre
 }
 
 #[uniffi::export]
-pub fn uniffi_classify_autofill_field(signals: AutofillFieldSignalsRecord) -> bool {
-    entities::is_autofill_email_field(&signals.into())
-}
-
-#[uniffi::export]
-pub fn uniffi_read_autofill_fill_plan(
-    port: Arc<dyn SecureStorePort>,
-    host_or_package: String,
-    max_suggestions: u32,
-) -> AutofillFillPlanRecord {
-    let adapter = PortKvAdapter { port };
-    workflows::read_autofill_fill_plan(&adapter, &host_or_package, max_suggestions as usize).into()
-}
-
-#[uniffi::export]
 pub fn uniffi_format_grouped_int(value: i64) -> String {
     presenters::format_grouped_int(value)
 }
@@ -1329,10 +1313,6 @@ mod tests {
         let pinned = uniffi_read_pinned_aliases_widget(port.clone(), 5);
         assert_eq!(pinned.len(), 1);
         assert!(pinned[0].pinned);
-
-        let af = uniffi_read_autofill_fill_plan(port.clone(), "github.com".into(), 3);
-        assert!(af.configured);
-        assert_eq!(af.default_domain, "zeropost.net");
 
         let boot = uniffi_read_reverse_alias_bootstrap(port);
         assert_eq!(boot.default_alias, "quiet@zeropost.net");

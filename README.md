@@ -23,8 +23,8 @@ An independent, Rust-core open-source Android client for the [IVPN Mailx](https:
 
 ## Highlights
 
-- **Rust-Dominant Core (`60%+` Rust):** Domain logic, reactive application state store (`AppStore`), HTTP networking, `MAILXBKP` v1 backup encryption, autofill field ranking, headless widget/tile workflows, and local security analyzers live in seven audited Cargo crates exposed over a single typed **UniFFI `0.32.2`** boundary (`libmailx_core.so`).
-- **Carbon Slate v3 UI:** Calm, high-contrast Jetpack Compose interface built on Material 3 with **Monochrome Ivory**, **Swiss Cobalt**, **Warm Copper**, **AMOLED Pure Black**, **Light**, and Android 12+ **Dynamic Wallpaper** themes — plus **6 user-selectable alias note colors** and clean **green/red status dots** with zero visual clutter.
+- **Rust-Dominant Core (`60%+` Rust):** Domain logic, reactive application state store (`AppStore`), HTTP networking, `MAILXBKP` v1 backup encryption, headless widget/tile workflows, and local security analyzers live in seven audited Cargo crates exposed over a single typed **UniFFI `0.32.2`** boundary (`libmailx_core.so`).
+- **Carbon Slate v3 UI:** Calm, high-contrast Jetpack Compose interface built on Material 3 with **Monochrome Ivory**, **Swiss Cobalt**, **Warm Copper**, **AMOLED Pure Black**, **Light**, and Android 12+ **Dynamic Wallpaper** themes — plus **6 user-selectable alias note colors** and clean **green/red status dots** (and muted trash icons for deleted aliases) with zero visual clutter.
 - **100% FOSS & Privacy-First:** Zero Google Play Services (`com.google.android.gms`), zero analytics or crash-reporting SDKs, zero bundled third-party fonts, `allowBackup="false"`, and hardware-backed **Android Keystore (StrongBox/TEE) + Tink AES-256-GCM** encrypted DataStore.
 
 ---
@@ -33,7 +33,7 @@ An independent, Rust-core open-source Android client for the [IVPN Mailx](https:
 
 ### Alias Lifecycle & Daily Flow
 - **One-Tap Quick Create & Copy:** Generate random, word-based, UUID, or contextual aliases locally seeded by the OS CSPRNG.
-- **Scannable Alias Rows:** Green/red active/disabled status dots, optional pin indicator, customizable color-coded alias descriptions (6 WCAG-AA/AAA presets under *Settings → Appearance & Display → Alias Note Color*), forward/block counters, and swipe gestures to pin or toggle.
+- **Scannable Alias Rows:** Green/red active/disabled status dots, muted trash icons + strikethrough styling for deleted aliases, optional pin indicator, customizable color-coded alias descriptions (6 WCAG-AA/AAA presets under *Settings → Appearance & Display → Alias Note Color*), forward/block counters, and swipe gestures to pin or toggle.
 - **Full Management:** Search, filter (Active, Disabled, Pinned, High Spam, Catch-all, Wildcard, Paused, Trash), snooze/pause timers, restore/forget, bulk actions, wildcard generator, reverse-alias sender, and CSV import/export.
 
 ### Relay Controls & Offline Privacy Tools
@@ -46,7 +46,6 @@ An independent, Rust-core open-source Android client for the [IVPN Mailx](https:
   - **RFC-6238 TOTP & QR Matrix Generator** and **NATO Phonetic Spelling** helper
 
 ### Native Android Integration
-- **Android Autofill Service (`MailxAutofillService`):** Detects email fields, ranks existing aliases in Rust, or generates a fresh site-labeled alias inline.
 - **Home-Screen Widgets & Quick Settings Tile:** Quick Alias widget (clean alias creation with no noisy auto-notes), Privacy Stats widget, Pinned Aliases widget, and a Quick Settings tile.
 - **Share & Send Intents:** Handle `mailto:` links and selected email text (`PROCESS_TEXT`) to compose directly via reverse alias.
 - **Alias Watch & Opt-In Search:** WorkManager periodic watch notifications for forwarded-email increases, plus strictly opt-in Android AppSearch & launcher shortcuts.
@@ -62,7 +61,7 @@ flowchart LR
     subgraph Android["Android / Kotlin Shell (Jetpack Compose)"]
         UI["Carbon Slate v3 UI<br/>(Screens, Sheets, Widgets)"]
         VM["MailxViewModel<br/>(StateFlow Observer)"]
-        OS["OS Surfaces<br/>(Autofill, QS Tile, WorkManager)"]
+        OS["OS Surfaces<br/>(Widgets, QS Tile, WorkManager, Intents)"]
         KS["SecurePrefsManager<br/>(Keystore StrongBox/TEE + Tink)"]
     end
 
@@ -93,9 +92,9 @@ flowchart LR
 | **Domain & Utils** | `crates/mailx-domain`, `crates/mailx-utils` | Canonical entities, alias filter/sort/chip engine, alias-watch diffing, CSV engine, OS-CSPRNG generators, `SecretString`, QR encoder |
 | **Security & Crypto** | `crates/mailx-security` | `MAILXBKP` v1 encrypted backups (PBKDF2-HMAC-SHA256 310k + AES-256-GCM via `ring`), OpenPGP inspector, DNS validator, MTA bounce parser, TOTP, rule simulator |
 | **Network & Use Cases** | `crates/mailx-network`, `crates/mailx-application` | HTTPS-only `ureq` + `rustls` client, strict host & same-origin redirect policy, Access Key Lite pre-flight gating, single-flight 401 refresh |
-| **Runtime Engine** | `crates/mailx-runtime` | Complete `AppStore` state & optimistic mutations with rollback, headless OS workflows (widgets, tile, autofill, watch), typed presenters |
+| **Runtime Engine** | `crates/mailx-runtime` | Complete `AppStore` state & optimistic mutations with rollback, headless OS workflows (widgets, tile, watch, reverse-alias), typed presenters |
 | **FFI Facade** | `rust-core` (`mailx-core`) | Typed UniFFI surface (`MailxAppEngine`, `AppSnapshotRecord`, `SecureStorePort`, `uniffi_*` helpers) |
-| **Android Shell** | `android-app/app` | Jetpack Compose Carbon Slate v3 UI, thin `MailxViewModel`, Keystore/Tink DataStore adapter, Autofill, Widgets, Credential Manager Passkeys |
+| **Android Shell** | `android-app/app` | Jetpack Compose Carbon Slate v3 UI, thin `MailxViewModel`, Keystore/Tink DataStore adapter, Widgets, QS Tile, Credential Manager Passkeys |
 
 Deep dives: [Architecture](docs/ARCHITECTURE.md) · [UniFFI Contract](docs/UNIFFI.md) · [Security Model](docs/SECURITY.md)
 
@@ -173,7 +172,7 @@ Mailx for Android is built with gratitude to the open-source email-privacy commu
 
 - **[IVPN Mailx (`ivpn/mailx`)](https://github.com/ivpn/mailx)** (`GPL-3.0`) — The open-source email-aliasing server, API, web client, and mailserver that this independent Android client connects to.
 - **[addy.io for Android (`anonaddy/addy-android`)](https://github.com/anonaddy/addy-android)** (`MIT`) — Major UX and Android-platform inspiration, including alias-watching notifications, `mailto:` / selected-text reverse-alias sending, encrypted configuration backup/restore workflows, opt-in Android AppSearch & launcher shortcuts, compact alias lists, bottom-sheet editing, and home-screen widgets.
-- **[SimpleLogin for Android (`simple-login/Simple-Login-Android`)](https://github.com/simple-login/Simple-Login-Android)** (`Apache-2.0`) — Major mobile email-aliasing UX inspiration, including streamlined quick-alias creation, Android autofill ergonomics, mailbox/recipient & custom-domain management flows, alias note presentation, and transparent open-source Android client practices.
+- **[SimpleLogin for Android (`simple-login/Simple-Login-Android`)](https://github.com/simple-login/Simple-Login-Android)** (`Apache-2.0`) — Major mobile email-aliasing UX inspiration, including streamlined quick-alias creation, reverse-alias & mailbox/recipient management flows, custom-domain & alias-note presentation, and transparent open-source Android client practices.
 
 All Rust crates, Kotlin/Compose UI code, and Carbon Slate v3 iconography in this repository are original works written specifically for Mailx; no source code, icons, or proprietary artwork were copied from IVPN, addy.io, or SimpleLogin. Full details and third-party dependency licenses are maintained in [`docs/CREDITS.md`](docs/CREDITS.md), [`NOTICE`](NOTICE), and [`THIRD_PARTY_LICENSES.md`](THIRD_PARTY_LICENSES.md).
 

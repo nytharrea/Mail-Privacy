@@ -54,7 +54,7 @@ fn opt_i32(obj: &serde_json::Map<String, Value>, key: &str, default: i32) -> i32
         .unwrap_or(default)
 }
 
-/// Canonical URL normalizer shared by the app, widgets, tile service, autofill, and worker.
+/// Canonical URL normalizer shared by the app, widgets, tile service, and worker.
 pub fn normalize_api_base_url(raw: &str) -> String {
     let trimmed = raw.trim().trim_end_matches('/');
     match trimmed.to_ascii_lowercase().as_str() {
@@ -1172,67 +1172,6 @@ pub fn build_alias_create_json(
         .map_err(|e| format!("Failed to serialize alias create request: {e}"))
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct AutofillFieldSignals {
-    pub is_text_autofill: bool,
-    pub is_password_input: bool,
-    pub is_email_input_variation: bool,
-    pub autofill_hints: Vec<String>,
-    pub html_tag: String,
-    pub html_type: String,
-    pub html_meta: String,
-    pub view_meta: String,
-}
-
-/// Pure metadata heuristic for detecting email inputs while excluding password/OTP/search fields.
-pub fn looks_like_email_metadata(raw: &str) -> bool {
-    let trimmed = raw.trim();
-    if trimmed.is_empty() {
-        return false;
-    }
-    let lower = trimmed.to_ascii_lowercase();
-    if lower.contains("password")
-        || lower.contains("passcode")
-        || lower.contains("otp")
-        || lower.contains("search")
-    {
-        return false;
-    }
-    lower.contains("email")
-        || lower.contains("e-mail")
-        || lower.contains("eposta")
-        || lower.contains("e-posta")
-}
-
-/// Classifies an Android `AssistStructure.ViewNode` as an email autofill target.
-pub fn is_autofill_email_field(signals: &AutofillFieldSignals) -> bool {
-    if !signals.is_text_autofill || signals.is_password_input {
-        return false;
-    }
-    if signals.autofill_hints.iter().any(|h| {
-        let lower = h.trim().to_ascii_lowercase();
-        lower == "emailaddress" || lower.contains("email")
-    }) {
-        return true;
-    }
-    if signals.is_email_input_variation {
-        return true;
-    }
-    if signals.html_tag.eq_ignore_ascii_case("input") {
-        let htype = signals.html_type.trim();
-        if htype.eq_ignore_ascii_case("password") || htype.eq_ignore_ascii_case("hidden") {
-            return false;
-        }
-        if htype.eq_ignore_ascii_case("email") {
-            return true;
-        }
-        if looks_like_email_metadata(&signals.html_meta) {
-            return true;
-        }
-    }
-    looks_like_email_metadata(&signals.view_meta)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1409,62 +1348,6 @@ mod tests {
         assert_eq!(wc_payload["wildcard_delimiter"], "+");
         assert_eq!(wc_payload["wildcard_local_part"], "x9y8z7w6");
         assert_eq!(wc_payload["recipients"], "fallback@example.com");
-    }
-
-    #[test]
-    fn autofill_field_classifier_identifies_email_and_rejects_sensitive_inputs() {
-        let base = AutofillFieldSignals {
-            is_text_autofill: true,
-            is_password_input: false,
-            is_email_input_variation: false,
-            autofill_hints: Vec::new(),
-            html_tag: String::new(),
-            html_type: String::new(),
-            html_meta: String::new(),
-            view_meta: String::new(),
-        };
-        assert!(!is_autofill_email_field(&base));
-
-        let by_hint = AutofillFieldSignals {
-            autofill_hints: vec!["emailAddress".into()],
-            ..base.clone()
-        };
-        assert!(is_autofill_email_field(&by_hint));
-
-        let by_html = AutofillFieldSignals {
-            html_tag: "input".into(),
-            html_type: "email".into(),
-            ..base.clone()
-        };
-        assert!(is_autofill_email_field(&by_html));
-
-        let html_pwd = AutofillFieldSignals {
-            html_tag: "input".into(),
-            html_type: "password".into(),
-            html_meta: "email_password".into(),
-            view_meta: "email".into(),
-            ..base.clone()
-        };
-        assert!(!is_autofill_email_field(&html_pwd));
-
-        let turkish_eposta = AutofillFieldSignals {
-            view_meta: "E-Posta Adresi".into(),
-            ..base.clone()
-        };
-        assert!(is_autofill_email_field(&turkish_eposta));
-
-        let otp_field = AutofillFieldSignals {
-            view_meta: "email_otp_code".into(),
-            ..base.clone()
-        };
-        assert!(!is_autofill_email_field(&otp_field));
-
-        let android_pwd = AutofillFieldSignals {
-            is_password_input: true,
-            is_email_input_variation: true,
-            ..base
-        };
-        assert!(!is_autofill_email_field(&android_pwd));
     }
 
     #[test]

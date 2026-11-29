@@ -4,7 +4,6 @@
     <string name="app_tagline">Your inbox. Your privacy.</string>
     <string name="send_with_mailx">Send with Mailx</string>
     <string name="quick_alias_tile_name">New Mailx alias</string>
-    <string name="autofill_service_name">Mailx Alias Autofill</string>
     <string name="shortcut_quick_create_short">New Alias</string>
     <string name="shortcut_quick_create_long">Create &amp; Copy Alias</string>
 

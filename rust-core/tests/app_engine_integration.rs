@@ -1,26 +1,24 @@
 #![cfg(feature = "uniffi")]
 
 //! End-to-end integration tests exercising the public UniFFI facade (`MailxAppEngine`,
-//! `SecureStorePort`, encrypted backup codec, headless workflows, autofill planner,
+//! `SecureStorePort`, encrypted backup codec, headless workflows,
 //! rule simulation, DNS setup cards, trackers decoding, and typed presenters).
 
 use mailx_core::secure_store_port::{SecureStorePort, SecureStorePortError};
 use mailx_core::uniffi_api::{AppEvent, Route, SessionCapability, Sheet};
 use mailx_core::uniffi_records::{
-    AliasCreateDraftRecord, AutofillFieldSignalsRecord, BackupCodecException,
-    BackupPrefValueRecord, DnsConfigRecord, RuleActionRecord, RuleConditionRecord, RuleRecord,
-    RuleSimulationInputRecord,
+    AliasCreateDraftRecord, BackupCodecException, BackupPrefValueRecord, DnsConfigRecord,
+    RuleActionRecord, RuleConditionRecord, RuleRecord, RuleSimulationInputRecord,
 };
 use mailx_core::uniffi_store::{
     uniffi_action_label, uniffi_activity_ring_segments, uniffi_alias_filter_chips,
     uniffi_alias_format_catalog, uniffi_analyze_bounce, uniffi_build_alias_create_json,
-    uniffi_build_settings_backup_json, uniffi_classify_autofill_field, uniffi_condition_label,
-    uniffi_decrypt_backup_container, uniffi_dns_setup_cards, uniffi_encrypt_backup_container,
-    uniffi_format_alias_type_label, uniffi_format_grouped_int, uniffi_format_iso_date_short,
-    uniffi_format_totp_backup_codes, uniffi_inspect_pgp_key, uniffi_match_label,
-    uniffi_nato_phonetic_pairs, uniffi_normalize_api_base_url, uniffi_plan_settings_backup_restore,
-    uniffi_qr_matrix, uniffi_random_suffix, uniffi_read_autofill_fill_plan,
-    uniffi_read_pinned_aliases_widget, uniffi_read_privacy_stats_widget,
+    uniffi_build_settings_backup_json, uniffi_condition_label, uniffi_decrypt_backup_container,
+    uniffi_dns_setup_cards, uniffi_encrypt_backup_container, uniffi_format_alias_type_label,
+    uniffi_format_grouped_int, uniffi_format_iso_date_short, uniffi_format_totp_backup_codes,
+    uniffi_inspect_pgp_key, uniffi_match_label, uniffi_nato_phonetic_pairs,
+    uniffi_normalize_api_base_url, uniffi_plan_settings_backup_restore, uniffi_qr_matrix,
+    uniffi_random_suffix, uniffi_read_pinned_aliases_widget, uniffi_read_privacy_stats_widget,
     uniffi_read_quick_tile_state, uniffi_read_quick_widget_state,
     uniffi_read_reverse_alias_bootstrap, uniffi_reverse_alias, uniffi_rule_catalog,
     uniffi_run_quick_alias_workflow, uniffi_simulate_rule_typed, uniffi_totp_preview,
@@ -239,11 +237,10 @@ fn app_engine_access_key_lite_gates_web_only_sheets_and_tracks_dispatched_events
 }
 
 #[test]
-fn headless_os_workflows_drive_widgets_tiles_autofill_and_reverse_alias_bootstrap() {
+fn headless_os_workflows_drive_widgets_tiles_and_reverse_alias_bootstrap() {
     let port = Arc::new(MemoryPort::default());
     assert!(!uniffi_read_quick_widget_state(port.clone(), String::new()).configured);
     assert!(!uniffi_read_quick_tile_state(port.clone()).configured);
-    assert!(!uniffi_read_autofill_fill_plan(port.clone(), "github.com".into(), 3).configured);
 
     let unauth_quick =
         uniffi_run_quick_alias_workflow(port.clone(), "GitHub".into(), "Widget".into());
@@ -275,13 +272,6 @@ fn headless_os_workflows_drive_widgets_tiles_autofill_and_reverse_alias_bootstra
     assert_eq!(pinned.len(), 2);
     assert!(pinned[0].pinned);
     assert_eq!(pinned[0].name, "github.vault@zeropost.net");
-
-    let af_plan =
-        uniffi_read_autofill_fill_plan(port.clone(), "https://github.com/login".into(), 3);
-    assert!(af_plan.configured);
-    assert_eq!(af_plan.suggestions[0].address, "github.vault@zeropost.net");
-    assert_eq!(af_plan.suggestions[0].subtitle, "GitHub");
-    assert!(af_plan.create_title.contains("New Mailx alias"));
 
     let boot = uniffi_read_reverse_alias_bootstrap(port);
     assert_eq!(boot.dark_mode_mode, 1);
@@ -349,7 +339,7 @@ fn encrypted_backup_codec_and_restore_planner_enforce_integrity_and_schema() {
 }
 
 #[test]
-fn typed_presenters_draft_builders_autofill_classifier_and_simulators_work_across_ffi() {
+fn typed_presenters_draft_builders_and_simulators_work_across_ffi() {
     assert_eq!(
         uniffi_normalize_api_base_url("https://app.mailx.net/".into()),
         "https://api.mailx.net"
@@ -376,29 +366,6 @@ fn typed_presenters_draft_builders_autofill_classifier_and_simulators_work_acros
     assert!(draft_res
         .request_json
         .contains("\"wildcard_delimiter\":\"+\""));
-
-    assert!(uniffi_classify_autofill_field(AutofillFieldSignalsRecord {
-        is_text_autofill: true,
-        is_password_input: false,
-        is_email_input_variation: false,
-        autofill_hints: vec!["emailAddress".into()],
-        html_tag: String::new(),
-        html_type: String::new(),
-        html_meta: String::new(),
-        view_meta: String::new(),
-    }));
-    assert!(!uniffi_classify_autofill_field(
-        AutofillFieldSignalsRecord {
-            is_text_autofill: true,
-            is_password_input: true,
-            is_email_input_variation: true,
-            autofill_hints: vec!["emailAddress".into()],
-            html_tag: String::new(),
-            html_type: String::new(),
-            html_meta: String::new(),
-            view_meta: String::new(),
-        }
-    ));
 
     assert_eq!(uniffi_format_grouped_int(1_250_000), "1,250,000");
     assert_eq!(uniffi_activity_ring_segments(10, 5, 3, 2).len(), 4);

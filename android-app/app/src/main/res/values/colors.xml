@@ -9,7 +9,7 @@
     <color name="splash_mark_inner_border">#C6CCD8</color>
     <color name="splash_mark_accent">#126E4B</color>
 
-    <!-- Carbon Slate v3 Light Widget & Autofill Tokens -->
+    <!-- Carbon Slate v3 Light Widget Tokens -->
     <color name="widget_card_bg">#EFF1F5</color>
     <color name="widget_card_stroke">#C6CCD8</color>
     <color name="widget_pill_bg">#E6E9F0</color>

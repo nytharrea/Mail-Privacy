@@ -38,10 +38,9 @@ We warmly credit the open-source projects whose APIs, mobile UX patterns, and pr
 - **License:** `Apache-2.0`
 - **Acknowledged inspiration:**
   - Fast, low-friction alias creation and instant clipboard-copy ergonomics on mobile
-  - Android Autofill service workflows for generating and filling aliases directly in browsers and apps
-  - Clear mailbox/recipient assignment, custom-domain management, and scannable alias note workflows
+  - Clear mailbox/recipient assignment, reverse-alias ergonomics, custom-domain management, and scannable alias note workflows
   - Transparent, F-Droid-friendly open-source Android client practices
-- **Implementation note:** All Rust crates, Kotlin/Compose UI components, autofill heuristics, and iconography in Mailx for Android are original clean-room implementations. No source code or visual assets were copied from `Simple-Login-Android`.
+- **Implementation note:** All Rust crates, Kotlin/Compose UI components, and iconography in Mailx for Android are original clean-room implementations. No source code or visual assets were copied from `Simple-Login-Android`.
 
 ---
 

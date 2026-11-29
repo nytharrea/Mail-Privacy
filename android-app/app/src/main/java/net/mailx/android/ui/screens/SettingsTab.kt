@@ -1,11 +1,6 @@
 package net.mailx.android.ui.screens
 
-import android.content.Intent
-import android.net.Uri
 import android.os.Build
-import android.provider.Settings
-import android.view.autofill.AutofillManager
-import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -18,7 +13,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -54,8 +48,6 @@ fun SettingsTab(
     onToggleExpressiveMotion: (Boolean) -> Unit = {},
     onToggleReducedMotion: (Boolean) -> Unit = {},
     onSyncDefaults: () -> Unit,
-    onOpenReverseAliasTool: () -> Unit,
-    onOpenTrackersReportSheet: () -> Unit = {},
     onOpenDiagnosticsSheet: () -> Unit = {},
     onOpenAccountSheet: () -> Unit = {},
     onOpenAnnouncementsSheet: () -> Unit = {},
@@ -66,7 +58,6 @@ fun SettingsTab(
     onOpenBackupDialog: () -> Unit = {},
     onRequestLogout: () -> Unit
 ) {
-    val context = LocalContext.current
     val scheme = MaterialTheme.colorScheme
     val semantics = LocalMailxSemanticColors.current
     val isDarkTheme = LocalMailxDarkTheme.current
@@ -76,10 +67,6 @@ fun SettingsTab(
     var showFromNameDialog by remember { mutableStateOf(false) }
     var showUnsubscribeDialog by remember { mutableStateOf(false) }
 
-    val autofillEnabled = remember(context) {
-        Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
-            runCatching { context.getSystemService(AutofillManager::class.java)?.hasEnabledAutofillServices() == true }.getOrDefault(false)
-    }
     val darkModeLabel = when (themeState.darkModeMode) { 1 -> "Dark"; 0 -> "Light"; else -> "System" }
     val motionModeLabel = when { themeState.reducedMotionEnabled -> "Reduced"; themeState.expressiveMotionEnabled -> "Spring"; else -> "Standard" }
     val editOrLock = if (isWebSession) MailxIcons.Edit3 else MailxIcons.Lock
@@ -152,29 +139,6 @@ fun SettingsTab(
                 MailxSectionRow("Expressive Spring Motion", "Optional spring physics across sheets and navigation", MailxIcons.Sparkles, showSwitch = true, enabled = !themeState.reducedMotionEnabled, switchChecked = themeState.expressiveMotionEnabled && !themeState.reducedMotionEnabled, onSwitchChange = onToggleExpressiveMotion, grouped = true)
                 MailxGroupDivider()
                 MailxSectionRow("Reduced Motion", "Disable non-essential animations and transitions", MailxIcons.MotionOff, showSwitch = true, switchChecked = themeState.reducedMotionEnabled, onSwitchChange = onToggleReducedMotion, grouped = true)
-            }
-        }
-
-        item(key = "header_privacy_tools") { MailxSectionHeader("Relay & Android Tools", modifier = Modifier.padding(top = 4.dp)) }
-        item(key = "group_privacy_tools") {
-            MailxSettingsGroupCard {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                    MailxSectionRow(
-                        title = "Android Autofill Service", description = "Fill or create Mailx aliases directly inside email fields in browsers & apps",
-                        startIcon = MailxIcons.Autofill, iconTint = if (autofillEnabled) semantics.forwarded else scheme.primary,
-                        trailingBadge = if (autofillEnabled) "Active" else "Setup", endIcon = MailxIcons.ChevronRight, grouped = true
-                    ) {
-                        runCatching {
-                            context.startActivity(Intent(Settings.ACTION_REQUEST_SET_AUTOFILL_SERVICE).apply { data = Uri.parse("package:${context.packageName}") })
-                        }.onFailure {
-                            Toast.makeText(context, "Open Android Settings → Passwords & Autofill to enable Mailx", Toast.LENGTH_LONG).show()
-                        }
-                    }
-                    MailxGroupDivider()
-                }
-                MailxSectionRow("Send via Reverse Alias", "Generate outbound relay addresses for any recipient", MailxIcons.Send, iconTint = semantics.relay, endIcon = MailxIcons.ChevronRight, grouped = true, onClick = onOpenReverseAliasTool)
-                MailxGroupDivider()
-                MailxSectionRow("Trackers Report Decoder", "Decode removed email tracker fragments locally in Rust", MailxIcons.ShieldCheck, iconTint = semantics.forwarded, endIcon = MailxIcons.ChevronRight, grouped = true, onClick = onOpenTrackersReportSheet)
             }
         }
 

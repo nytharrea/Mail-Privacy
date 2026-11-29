@@ -11,7 +11,8 @@ Complete these physical-device checks before publishing public release binaries:
 - [ ] Cold-start the app: verify the Carbon Slate v3 Vault Shield splash screen transitions cleanly and `libmailx_core.so` loads via UniFFI/JNA with zero crashes.
 - [ ] Verify Dark, AMOLED Pure Black, Light, and Accent Palette switching (`Monochrome`, `Swiss Cobalt`, `Warm Copper`) persists across restart.
 - [ ] Under **Settings → Appearance & Display → Alias Note Color**, verify all 6 note colors update alias descriptions live and survive app restart.
-- [ ] Verify alias rows show green/red status dots (with no redundant `"Active"`/`"Disabled"` text) and colored badges for aliases with notes.
+- [ ] Verify alias rows show green/red status dots (no `"Active"`/`"Disabled"` text), colored badges for aliases with notes, and muted trash icon + strikethrough styling for deleted aliases in **Trash**.
+- [ ] Verify **Send from Alias** (`ReverseAliasSendBottomSheet`) lists only active, non-deleted standard aliases.
 
 ## 2. Authentication & Live API Flows
 - [ ] **Access Key Lite:** Sign in via API access key — verify aliases list, create, toggle, pin, edit description, and delete work while web-session-only controls stay cleanly gated.
@@ -27,7 +28,6 @@ Complete these physical-device checks before publishing public release binaries:
 ## 4. Native Android Integrations
 - [ ] Add **Quick Alias**, **Privacy Stats**, and **Pinned Aliases** widgets; verify Quick Alias creates an alias cleanly with **no synthetic `"Widget (...)"` description** and copies it to clipboard.
 - [ ] Add the **Quick Alias** Quick Settings tile and verify alias creation + copy with no auto-note.
-- [ ] Enable **Android Autofill Service** and test inline alias suggestions + site-labeled alias creation in a browser signup form.
 - [ ] Share a `mailto:` link or highlighted email address into **Send with Mailx** (`ReverseAliasSendActivity`).
 
 ## 5. Attribution & Licensing Disclosure

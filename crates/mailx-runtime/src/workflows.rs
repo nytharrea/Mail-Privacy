@@ -1,9 +1,9 @@
 //! Headless Rust workflows for OS surfaces: Home-screen Widgets, Quick Settings Tile,
-//! Autofill alias creation, periodic Alias Watch polling, Reverse-Alias quick-send,
+//! periodic Alias Watch polling, Reverse-Alias quick-send,
 //! and local alias search index projection.
 //!
 //! Android components only pass an attached `KeyValueStore` (backed by Tink/Keystore)
-//! and render the typed result into RemoteViews / Tile / Autofill Dataset / Notification.
+//! and render the typed result into RemoteViews / Tile / Notification.
 
 use mailx_domain::entities::{
     extract_active_standard_alias_names, normalize_api_base_url, prepend_unique_alias,
@@ -13,7 +13,6 @@ use mailx_domain::models::Alias;
 use serde_json::Value;
 #[cfg(feature = "network")]
 use std::collections::HashSet;
-use std::time::{SystemTime, UNIX_EPOCH};
 
 pub const KEY_BASE_URL: &str = "base_url";
 pub const KEY_ACCESS_KEY: &str = "access_key";
@@ -338,13 +337,6 @@ pub struct AliasWatchPollOutcome {
     pub notifications: Vec<AliasWatchNotification>,
 }
 
-fn current_epoch_secs() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_secs())
-        .unwrap_or(0)
-}
-
 #[cfg(feature = "network")]
 fn build_workflow_client(
     store: &dyn KeyValueStore,
@@ -378,13 +370,13 @@ fn persist_rotated_token(
 }
 
 /// Returns the cleaned optional description for quick alias creation.
-/// Leaves the note blank when no explicit service label (such as a browser Autofill host) is given,
+/// Leaves the note blank when no explicit label is given,
 /// so Widget and Quick Settings Tile aliases are created without noisy auto-notes.
 pub fn resolve_quick_alias_description(description_hint: &str) -> String {
     description_hint.trim().to_string()
 }
 
-/// Executes one-tap alias creation for Widget, Quick Settings Tile, or Autofill:
+/// Executes one-tap alias creation for Widget or Quick Settings Tile:
 /// reads session & defaults from secure store, creates alias via Rust HTTP client,
 /// persists any rotated session token, prepends alias into `cached_aliases`, and returns result.
 pub fn execute_quick_alias_workflow(
@@ -491,10 +483,7 @@ pub fn execute_quick_alias_workflow(
 
     #[cfg(not(feature = "network"))]
     {
-        let _ = (
-            resolve_quick_alias_description(description_hint),
-            current_epoch_secs(),
-        );
+        let _ = resolve_quick_alias_description(description_hint);
         QuickAliasWorkflowOutcome {
             ok: false,
             configured: true,
@@ -733,90 +722,6 @@ pub fn execute_alias_watch_poll_workflow(store: &dyn KeyValueStore) -> AliasWatc
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct AutofillSuggestionEntry {
-    pub address: String,
-    pub subtitle: String,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct AutofillFillPlan {
-    pub configured: bool,
-    pub service_label: String,
-    pub default_domain: String,
-    pub suggestions: Vec<AutofillSuggestionEntry>,
-    pub create_title: String,
-    pub create_subtitle: String,
-}
-
-/// Computes the complete Android Autofill fill plan in Rust from the secure store:
-/// ranks matching active aliases and formats both existing suggestions and the 1-tap create dataset.
-pub fn read_autofill_fill_plan(
-    store: &dyn KeyValueStore,
-    host_or_package: &str,
-    max_suggestions: usize,
-) -> AutofillFillPlan {
-    let configured = !read_str_or(store, KEY_BEARER_TOKEN, "").is_empty();
-    let default_domain = read_str_or(store, KEY_DEFAULT_DOMAIN, "mailx.net");
-    if !configured {
-        return AutofillFillPlan {
-            configured: false,
-            service_label: String::new(),
-            default_domain,
-            suggestions: Vec::new(),
-            create_title: String::new(),
-            create_subtitle: String::new(),
-        };
-    }
-
-    let service_label = mailx_domain::alias_engine::extract_service_label(host_or_package);
-    let cached = read_cached_aliases(store);
-    let ranked = mailx_domain::alias_engine::resolve_autofill_suggestions(
-        &cached,
-        host_or_package,
-        current_epoch_secs() as i64,
-        max_suggestions.max(1),
-    );
-    let suggestions = ranked
-        .into_iter()
-        .take(max_suggestions.max(1))
-        .filter_map(|row| {
-            let address = if !row.domain.trim().is_empty() {
-                format!("{}@{}", row.local, row.domain)
-            } else {
-                row.local
-            };
-            if address.trim().is_empty() {
-                return None;
-            }
-            let subtitle = if !row.description.trim().is_empty() {
-                row.description
-            } else if row.pinned {
-                "Pinned Mailx alias".to_string()
-            } else {
-                "Mailx alias".to_string()
-            };
-            Some(AutofillSuggestionEntry { address, subtitle })
-        })
-        .collect();
-
-    let create_title = if !service_label.trim().is_empty() {
-        format!("New Mailx alias for {service_label}")
-    } else {
-        "Create new Mailx alias".to_string()
-    };
-    let create_subtitle = format!("Generate on @{default_domain} & fill");
-
-    AutofillFillPlan {
-        configured: true,
-        service_label,
-        default_domain,
-        suggestions,
-        create_title,
-        create_subtitle,
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -973,33 +878,9 @@ mod tests {
     }
 
     #[test]
-    fn autofill_fill_plan_handles_unauthenticated_and_ranks_matching_aliases() {
-        let store = MemStore::default();
-        let empty_plan = read_autofill_fill_plan(&store, "github.com", 3);
-        assert!(!empty_plan.configured);
-        assert!(empty_plan.suggestions.is_empty());
-
-        store.set(KEY_BEARER_TOKEN, "cookie:ok");
-        store.set(KEY_DEFAULT_DOMAIN, "zeropost.net");
-        let mut gh = sample_alias("1", "gh.dev@zeropost.net", false, true, 12);
-        gh.description = "GitHub account".into();
-        let pinned = sample_alias("2", "primary@zeropost.net", true, true, 4);
-        write_cached_aliases(&store, &[pinned, gh]).unwrap();
-
-        let plan = read_autofill_fill_plan(&store, "https://github.com/login", 3);
-        assert!(plan.configured);
-        assert_eq!(plan.default_domain, "zeropost.net");
-        assert!(plan.create_title.contains("New Mailx alias"));
-        assert_eq!(plan.create_subtitle, "Generate on @zeropost.net & fill");
-        assert!(!plan.suggestions.is_empty());
-        assert_eq!(plan.suggestions[0].address, "gh.dev@zeropost.net");
-        assert_eq!(plan.suggestions[0].subtitle, "GitHub account");
-    }
-
-    #[test]
     fn quick_alias_workflow_reports_unconfigured_without_bearer_token() {
         let store = MemStore::default();
-        let out = execute_quick_alias_workflow(&store, "GitHub", "Autofill");
+        let out = execute_quick_alias_workflow(&store, "", "Widget");
         assert!(!out.ok);
         assert!(!out.configured);
         assert!(out.error.is_some());

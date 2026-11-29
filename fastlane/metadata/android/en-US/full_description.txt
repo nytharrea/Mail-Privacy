@@ -6,7 +6,7 @@ Features:
 - Reverse-alias sending (`mailto:` and selected-text share), recipients, custom domains, DNS checks, routing rules, and blocklist controls.
 - Full authentication: Email/Password, TOTP 2FA, Passkeys, Step-Up Auth, and Access Key Lite mode.
 - Offline Rust privacy tools: OpenPGP key inspector (RFC-4880), MTA bounce analyzer (RFC-3463), local rule simulator, and trackers-report decoder.
-- Native Android integration: Autofill Service, Quick Settings Tile, Alias Watch notifications, opt-in AppSearch shortcuts, and 3 home-screen widgets.
+- Native Android integration: Quick Settings Tile, Alias Watch notifications, opt-in AppSearch shortcuts, and 3 home-screen widgets.
 
 Security & Privacy:
 - 100% FOSS: zero Google Play Services, zero analytics, zero trackers, and zero bundled third-party fonts.
