@@ -22,7 +22,7 @@ object NytheLauncherIconManager {
                 PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
                 PackageManager.COMPONENT_ENABLED_STATE_DISABLED_USER,
                 PackageManager.COMPONENT_ENABLED_STATE_DISABLED_UNTIL_USED -> false
-                else -> candidate == NytheAppIcon.OFFICIAL_CRIMSON
+                else -> candidate == NytheAppIcon.NYTHE_CRIMSON
             }
             effectiveEnabled == (candidate == icon)
         }

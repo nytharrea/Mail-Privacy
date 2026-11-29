@@ -100,7 +100,7 @@ class NytheViewModel(val prefs: SecurePrefsManager) : ViewModel() {
             it.copy(
                 isLoggedIn = snap.shell.authenticated,
                 isWebSession = snap.isWebSession,
-                baseUrl = snap.baseUrl.ifBlank { SecurePrefsManager.DEFAULT_API_BASE_URL }
+                baseUrl = snap.baseUrl.ifBlank { it.baseUrl }
             )
         }
     }

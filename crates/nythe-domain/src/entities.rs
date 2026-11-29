@@ -10,7 +10,7 @@ use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{json, Value};
 use std::collections::HashSet;
 
-pub const DEFAULT_API_BASE_URL: &str = "https://api.mailx.net";
+pub const DEFAULT_API_BASE_URL: &str = "";
 pub const DEFAULT_SHARED_DOMAINS: [&str; 6] = [
     "mailx.net",
     "zeropost.net",
@@ -57,9 +57,12 @@ fn opt_i32(obj: &serde_json::Map<String, Value>, key: &str, default: i32) -> i32
 /// Canonical URL normalizer shared by the app, widgets, tile service, and worker.
 pub fn normalize_api_base_url(raw: &str) -> String {
     let trimmed = raw.trim().trim_end_matches('/');
+    if trimmed.is_empty() {
+        return String::new();
+    }
     match trimmed.to_ascii_lowercase().as_str() {
-        "" | "https://mailx.net" | "https://www.mailx.net" | "https://app.mailx.net" => {
-            DEFAULT_API_BASE_URL.to_string()
+        "https://mailx.net" | "https://www.mailx.net" | "https://app.mailx.net" => {
+            "https://api.mailx.net".to_string()
         }
         _ => trimmed.to_string(),
     }
@@ -713,7 +716,7 @@ impl Default for ThemePreferences {
             accent_palette_key: "monochrome".to_string(),
             alias_note_color_key: "sky".to_string(),
             start_tab_key: "aliases".to_string(),
-            app_icon_key: "official_crimson".to_string(),
+            app_icon_key: "nythe_crimson".to_string(),
             expressive_motion_enabled: false,
             reduced_motion_enabled: false,
         }
@@ -725,12 +728,12 @@ pub fn normalize_start_tab(_raw: &str) -> String {
 }
 
 /// Normalizes a launcher/brand app icon key to one of the 5 supported palettes
-/// (defaulting to `"official_crimson"` — Official Blue + Turkish Red).
+/// (defaulting to `"nythe_crimson"` — Nythe Blue + Turkish Red).
 pub fn normalize_app_icon(raw: &str) -> String {
     let clean = raw.trim().to_ascii_lowercase();
     if matches!(
         clean.as_str(),
-        "official_crimson"
+        "nythe_crimson"
             | "turkish_turquoise"
             | "ice_turquoise_red"
             | "iznik_night"
@@ -738,7 +741,7 @@ pub fn normalize_app_icon(raw: &str) -> String {
     ) {
         clean
     } else {
-        "official_crimson".to_string()
+        "nythe_crimson".to_string()
     }
 }
 
@@ -757,9 +760,9 @@ pub struct AppIconSpec {
 pub fn app_icon_catalog() -> Vec<AppIconSpec> {
     vec![
         AppIconSpec {
-            key: "official_crimson".into(),
-            label: "Official Blue & Red".into(),
-            subtitle: "Default · Official Blue + Turkish Red".into(),
+            key: "nythe_crimson".into(),
+            label: "Nythe Blue & Red".into(),
+            subtitle: "Default · Nythe Blue + Turkish Red".into(),
             bg_argb: 0xFF0B1018,
             envelope_argb: 0xFFEBF2FF,
             left_accent_argb: 0xFF398FE6,
@@ -1285,11 +1288,11 @@ mod tests {
         assert_eq!(normalize_api_base_url(""), DEFAULT_API_BASE_URL);
         assert_eq!(
             normalize_api_base_url("https://mailx.net/"),
-            DEFAULT_API_BASE_URL
+            "https://api.mailx.net"
         );
         assert_eq!(
             normalize_api_base_url("https://app.mailx.net"),
-            DEFAULT_API_BASE_URL
+            "https://api.mailx.net"
         );
         assert_eq!(
             normalize_api_base_url("https://selfhost.example.org/"),
@@ -1558,14 +1561,15 @@ mod tests {
     fn app_icon_catalog_and_normalizer_match_spec() {
         let cat = app_icon_catalog();
         assert_eq!(cat.len(), 5);
-        assert_eq!(cat[0].key, "official_crimson");
-        assert_eq!(ThemePreferences::default().app_icon_key, "official_crimson");
+        assert_eq!(cat[0].key, "nythe_crimson");
+        assert_eq!(ThemePreferences::default().app_icon_key, "nythe_crimson");
         for spec in &cat {
             assert_eq!(normalize_app_icon(&spec.key), spec.key);
             assert_eq!(normalize_app_icon(&spec.key.to_uppercase()), spec.key);
         }
-        assert_eq!(normalize_app_icon("unknown_legacy"), "official_crimson");
-        assert_eq!(normalize_app_icon("  "), "official_crimson");
+        assert_eq!(normalize_app_icon("official_crimson"), "nythe_crimson");
+        assert_eq!(normalize_app_icon("unknown_legacy"), "nythe_crimson");
+        assert_eq!(normalize_app_icon("  "), "nythe_crimson");
     }
 
     #[test]

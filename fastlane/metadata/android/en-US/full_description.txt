@@ -7,7 +7,7 @@ Key features:
 - Offline privacy tools: local Trackers Report decoder, OpenPGP RFC 4880 inspector, RFC 3463 bounce diagnostics, and routing rule simulator.
 - Account security: Email/Password + TOTP 2FA, WebAuthn Passkeys, API Access Key mode, biometric app lock, and recents screenshot protection.
 - Home-screen widgets (Quick Alias, Privacy Stats, Pinned Aliases), Quick Settings tile, alias-watch notifications, and opt-in AppSearch shortcuts.
-- 5 custom Material 3 app icons (Official Blue & Red, Turkish Turquoise, Ice Turquoise, Iznik Night, Classic Carbon), 3 themes + AMOLED Black, and 6 alias note colors.
+- 5 custom Material 3 app icons (Nythe Blue & Red, Turkish Turquoise, Ice Turquoise, Iznik Night, Classic Carbon), 3 themes + AMOLED Black, and 6 alias note colors.
 - Hardware-backed Android Keystore (StrongBox / TEE) encryption with zero analytics, zero ads, and zero Google Play Services.
 - Password-protected NYTHEBKP v1 encrypted backups powered by Rust (PBKDF2-HMAC-SHA256 310k + AES-256-GCM).
 

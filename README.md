@@ -8,9 +8,9 @@
 
 Create and manage private email aliases on Android to keep your real email address safe from spam, leaks, and trackers — works with hosted or self-hosted email-alias servers.
 
-[![Release](https://github.com/nytharrea/Mail-Privacy/actions/workflows/android-release.yml/badge.svg)](https://github.com/nytharrea/Mail-Privacy/releases)
+[![Release](https://github.com/nytharrea/Nythe/actions/workflows/android-release.yml/badge.svg)](https://github.com/nytharrea/Nythe/releases)
 [![License: GPL-3.0-only](https://img.shields.io/badge/License-GPL--3.0--only-2ea44f.svg)](LICENSE)
-[![Android 8.0+](https://img.shields.io/badge/Android-8.0%2B-3ddc84.svg)](https://github.com/nytharrea/Mail-Privacy/releases)
+[![Android 8.0+](https://img.shields.io/badge/Android-8.0%2B-3ddc84.svg)](https://github.com/nytharrea/Nythe/releases)
 [![No Trackers](https://img.shields.io/badge/100%25%20FOSS-No%20Trackers%20%7C%20No%20Ads-1f6feb.svg)](docs/PRIVACY.md)
 
 </div>
@@ -54,14 +54,14 @@ Create and manage private email aliases on Android to keep your real email addre
 - **Stop Spam & Trackers:** Pause, disable, or delete noisy aliases anytime. Turn on tracker stripping, decode removed spy-pixel reports locally, and manage forwarding rules or blocklists.
 - **Reply & Send Privately:** Send emails *from* your aliases via `mailto:` links or selected text without ever exposing your real inbox.
 - **Widgets & Quick Settings Tile:** Create a fresh alias right from your home screen or Android quick-settings shade, check privacy stats at a glance, or copy pinned aliases with one tap.
-- **Make It Yours:** Switch between **5 custom app icons** (*Official Blue & Red*, *Turkish Turquoise*, *Ice Turquoise*, *Iznik Night*, *Classic Carbon*), **Dark / AMOLED Black / Light / Dynamic Wallpaper** themes, and **6 alias note colors**.
+- **Make It Yours:** Switch between **5 custom app icons** (*Nythe Blue & Red*, *Turkish Turquoise*, *Ice Turquoise*, *Iznik Night*, *Classic Carbon*), **Dark / AMOLED Black / Light / Dynamic Wallpaper** themes, and **6 alias note colors**.
 - **Full Account Control:** Manage verified recipients, custom domains & DNS setup, OpenPGP forwarding keys, 2FA, Passkeys, CSV import/export, and password-protected settings backups.
 
 ---
 
 ## Download & Install
 
-1. Go to [**Releases**](https://github.com/nytharrea/Mail-Privacy/releases) and download the latest APK:
+1. Go to [**Releases**](https://github.com/nytharrea/Nythe/releases) and download the latest APK:
    - Most modern Android phones: `app-arm64-v8a-release.apk`
    - Not sure which one to pick? Download `app-universal-release.apk`
 2. Open the APK on your phone to install *(optional: verify the download with `SHA256SUMS.txt`)*.
@@ -72,7 +72,7 @@ Create and manage private email aliases on Android to keep your real email addre
 
 ## Getting Started
 
-1. **Sign in** using your hosted email-alias account (Email & Password, 2FA, Passkey, or API Access Key) — or enter your own **self-hosted** server URL.
+1. **Sign in** by entering your hosted or self-hosted email-alias server URL along with your Email & Password, 2FA, Passkey, or API Access Key.
 2. **Create or copy aliases** right from the **Aliases** start screen — or tap **Quick Create & Copy** in **Overview** whenever a website asks for your email address.
 3. **Customize** your app icon, theme, note colors, and home-screen widgets under **Settings**.
 

@@ -1,4 +1,4 @@
-- Rebranded to Nythe (dev.nythe.app) with Official Blue & Red default icon.
+- Rebranded to Nythe (dev.nythe.app) with Nythe Blue & Red default icon.
 - Redesigned Overview dashboard, Aliases start screen, and instant non-blocking cold start.
 - 51 custom Nythe Line VectorDrawable icons and Material 3 launch choreography.
 - Hardware-backed Android Keystore storage, NYTHEBKP v1 encrypted backups, and Rust-dominant UniFFI core.

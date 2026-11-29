@@ -20,7 +20,7 @@ import androidx.compose.ui.platform.LocalContext
 
 val LocalReducedMotion = compositionLocalOf { false }
 val LocalAliasNoteColor = compositionLocalOf { NytheAliasNoteColor.SKY.dark }
-val LocalNytheAppIcon = compositionLocalOf { NytheAppIcon.OFFICIAL_CRIMSON }
+val LocalNytheAppIcon = compositionLocalOf { NytheAppIcon.NYTHE_CRIMSON }
 val LocalNytheDarkTheme = compositionLocalOf { true }
 
 @Immutable
@@ -253,7 +253,7 @@ fun NytheTheme(
     amoledDark: Boolean = false,
     accentPalette: NytheAccentPalette = NytheAccentPalette.MONOCHROME,
     aliasNoteColor: NytheAliasNoteColor = NytheAliasNoteColor.SKY,
-    appIcon: NytheAppIcon = NytheAppIcon.OFFICIAL_CRIMSON,
+    appIcon: NytheAppIcon = NytheAppIcon.NYTHE_CRIMSON,
     expressiveMotion: Boolean = false,
     reducedMotion: Boolean = false,
     content: @Composable () -> Unit

@@ -37,9 +37,9 @@
             </intent-filter>
         </activity>
 
-        <!-- Default Launcher Icon: Official Blue + Turkish Red -->
+        <!-- Default Launcher Icon: Nythe Blue + Turkish Red -->
         <activity-alias
-            android:name=".ui.LauncherOfficial"
+            android:name=".ui.LauncherNythe"
             android:enabled="true"
             android:exported="true"
             android:icon="@mipmap/ic_launcher"

@@ -1338,7 +1338,7 @@ mod tests {
         assert_eq!(uniffi_alias_format_catalog().len(), 5);
         assert_eq!(uniffi_alias_note_color_catalog().len(), 6);
         assert_eq!(uniffi_app_icon_catalog().len(), 5);
-        assert_eq!(uniffi_app_icon_catalog()[0].key, "official_crimson");
+        assert_eq!(uniffi_app_icon_catalog()[0].key, "nythe_crimson");
         assert_eq!(uniffi_quick_note_presets().len(), 6);
         assert!(uniffi_validate_wildcard_suffix("abc12345".into()));
         assert_eq!(uniffi_activity_ring_segments(10, 5, 0, 5).len(), 3);

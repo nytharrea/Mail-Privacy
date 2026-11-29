@@ -117,7 +117,7 @@ class ThemeContrastUnitTest {
     @Test
     fun allAppIconPalettesMeetGraphicalContrastTarget() {
         assertTrue("Expected 5 selectable app icons", NytheAppIcon.entries.size == 5)
-        assertTrue("Default app icon must be Official Blue & Red", NytheAppIcon.fromKey(null) == NytheAppIcon.OFFICIAL_CRIMSON)
+        assertTrue("Default app icon must be Nythe Blue & Red", NytheAppIcon.fromKey(null) == NytheAppIcon.NYTHE_CRIMSON)
         for (icon in NytheAppIcon.entries) {
             for ((label, fg, bg) in listOf(
                 Triple("dark envelope", icon.darkEnvelope, icon.darkBg),

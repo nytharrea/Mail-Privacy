@@ -1,6 +1,6 @@
 # Third-Party Licenses & Notices
 
-**Nythe** (`dev.nythe.app`, [`nytharrea/Mail-Privacy`](https://github.com/nytharrea/Mail-Privacy)) is licensed under **GPL-3.0-only** ([`LICENSE`](LICENSE)). It bundles no proprietary binaries, no Google Play Services (`com.google.android.gms`), no analytics or telemetry SDKs, and no bundled font files (UI typography uses Android system sans-serif and monospace fonts).
+**Nythe** (`dev.nythe.app`, [`nytharrea/Nythe`](https://github.com/nytharrea/Nythe)) is licensed under **GPL-3.0-only** ([`LICENSE`](LICENSE)). It bundles no proprietary binaries, no Google Play Services (`com.google.android.gms`), no analytics or telemetry SDKs, and no bundled font files (UI typography uses Android system sans-serif and monospace fonts).
 
 Because `android-app/app/build.gradle.kts` excludes duplicate `/META-INF/{AL2.0,LGPL2.1}` files during APK packaging, third-party open-source attributions are documented here and in [`NOTICE`](NOTICE).
 

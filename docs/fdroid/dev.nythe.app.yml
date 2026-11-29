@@ -3,14 +3,14 @@ Categories:
   - Security
 License: GPL-3.0-only
 AuthorName: nytharrea
-SourceCode: https://github.com/nytharrea/Mail-Privacy
-IssueTracker: https://github.com/nytharrea/Mail-Privacy/issues
-Changelog: https://github.com/nytharrea/Mail-Privacy/releases
+SourceCode: https://github.com/nytharrea/Nythe
+IssueTracker: https://github.com/nytharrea/Nythe/issues
+Changelog: https://github.com/nytharrea/Nythe/releases
 
 AutoName: Nythe
 
 RepoType: git
-Repo: https://github.com/nytharrea/Mail-Privacy.git
+Repo: https://github.com/nytharrea/Nythe.git
 
 Builds:
   - versionName: 0.6.0

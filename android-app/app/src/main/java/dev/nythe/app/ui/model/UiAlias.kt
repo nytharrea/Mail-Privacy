@@ -112,7 +112,7 @@ val FilterUiState.sortFieldEnum: AliasSortField get() = AliasSortField.fromKey(s
 data class AuthUiState(
     val isLoggedIn: Boolean = false,
     val isWebSession: Boolean = false,
-    val baseUrl: String = "https://api.mailx.net",
+    val baseUrl: String = "",
     val loginMode: String = "credentials",
     val emailInput: String = "",
     val passwordInput: String = "",

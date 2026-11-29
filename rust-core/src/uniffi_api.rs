@@ -213,7 +213,7 @@ const KEY_BASE_URL: &str = "base_url";
 const KEY_ACCESS_KEY: &str = "access_key";
 const KEY_BEARER_TOKEN: &str = "bearer_token";
 const KEY_ACCOUNT_EMAIL: &str = "account_email";
-const DEFAULT_API_BASE_URL: &str = "https://api.mailx.net";
+const DEFAULT_API_BASE_URL: &str = "";
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct SessionSnapshot {
@@ -313,7 +313,7 @@ fn normalize_base_url(raw: &str) -> String {
         let stripped = trimmed.trim_end_matches('/');
         match stripped.to_ascii_lowercase().as_str() {
             "https://mailx.net" | "https://www.mailx.net" | "https://app.mailx.net" => {
-                DEFAULT_API_BASE_URL.to_string()
+                "https://api.mailx.net".to_string()
             }
             _ => stripped.to_string(),
         }
@@ -1963,7 +1963,7 @@ mod tests {
         assert!(saved.authenticated);
         assert!(!saved.is_web_session);
         assert_eq!(saved.capability, SessionCapability::AccessKeyLite);
-        assert_eq!(saved.base_url, DEFAULT_API_BASE_URL);
+        assert_eq!(saved.base_url, "https://api.mailx.net");
         assert_eq!(saved.account_email, "user@example.com");
         assert!(core.state().authenticated);
         assert_eq!(core.state().capability, SessionCapability::AccessKeyLite);

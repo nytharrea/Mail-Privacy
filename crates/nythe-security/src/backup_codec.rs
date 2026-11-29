@@ -29,7 +29,7 @@ pub const TAG_LEN: usize = 16;
 pub const HEADER_LEN: usize = 8 + 1 + 4 + SALT_LEN + NONCE_LEN; // 41 bytes
 pub const MAX_BACKUP_BYTES: usize = 16 * 1024 * 1024;
 pub const MAX_WATCHED_ALIASES: usize = 25;
-pub const DEFAULT_API_BASE_URL: &str = "https://api.mailx.net";
+pub const DEFAULT_API_BASE_URL: &str = "";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum BackupCodecError {
@@ -278,7 +278,7 @@ pub fn build_settings_backup_json(
         "accentPalette": opt_str(stored, "accent_palette_v3", "monochrome"),
         "aliasNoteColor": opt_str(stored, "alias_note_color_v1", "sky"),
         "startTab": opt_str(stored, "start_tab_v1", "aliases"),
-        "appIcon": opt_str(stored, "app_icon_v1", "official_crimson"),
+        "appIcon": opt_str(stored, "app_icon_v1", "nythe_crimson"),
         "expressiveMotionEnabled": opt_bool(stored, "expressive_motion_v6_enabled", true),
         "reducedMotionEnabled": opt_bool(stored, "reduced_motion_v1_enabled", false),
         "biometricEnabled": opt_bool(stored, "biometric_enabled", false),
@@ -330,7 +330,7 @@ pub fn plan_settings_backup_restore(
         .ok_or_else(|| BackupCodecError::InvalidFormat("Missing settings".into()))?;
 
     let base_url = opt_str(settings, "baseUrl", "");
-    if !base_url.starts_with("https://") || base_url.len() > 2048 {
+    if !base_url.is_empty() && (!base_url.starts_with("https://") || base_url.len() > 2048) {
         return Err(BackupCodecError::InvalidFormat("Invalid server URL".into()));
     }
 
@@ -437,7 +437,7 @@ pub fn plan_settings_backup_restore(
         },
         BackupPrefEntry {
             key: "app_icon_v1".into(),
-            value: BackupPrefValue::Text(opt_str(settings, "appIcon", "official_crimson")),
+            value: BackupPrefValue::Text(opt_str(settings, "appIcon", "nythe_crimson")),
         },
         BackupPrefEntry {
             key: "expressive_motion_v6_enabled".into(),
@@ -743,7 +743,7 @@ mod tests {
         assert!(!plan.entries.iter().any(|e| e.key == "bearer_token"));
         assert!(plan.entries.iter().any(|e| {
             e.key == "app_icon_v1"
-                && matches!(e.value, BackupPrefValue::Text(ref v) if v == "official_crimson")
+                && matches!(e.value, BackupPrefValue::Text(ref v) if v == "nythe_crimson")
         }));
     }
 

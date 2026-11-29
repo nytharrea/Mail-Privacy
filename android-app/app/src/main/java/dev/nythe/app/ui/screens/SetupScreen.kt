@@ -2,7 +2,6 @@ package dev.nythe.app.ui.screens
 
 import android.content.ClipboardManager
 import android.content.Context
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -55,7 +54,6 @@ fun SetupScreen(
     val semantics = LocalNytheSemanticColors.current
     var showSecret by remember { mutableStateOf(false) }
     var showResetPasswordDialog by remember { mutableStateOf(false) }
-    val isHosted = authState.baseUrl.contains("api.mailx.net") || authState.baseUrl.isBlank()
     val isCredentialsMode = authState.loginMode == "credentials"
     val cleanFieldColors = nytheTextFieldColors()
 
@@ -85,7 +83,7 @@ fun SetupScreen(
 
                 NytheCard(radius = 20.dp, containerColor = scheme.surfaceContainerLow, contentPadding = PaddingValues(18.dp), spacing = 12.dp) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                        Text("Instance & Authentication", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = scheme.onSurface)
+                        Text("Server & Authentication", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = scheme.onSurface)
                         Surface(
                             onClick = {
                                 val cb = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
@@ -103,17 +101,19 @@ fun SetupScreen(
                     }
 
                     NytheSegmentedControl(listOf("Email & Password", "Access Key"), if (isCredentialsMode) 0 else 1, { onLoginModeChange(if (it == 0) "credentials" else "access_key") })
-                    NytheSegmentedControl(listOf("Hosted Server", "Self-Hosted"), if (isHosted) 0 else 1, {
-                        if (it == 0) onBaseUrlChange("https://api.mailx.net") else if (isHosted) onBaseUrlChange("https://")
-                    }, compact = true)
 
-                    AnimatedVisibility(visible = !isHosted) {
-                        OutlinedTextField(
-                            value = authState.baseUrl, onValueChange = onBaseUrlChange, label = { Text("Self-Hosted Server URL") },
-                            leadingIcon = { Icon(NytheIcons.Server, null) }, singleLine = true, shape = RoundedCornerShape(16.dp), colors = cleanFieldColors,
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Next), modifier = Modifier.fillMaxWidth()
-                        )
-                    }
+                    OutlinedTextField(
+                        value = authState.baseUrl,
+                        onValueChange = onBaseUrlChange,
+                        label = { Text("Server URL") },
+                        placeholder = { Text("https://api.example.com") },
+                        leadingIcon = { Icon(NytheIcons.Server, null) },
+                        singleLine = true,
+                        shape = RoundedCornerShape(16.dp),
+                        colors = cleanFieldColors,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Next),
+                        modifier = Modifier.fillMaxWidth()
+                    )
 
                     if (isCredentialsMode) {
                         OutlinedTextField(
@@ -169,7 +169,7 @@ fun SetupScreen(
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Icon(NytheIcons.Globe, null, tint = semantics.relay, modifier = Modifier.size(16.dp))
-                            Text(authState.baseUrl.ifBlank { "https://api.mailx.net" }, fontSize = 12.sp, color = scheme.onSurfaceVariant)
+                            Text(authState.baseUrl.ifBlank { "Enter your server URL to connect" }, fontSize = 12.sp, color = scheme.onSurfaceVariant)
                         }
                         Text("Zero-knowledge memory drop", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = semantics.forwarded)
                     }

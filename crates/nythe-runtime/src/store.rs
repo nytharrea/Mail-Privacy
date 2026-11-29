@@ -413,7 +413,7 @@ impl AppStore {
                 "sky",
             )),
             start_tab_key: normalize_start_tab(&read_str_or(store, KEY_START_TAB, "aliases")),
-            app_icon_key: normalize_app_icon(&read_str_or(store, KEY_APP_ICON, "official_crimson")),
+            app_icon_key: normalize_app_icon(&read_str_or(store, KEY_APP_ICON, "nythe_crimson")),
             expressive_motion_enabled: read_bool_or(store, KEY_EXPRESSIVE_MOTION, false),
             reduced_motion_enabled: read_bool_or(store, KEY_REDUCED_MOTION, false),
         };
@@ -684,6 +684,14 @@ impl AppStore {
     ) -> ActionOutcome {
         let clean_email = email.trim();
         let clean_url = normalize_api_base_url(base_url);
+        if clean_url.is_empty() {
+            return self.err_outcome(
+                "Server URL is required (e.g. https://api.example.com)",
+                None,
+                false,
+                false,
+            );
+        }
         if clean_email.is_empty() || password.is_empty() {
             return self.err_outcome("Email and password are required", None, false, false);
         }
@@ -741,10 +749,18 @@ impl AppStore {
         access_key: &str,
     ) -> ActionOutcome {
         let clean_key = access_key.trim();
+        let clean_url = normalize_api_base_url(base_url);
+        if clean_url.is_empty() {
+            return self.err_outcome(
+                "Server URL is required (e.g. https://api.example.com)",
+                None,
+                false,
+                false,
+            );
+        }
         if let Err(err) = validate_access_key(clean_key) {
             return self.err_outcome(err, None, false, false);
         }
-        let clean_url = normalize_api_base_url(base_url);
         #[cfg(feature = "network")]
         {
             let client = match nythe_network::NytheClient::new(&clean_url, true) {
@@ -793,6 +809,15 @@ impl AppStore {
 
     pub fn passkey_login_begin(&self, base_url: &str, email: &str) -> PasskeyBeginOutcome {
         let clean_url = normalize_api_base_url(base_url);
+        if clean_url.is_empty() {
+            return PasskeyBeginOutcome {
+                ok: false,
+                options_json: String::new(),
+                ceremony_cookie: String::new(),
+                discoverable: true,
+                error: Some("Server URL is required (e.g. https://api.example.com)".into()),
+            };
+        }
         #[cfg(feature = "network")]
         {
             let client = match nythe_network::NytheClient::new(&clean_url, true) {
@@ -858,6 +883,14 @@ impl AppStore {
         fallback_email: &str,
     ) -> ActionOutcome {
         let clean_url = normalize_api_base_url(base_url);
+        if clean_url.is_empty() {
+            return self.err_outcome(
+                "Server URL is required (e.g. https://api.example.com)",
+                None,
+                false,
+                false,
+            );
+        }
         #[cfg(feature = "network")]
         {
             let client = match nythe_network::NytheClient::new(&clean_url, true) {
@@ -1115,10 +1148,18 @@ impl AppStore {
 
     pub fn initiate_password_reset(&self, base_url: &str, email: &str) -> ActionOutcome {
         let clean = email.trim();
+        let clean_url = normalize_api_base_url(base_url);
+        if clean_url.is_empty() {
+            return self.err_outcome(
+                "Server URL is required (e.g. https://api.example.com)",
+                None,
+                false,
+                false,
+            );
+        }
         if clean.is_empty() {
             return self.err_outcome("Enter your account email address", None, false, false);
         }
-        let clean_url = normalize_api_base_url(base_url);
         #[cfg(feature = "network")]
         {
             let client = match nythe_network::NytheClient::new(&clean_url, true) {
@@ -1153,6 +1194,14 @@ impl AppStore {
         new_password: &str,
     ) -> ActionOutcome {
         let clean_url = normalize_api_base_url(base_url);
+        if clean_url.is_empty() {
+            return self.err_outcome(
+                "Server URL is required (e.g. https://api.example.com)",
+                None,
+                false,
+                false,
+            );
+        }
         #[cfg(feature = "network")]
         {
             let client = match nythe_network::NytheClient::new(&clean_url, true) {
@@ -3051,11 +3100,11 @@ mod tests {
         assert_eq!(booted.shell.route, Route::Aliases);
         assert_eq!(booted.theme.app_icon_key, "turkish_turquoise");
 
-        // Unknown/legacy stored app_icon_v1 values safely normalize to the default official_crimson icon
+        // Unknown/legacy stored app_icon_v1 values safely normalize to the default nythe_crimson icon
         kv.put_string(KEY_APP_ICON, "legacy_vault_shield").unwrap();
         let mut fallback = AppStore::new();
         let hydrated_fallback = fallback.hydrate_from_store(&kv);
-        assert_eq!(hydrated_fallback.theme.app_icon_key, "official_crimson");
+        assert_eq!(hydrated_fallback.theme.app_icon_key, "nythe_crimson");
 
         // Updating with an invalid icon key persists the normalized default rather than garbage
         let normalized = fallback.update_theme_pref(
@@ -3070,10 +3119,10 @@ mod tests {
             None,
             None,
         );
-        assert_eq!(normalized.theme.app_icon_key, "official_crimson");
+        assert_eq!(normalized.theme.app_icon_key, "nythe_crimson");
         assert_eq!(
             kv.get_string(KEY_APP_ICON).unwrap().as_deref(),
-            Some("official_crimson")
+            Some("nythe_crimson")
         );
     }
 
@@ -3183,6 +3232,18 @@ mod tests {
     fn input_validations_reject_empty_credentials_and_reset_email_offline() {
         let kv = TestKv::default();
         let mut store = AppStore::new();
+
+        let missing_url_login = store.login_with_password(&kv, "  ", "u@example.com", "pw", "");
+        assert!(!missing_url_login.ok);
+        assert!(missing_url_login.error.unwrap().contains("Server URL"));
+
+        let missing_url_key = store.login_with_access_key(&kv, "", "valid_access_key_1234567890");
+        assert!(!missing_url_key.ok);
+        assert!(missing_url_key.error.unwrap().contains("Server URL"));
+
+        let missing_url_passkey = store.passkey_login_begin("", "u@example.com");
+        assert!(!missing_url_passkey.ok);
+        assert!(missing_url_passkey.error.unwrap().contains("Server URL"));
 
         let empty_login = store.login_with_password(&kv, "https://api.mailx.net", " ", "", "");
         assert!(!empty_login.ok);

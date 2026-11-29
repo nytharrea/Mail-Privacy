@@ -203,7 +203,7 @@ class SecurePrefsManager private constructor(
         internal fun createSerializer(aead: Aead): Serializer<JSONObject> =
             EncryptedJsonSerializer(aead)
 
-        const val DEFAULT_API_BASE_URL = "https://api.mailx.net"
+        const val DEFAULT_API_BASE_URL = ""
         val DEFAULT_SHARED_DOMAINS = listOf(
             "mailx.net", "zeropost.net", "mailshift.net",
             "layermail.net", "ambox.net", "spotsend.com"

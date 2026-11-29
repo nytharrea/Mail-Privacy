@@ -32,7 +32,7 @@ enum class NytheAppIcon(
     val darkBg: Color, val darkEnvelope: Color, val darkLeftAccent: Color, val darkSlash: Color,
     val lightBg: Color, val lightEnvelope: Color, val lightLeftAccent: Color, val lightSlash: Color
 ) {
-    OFFICIAL_CRIMSON("official_crimson", "Official Blue & Red", "Official", "ui.LauncherOfficial",
+    NYTHE_CRIMSON("nythe_crimson", "Nythe Blue & Red", "Nythe", "ui.LauncherNythe",
         Color(0xFF0B1018), Color(0xFFEBF2FF), Color(0xFF398FE6), Color(0xFFEB2534),
         Color(0xFFFFFFFF), Color(0xFF152236), Color(0xFF1E6FD9), Color(0xFFCC1624)),
     TURKISH_TURQUOISE("turkish_turquoise", "Turkish Turquoise", "Turquoise", "ui.LauncherTurkishTurquoise",
@@ -50,7 +50,7 @@ enum class NytheAppIcon(
 
     companion object {
         fun fromKey(raw: String?): NytheAppIcon =
-            entries.firstOrNull { it.key.equals(raw?.trim(), ignoreCase = true) } ?: OFFICIAL_CRIMSON
+            entries.firstOrNull { it.key.equals(raw?.trim(), ignoreCase = true) } ?: NYTHE_CRIMSON
     }
 }
 
