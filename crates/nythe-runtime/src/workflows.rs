@@ -294,8 +294,8 @@ pub fn read_reverse_alias_bootstrap(store: &dyn KeyValueStore) -> ReverseAliasBo
     ReverseAliasBootstrap {
         dark_mode_mode: read_i32_or(store, KEY_DARK_MODE, -1),
         dynamic_color_enabled: read_bool_or(store, KEY_DYNAMIC_COLOR, false),
-        amoled_dark_enabled: read_bool_or(store, KEY_AMOLED_DARK, false),
-        accent_palette_key: read_str_or(store, KEY_ACCENT_PALETTE, "monochrome"),
+        amoled_dark_enabled: read_bool_or(store, KEY_AMOLED_DARK, true),
+        accent_palette_key: read_str_or(store, KEY_ACCENT_PALETTE, "turkish_turquoise"),
         default_domain,
         default_alias,
         available_aliases: aliases,

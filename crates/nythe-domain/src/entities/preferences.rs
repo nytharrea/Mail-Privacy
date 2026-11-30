@@ -21,8 +21,8 @@ impl Default for ThemePreferences {
         Self {
             dark_mode_mode: 1,
             dynamic_color_enabled: false,
-            amoled_dark_enabled: false,
-            accent_palette_key: "monochrome".to_string(),
+            amoled_dark_enabled: true,
+            accent_palette_key: "turkish_turquoise".to_string(),
             alias_note_color_key: "sky".to_string(),
             start_tab_key: "aliases".to_string(),
             app_icon_key: "nythe_crimson".to_string(),

@@ -60,7 +60,7 @@ class ThemeContrastUnitTest {
     @Test
     fun allAmoledAccentSchemesMeetEveryWcagContrastTarget() {
         for (accent in NytheAccentPalette.entries) {
-            verifyAllPairs("AMOLED/${accent.key}", carbonSlateAmoledColorScheme(carbonSlateDarkColorScheme(accent)), carbonSlateDarkSemanticColors())
+            verifyAllPairs("AMOLED/${accent.key}", carbonSlateAmoledColorScheme(carbonSlateDarkColorScheme(accent), accent), carbonSlateDarkSemanticColors())
         }
     }
 
@@ -90,6 +90,28 @@ class ThemeContrastUnitTest {
                 val ratio = contrastRatio(fg, bg)
                 assertTrue("AppIcon/${icon.key} $label contrast %.2f is below 3.0".format(ratio), ratio >= 3.0)
             }
+        }
+    }
+
+    @Test
+    fun appIconsSyncToExpectedSignaturePalettes() {
+        assertTrue(NytheAccentPalette.entries.size == 5)
+        assertTrue(NytheAccentPalette.forAppIcon(NytheAppIcon.NYTHE_CRIMSON) == NytheAccentPalette.NYTHE_BLUE)
+        assertTrue(NytheAccentPalette.forAppIcon(NytheAppIcon.TURKISH_TURQUOISE) == NytheAccentPalette.TURKISH_TURQUOISE)
+        assertTrue(NytheAccentPalette.forAppIcon(NytheAppIcon.ICE_TURQUOISE_RED) == NytheAccentPalette.ICE_TURQUOISE)
+        assertTrue(NytheAccentPalette.forAppIcon(NytheAppIcon.IZNIK_NIGHT) == NytheAccentPalette.IZNIK_NIGHT)
+        assertTrue(NytheAccentPalette.forAppIcon(NytheAppIcon.CLASSIC_CARBON) == NytheAccentPalette.CLASSIC_CARBON)
+    }
+
+    @Test
+    fun privacyRuleTemplatesExposeThreeValidPresets() {
+        val templates = dev.nythe.app.core.uniffi.uniffiPrivacyRuleTemplates()
+        assertTrue("Expected 3 rule templates, got ${templates.size}", templates.size == 3)
+        for (tpl in templates) {
+            assertTrue("Template ${tpl.key} missing title", tpl.title.isNotBlank())
+            assertTrue("Template ${tpl.key} missing ruleName", tpl.ruleName.isNotBlank())
+            assertTrue("Template ${tpl.key} missing conditions", tpl.conditions.isNotEmpty())
+            assertTrue("Template ${tpl.key} missing actions", tpl.actions.isNotEmpty())
         }
     }
 }

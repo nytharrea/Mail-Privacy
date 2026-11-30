@@ -378,6 +378,96 @@ pub fn default_alias_format_options() -> Vec<CatalogEntry> {
         .collect()
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RuleTemplateConditionSpec {
+    pub condition_type: String,
+    pub match_type: String,
+    pub values: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RuleTemplateActionSpec {
+    pub action_type: String,
+    pub value: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RuleTemplateSpec {
+    pub key: String,
+    pub title: String,
+    pub subtitle: String,
+    pub rule_name: String,
+    pub operator: String,
+    pub conditions: Vec<RuleTemplateConditionSpec>,
+    pub actions: Vec<RuleTemplateActionSpec>,
+}
+
+/// Curated 1-tap privacy rule templates displayed in contextual empty states.
+pub fn privacy_rule_templates() -> Vec<RuleTemplateSpec> {
+    vec![
+        RuleTemplateSpec {
+            key: "block_marketing_newsletters".into(),
+            title: "Block Marketing Newsletters".into(),
+            subtitle: "Mailing list messages → Block automatically".into(),
+            rule_name: "Block Marketing Newsletters".into(),
+            operator: "AND".into(),
+            conditions: vec![RuleTemplateConditionSpec {
+                condition_type: "is_mailing_list".into(),
+                match_type: String::new(),
+                values: Vec::new(),
+            }],
+            actions: vec![RuleTemplateActionSpec {
+                action_type: "block".into(),
+                value: String::new(),
+            }],
+        },
+        RuleTemplateSpec {
+            key: "strip_wildcard_attachments".into(),
+            title: "Strip Wildcard Attachments".into(),
+            subtitle: "Wildcard alias + attachments → Remove attachments".into(),
+            rule_name: "Strip Wildcard Attachments".into(),
+            operator: "AND".into(),
+            conditions: vec![
+                RuleTemplateConditionSpec {
+                    condition_type: "alias_is_wildcard".into(),
+                    match_type: String::new(),
+                    values: Vec::new(),
+                },
+                RuleTemplateConditionSpec {
+                    condition_type: "has_attachments".into(),
+                    match_type: String::new(),
+                    values: Vec::new(),
+                },
+            ],
+            actions: vec![RuleTemplateActionSpec {
+                action_type: "remove_attachments".into(),
+                value: String::new(),
+            }],
+        },
+        RuleTemplateSpec {
+            key: "tag_finance_alerts".into(),
+            title: "Tag Finance & Bank Alerts".into(),
+            subtitle: "Invoice/statement/payment subject → Tag subject".into(),
+            rule_name: "Tag Finance Alerts".into(),
+            operator: "AND".into(),
+            conditions: vec![RuleTemplateConditionSpec {
+                condition_type: "subject".into(),
+                match_type: "contains".into(),
+                values: vec![
+                    "invoice".into(),
+                    "statement".into(),
+                    "payment".into(),
+                    "security alert".into(),
+                ],
+            }],
+            actions: vec![RuleTemplateActionSpec {
+                action_type: "replace_subject".into(),
+                value: "[Finance] Alert".into(),
+            }],
+        },
+    ]
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -406,5 +496,21 @@ mod tests {
         assert_eq!(pause_duration_units().len(), 3);
         assert_eq!(dark_mode_options().len(), 3);
         assert_eq!(default_alias_format_options().len(), 3);
+        let templates = privacy_rule_templates();
+        assert_eq!(templates.len(), 3);
+        let catalog = build_rule_catalog();
+        for tpl in &templates {
+            assert!(!tpl.conditions.is_empty());
+            assert!(!tpl.actions.is_empty());
+            for c in &tpl.conditions {
+                assert!(catalog
+                    .condition_types
+                    .iter()
+                    .any(|e| e.key == c.condition_type));
+            }
+            for a in &tpl.actions {
+                assert!(catalog.action_types.iter().any(|e| e.key == a.action_type));
+            }
+        }
     }
 }

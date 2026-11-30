@@ -4,8 +4,10 @@ import android.os.Build
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -13,9 +15,13 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.nythe.app.core.uniffi.*
@@ -95,81 +101,36 @@ fun SettingsTab(
         else -> Unit
     }
 
+    var showAppearanceStudio by remember { mutableStateOf(false) }
+
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 40.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        item(key = "header_appearance") { NytheSectionHeader("Appearance & Display") }
-        item(key = "group_appearance") {
-            val palettes = NytheAccentPalette.entries
+        item(key = "header_appearance") { NytheSectionHeader("Appearance & Theme") }
+        item(key = "group_appearance_entry") {
             val currentIcon = themeState.appIcon
             val currentNote = themeState.aliasNoteColor
-            val noteTint = if (isDarkTheme) currentNote.dark else currentNote.light
-            NytheSettingsGroupCard {
-                Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                        Text("Color Mode", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = scheme.onSurface)
-                        Text(labels.modeSummary, style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant)
+            val surfaceLabel = if (isDarkTheme && themeState.amoledDarkEnabled) "AMOLED" else labels.modeSummary
+            val accentLabel = if (themeState.dynamicColorEnabled && supportsDynamic) "Dynamic" else themeState.accentPalette.label
+            NytheCard(
+                radius = 18.dp,
+                containerColor = scheme.surfaceContainerLow,
+                borderColor = scheme.primary.copy(alpha = 0.38f),
+                onClick = { showAppearanceStudio = true },
+                contentPadding = PaddingValues(14.dp),
+                spacing = 0.dp
+            ) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    NytheBrandEmblem(size = 44.dp, appIcon = currentIcon, useDarkTile = true)
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text("Theme Studio & App Icon", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = scheme.onSurface)
+                        Text(
+                            "$accentLabel · $surfaceLabel · ${currentNote.label} notes",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = scheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
-                    NytheSegmentedControl(colorModes.map { it.second }, colorModes.indexOfFirst { it.first == themeState.darkModeMode }.coerceAtLeast(0), { onUpdateDarkModeMode(colorModes[it].first) }, compact = true)
-                }
-                NytheGroupDivider(false)
-                Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                        Text("Accent Palette", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = scheme.onSurface)
-                        Text(if (themeState.dynamicColorEnabled && supportsDynamic) "Dynamic Override" else themeState.accentPalette.label, style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant)
-                    }
-                    NytheSegmentedControl(listOf("Monochrome", "Cobalt", "Copper"), palettes.indexOf(themeState.accentPalette).coerceAtLeast(0), {
-                        if (themeState.dynamicColorEnabled) onToggleDynamicColor(false)
-                        onUpdateAccentPalette(palettes[it])
-                    }, compact = true)
-                }
-                NytheGroupDivider(false)
-                Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text("App Icon", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = scheme.onSurface)
-                            Text(currentIcon.label, style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant)
-                        }
-                        Surface(onClick = onReplaySplash, shape = RoundedCornerShape(999.dp), color = scheme.surfaceContainerHigh) {
-                            Row(Modifier.padding(horizontal = 10.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Icon(NytheIcons.Play, "Preview splash animation", tint = scheme.primary, modifier = Modifier.size(13.dp))
-                                Text("Preview", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = scheme.onSurface)
-                            }
-                        }
-                    }
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        NytheAppIcon.entries.forEach { opt ->
-                            val sel = opt == currentIcon
-                            Column(Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).clickable { onUpdateAppIcon(opt) }.padding(vertical = 4.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                                Box(Modifier.size(52.dp).clip(RoundedCornerShape(15.dp)).border(if (sel) 2.25.dp else 0.75.dp, if (sel) scheme.primary else scheme.outlineVariant, RoundedCornerShape(15.dp)).padding(3.dp), contentAlignment = Alignment.Center) {
-                                    NytheBrandEmblem(size = 46.dp, appIcon = opt, useDarkTile = true)
-                                    if (sel) Box(Modifier.align(Alignment.BottomEnd).size(16.dp).clip(CircleShape).background(scheme.primary), contentAlignment = Alignment.Center) {
-                                        Icon(NytheIcons.Check, opt.label, tint = scheme.onPrimary, modifier = Modifier.size(11.dp))
-                                    }
-                                }
-                                Text(opt.shortLabel, fontSize = 12.sp, fontWeight = if (sel) FontWeight.SemiBold else FontWeight.Normal, color = if (sel) scheme.onSurface else scheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
-                            }
-                        }
-                    }
-                }
-                NytheGroupDivider(false)
-                Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                        Text("Alias Note Color", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = scheme.onSurface)
-                        NythePillBadge(currentNote.label, noteTint.copy(alpha = 0.16f), noteTint)
-                    }
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                        NytheAliasNoteColor.entries.forEach { opt ->
-                            val sw = if (isDarkTheme) opt.dark else opt.light; val sel = opt == currentNote
-                            Box(Modifier.size(48.dp).clip(CircleShape).clickable { onUpdateAliasNoteColor(opt) }, contentAlignment = Alignment.Center) {
-                                Box(Modifier.size(30.dp).clip(CircleShape).background(sw).border(if (sel) 2.5.dp else 1.dp, if (sel) scheme.onSurface else scheme.outlineVariant, CircleShape), contentAlignment = Alignment.Center) {
-                                    if (sel) Icon(NytheIcons.Check, opt.label, tint = if (isDarkTheme) scheme.surface else scheme.onPrimary, modifier = Modifier.size(16.dp))
-                                }
-                            }
-                        }
-                    }
-                }
-                schema.appearanceSwitches.forEachIndexed { idx, row ->
-                    NytheGroupDivider(idx > 0)
-                    NytheSchemaRow(row, onSwitchChange = { handleSwitch(row.actionKey, it) })
+                    Icon(NytheIcons.ChevronRight, "Open Theme Studio", tint = scheme.primary, modifier = Modifier.size(18.dp))
                 }
             }
         }
@@ -231,5 +192,250 @@ fun SettingsTab(
             }
         }
         "unsubscribe_behaviour" -> NytheOptionPickerDialog("List-Unsubscribe Action", "Choose how List-Unsubscribe headers are processed in forwarded emails.", NytheRuleCatalog.unsubscribeBehaviours, defaultsState.unsubscribeBehaviour, { onUpdateUnsubscribeBehaviour(it); activeDialog = null }, { activeDialog = null })
+    }
+
+    if (showAppearanceStudio) {
+        AppearanceStudioBottomSheet(
+            themeState = themeState,
+            isDarkTheme = isDarkTheme,
+            supportsDynamic = supportsDynamic,
+            modeSummary = labels.modeSummary,
+            colorModes = colorModes,
+            appearanceSwitches = schema.appearanceSwitches,
+            onUpdateDarkModeMode = onUpdateDarkModeMode,
+            onUpdateAppIcon = onUpdateAppIcon,
+            onUpdateAccentPalette = onUpdateAccentPalette,
+            onUpdateAliasNoteColor = onUpdateAliasNoteColor,
+            onSwitchChange = ::handleSwitch,
+            onReplaySplash = {
+                showAppearanceStudio = false
+                onReplaySplash()
+            },
+            onDismiss = { showAppearanceStudio = false }
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun AppearanceStudioBottomSheet(
+    themeState: ThemeUiState,
+    isDarkTheme: Boolean,
+    supportsDynamic: Boolean,
+    modeSummary: String,
+    colorModes: List<Pair<Int, String>>,
+    appearanceSwitches: List<ActionRowSchemaRecord>,
+    onUpdateDarkModeMode: (Int) -> Unit,
+    onUpdateAppIcon: (NytheAppIcon) -> Unit,
+    onUpdateAccentPalette: (NytheAccentPalette) -> Unit,
+    onUpdateAliasNoteColor: (NytheAliasNoteColor) -> Unit,
+    onSwitchChange: (String, Boolean) -> Unit,
+    onReplaySplash: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val scheme = MaterialTheme.colorScheme
+    val semantics = LocalNytheSemanticColors.current
+    val currentIcon = themeState.appIcon
+    val currentNote = themeState.aliasNoteColor
+    val noteTint = if (isDarkTheme) currentNote.dark else currentNote.light
+    val surfaceLabel = if (isDarkTheme && themeState.amoledDarkEnabled) "AMOLED" else modeSummary
+    val activeAccentLabel = if (themeState.dynamicColorEnabled && supportsDynamic) "Dynamic" else themeState.accentPalette.label
+    val paletteSwatches = remember(isDarkTheme) {
+        NytheAccentPalette.entries.associateWith { opt ->
+            argbColor(uniffiResolveThemeTokens(isDarkTheme, false, opt.key).colors.primary)
+        }
+    }
+
+    NytheSheetScaffold(
+        title = "Theme Studio",
+        subtitle = "Live preview across AMOLED, icons & notes",
+        onDismiss = onDismiss,
+        trailingHeaderContent = {
+            Surface(
+                onClick = onReplaySplash,
+                shape = RoundedCornerShape(999.dp),
+                color = scheme.surfaceContainerHigh,
+                border = androidx.compose.foundation.BorderStroke(0.75.dp, scheme.outlineVariant)
+            ) {
+                Row(
+                    Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    Icon(NytheIcons.Play, null, tint = scheme.primary, modifier = Modifier.size(13.dp))
+                    Text("Splash", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold, color = scheme.onSurface)
+                }
+            }
+        }
+    ) {
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            NytheCard(
+                radius = 18.dp,
+                containerColor = scheme.surface,
+                borderColor = scheme.primary.copy(alpha = 0.45f),
+                contentPadding = PaddingValues(13.dp),
+                spacing = 10.dp
+            ) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    NytheBrandEmblem(size = 34.dp, appIcon = currentIcon, useDarkTile = isDarkTheme)
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                        Text("Nythe Live Preview", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = scheme.onSurface)
+                        Text("$activeAccentLabel · $surfaceLabel", style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    NythePillBadge("Active", scheme.primaryContainer, scheme.onPrimaryContainer)
+                }
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = scheme.surfaceContainerLow,
+                    border = androidx.compose.foundation.BorderStroke(0.75.dp, scheme.outlineVariant.copy(alpha = 0.7f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Box(Modifier.size(8.dp).clip(CircleShape).background(semantics.statusActive))
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(
+                                buildAnnotatedString {
+                                    withStyle(SpanStyle(scheme.onSurface, 13.5.sp, FontWeight.SemiBold, fontFamily = FontFamily.Monospace)) { append("flight.booking") }
+                                    withStyle(SpanStyle(scheme.primary.copy(alpha = 0.88f), 12.5.sp, FontWeight.Medium, fontFamily = FontFamily.Monospace)) { append("@nythe.net") }
+                                },
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Surface(shape = RoundedCornerShape(6.dp), color = noteTint.copy(alpha = 0.16f)) {
+                                Text("Travel · ${currentNote.label} note", fontSize = 11.5.sp, fontWeight = FontWeight.Medium, color = noteTint, modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp))
+                            }
+                        }
+                        Text("14", style = NytheMonoCounterStyle, color = scheme.onSurfaceVariant)
+                        Box(
+                            Modifier.size(32.dp).clip(CircleShape).background(scheme.primaryContainer.copy(alpha = 0.45f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(NytheIcons.Copy, null, tint = scheme.primary, modifier = Modifier.size(16.dp))
+                        }
+                    }
+                }
+            }
+
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Color Mode", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = scheme.onSurface)
+                val selectedIdx = colorModes.indexOfFirst { it.first == themeState.darkModeMode }.coerceAtLeast(0)
+                NytheSegmentedControl(
+                    options = colorModes.map { it.second },
+                    selectedIndex = selectedIdx,
+                    onSelect = { idx -> onUpdateDarkModeMode(colorModes[idx].first) },
+                    compact = true
+                )
+            }
+
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Text("App Icon", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = scheme.onSurface)
+                    Text("Syncs signature palette", style = MaterialTheme.typography.labelSmall, color = scheme.onSurfaceVariant)
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    NytheAppIcon.entries.forEach { opt ->
+                        val sel = opt == currentIcon
+                        Column(
+                            Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(14.dp))
+                                .clickable { onUpdateAppIcon(opt) }
+                                .padding(vertical = 4.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            Box(
+                                Modifier
+                                    .size(50.dp)
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .border(if (sel) 2.25.dp else 0.75.dp, if (sel) scheme.primary else scheme.outlineVariant, RoundedCornerShape(14.dp))
+                                    .padding(3.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                NytheBrandEmblem(size = 44.dp, appIcon = opt, useDarkTile = true)
+                                if (sel) {
+                                    Box(
+                                        Modifier.align(Alignment.BottomEnd).size(16.dp).clip(CircleShape).background(scheme.primary),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(NytheIcons.Check, opt.label, tint = scheme.onPrimary, modifier = Modifier.size(11.dp))
+                                    }
+                                }
+                            }
+                            Text(
+                                opt.shortLabel,
+                                fontSize = 11.5.sp,
+                                fontWeight = if (sel) FontWeight.SemiBold else FontWeight.Normal,
+                                color = if (sel) scheme.onSurface else scheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                textAlign = TextAlign.Center
+                            )
+                        }
+                    }
+                }
+            }
+
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Text("Signature Palette", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = scheme.onSurface)
+                    NythePillBadge(activeAccentLabel, scheme.primaryContainer, scheme.onPrimaryContainer)
+                }
+                Row(
+                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    NytheAccentPalette.entries.forEach { opt ->
+                        val selected = !themeState.dynamicColorEnabled && opt == themeState.accentPalette
+                        val swatchColor = paletteSwatches[opt] ?: scheme.primary
+                        FilterChip(
+                            selected = selected,
+                            onClick = { onUpdateAccentPalette(opt) },
+                            shape = RoundedCornerShape(10.dp),
+                            leadingIcon = {
+                                Box(Modifier.size(10.dp).clip(CircleShape).background(swatchColor))
+                            },
+                            label = { Text(opt.label, fontSize = 12.sp, maxLines = 1) }
+                        )
+                    }
+                }
+            }
+
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Text("Alias Note Color", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = scheme.onSurface)
+                    NythePillBadge(currentNote.label, noteTint.copy(alpha = 0.16f), noteTint)
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    NytheAliasNoteColor.entries.forEach { opt ->
+                        val sw = if (isDarkTheme) opt.dark else opt.light
+                        val sel = opt == currentNote
+                        Box(Modifier.size(44.dp).clip(CircleShape).clickable { onUpdateAliasNoteColor(opt) }, contentAlignment = Alignment.Center) {
+                            Box(
+                                Modifier
+                                    .size(30.dp)
+                                    .clip(CircleShape)
+                                    .background(sw)
+                                    .border(if (sel) 2.5.dp else 1.dp, if (sel) scheme.onSurface else scheme.outlineVariant, CircleShape),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                if (sel) Icon(NytheIcons.Check, opt.label, tint = if (isDarkTheme) scheme.surface else scheme.onPrimary, modifier = Modifier.size(16.dp))
+                            }
+                        }
+                    }
+                }
+            }
+
+            NytheSettingsGroupCard {
+                appearanceSwitches.forEachIndexed { idx, row ->
+                    if (idx > 0) NytheGroupDivider()
+                    NytheSchemaRow(row, onSwitchChange = { onSwitchChange(row.actionKey, it) })
+                }
+            }
+        }
     }
 }

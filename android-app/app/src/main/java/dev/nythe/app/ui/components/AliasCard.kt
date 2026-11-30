@@ -91,8 +91,8 @@ fun AliasCard(
     val showSecondLine = (isPinned && !isDeleted) || description.isNotEmpty() || status.inlineTag != null || forwards > 0 || blocks > 0
     val anim = if (reducedMotion) snap<Color>() else tween(140)
     val rowBg by animateColorAsState(if (isSelected) scheme.primaryContainer.copy(alpha = 0.45f) else scheme.surfaceContainerLow, anim, label = "abg")
-    val actionBg by animateColorAsState(if (justCopied) semantic.forwardedContainer else Color.Transparent, anim, label = "cbg")
-    val actionTint by animateColorAsState(if (justCopied) semantic.onForwardedContainer else scheme.onSurfaceVariant, anim, label = "ctint")
+    val actionBg by animateColorAsState(if (justCopied) scheme.primary else Color.Transparent, anim, label = "cbg")
+    val actionTint by animateColorAsState(if (justCopied) scheme.onPrimary else scheme.onSurfaceVariant, anim, label = "ctint")
 
     val rowBody: @Composable () -> Unit = {
         Row(
@@ -119,15 +119,22 @@ fun AliasCard(
                 Text(
                     buildAnnotatedString {
                         val dec = if (isDeleted) TextDecoration.LineThrough else null
-                        withStyle(SpanStyle(if (isEnabled && !isDeleted) scheme.onSurface else scheme.onSurfaceVariant, 14.sp, FontWeight.Medium, fontFamily = FontFamily.Monospace, textDecoration = dec)) { append(local) }
-                        if (domain.isNotEmpty()) withStyle(SpanStyle(if (isDeleted) scheme.outline else scheme.onSurfaceVariant, 13.sp, FontWeight.Normal, fontFamily = FontFamily.Monospace, textDecoration = dec)) { append("@"); append(domain) }
+                        withStyle(SpanStyle(if (isEnabled && !isDeleted) scheme.onSurface else scheme.onSurfaceVariant, 14.sp, FontWeight.SemiBold, fontFamily = FontFamily.Monospace, textDecoration = dec)) { append(local) }
+                        if (domain.isNotEmpty()) {
+                            val domainTint = when {
+                                isDeleted -> scheme.outline
+                                isEnabled -> scheme.primary.copy(alpha = 0.88f)
+                                else -> scheme.onSurfaceVariant
+                            }
+                            withStyle(SpanStyle(domainTint, 13.sp, FontWeight.Medium, fontFamily = FontFamily.Monospace, textDecoration = dec)) { append("@"); append(domain) }
+                        }
                     },
                     style = NytheAddressStyle, maxLines = 1, overflow = TextOverflow.Ellipsis
                 )
                 if (showSecondLine) {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                         Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            if (isPinned && !isDeleted) Icon(NytheIcons.Pin, "Pinned", tint = scheme.onSurfaceVariant, modifier = Modifier.size(12.dp))
+                            if (isPinned && !isDeleted) Icon(NytheIcons.Pin, "Pinned", tint = scheme.primary, modifier = Modifier.size(12.dp))
                             if (description.isNotEmpty()) {
                                 Surface(shape = RoundedCornerShape(6.dp), color = if (isDeleted) scheme.surfaceContainerHigh else noteColor.copy(alpha = 0.15f), modifier = Modifier.weight(1f, false)) {
                                     Text(description, fontSize = 12.sp, fontWeight = FontWeight.Medium, color = if (isDeleted) scheme.onSurfaceVariant else noteColor, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp))
@@ -180,7 +187,7 @@ fun AliasCard(
                 val dir = state.dismissDirection
                 val (bg, fg) = when (dir) {
                     SwipeToDismissBoxValue.StartToEnd -> scheme.primaryContainer to scheme.onPrimaryContainer
-                    SwipeToDismissBoxValue.EndToStart -> if (isEnabled) semantic.pausedContainer to semantic.onPausedContainer else semantic.forwardedContainer to semantic.onForwardedContainer
+                    SwipeToDismissBoxValue.EndToStart -> if (isEnabled) scheme.errorContainer to scheme.onErrorContainer else scheme.primaryContainer to scheme.onPrimaryContainer
                     else -> Color.Transparent to Color.Transparent
                 }
                 Row(Modifier.fillMaxSize().background(bg).padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = if (dir == SwipeToDismissBoxValue.EndToStart) Arrangement.End else Arrangement.Start) {

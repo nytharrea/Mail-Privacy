@@ -76,8 +76,50 @@ fun RulesAndBlocklistTab(
             }
             if (rules.isEmpty()) {
                 item(key = "rules_empty") {
-                    EmptyStateBox(NytheIcons.Filter, "No rules configured yet", "Create rules to automatically block, forward, replace subjects, or strip attachments.", "Create Rule") {
-                        editingRule = null; isDuplicating = false; showCreateRule = true
+                    val templates = remember { uniffiPrivacyRuleTemplates() }
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        EmptyStateBox(NytheIcons.Filter, "No rules configured yet", "Start in one tap with a curated privacy template or build your own.", "Custom Rule") {
+                            editingRule = null; isDuplicating = false; showCreateRule = true
+                        }
+                        NytheSectionHeader("1-Tap Privacy Templates", countBadge = templates.size)
+                        templates.forEach { tpl ->
+                            NytheCard(
+                                radius = 16.dp,
+                                containerColor = scheme.surfaceContainerLow,
+                                borderColor = scheme.outlineVariant.copy(alpha = 0.75f),
+                                onClick = {
+                                    editingRule = UiRule(
+                                        id = "",
+                                        createdAt = "",
+                                        name = tpl.ruleName,
+                                        order = 1,
+                                        operator = tpl.operator,
+                                        conditions = tpl.conditions,
+                                        actions = tpl.actions,
+                                        forwards = true,
+                                        replies = false,
+                                        sends = false,
+                                        active = true,
+                                        applied = 0,
+                                        lastAppliedAt = "",
+                                        invalidRecipients = false
+                                    )
+                                    isDuplicating = false
+                                    showCreateRule = true
+                                },
+                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
+                                spacing = 0.dp
+                            ) {
+                                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                    NytheIconBox(NytheIcons.Sparkles, scheme.primary, scheme.primaryContainer.copy(alpha = 0.45f), 36.dp)
+                                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                        Text(tpl.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = scheme.onSurface)
+                                        Text(tpl.subtitle, style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                    }
+                                    NythePillBadge("Use", scheme.primary, scheme.onPrimary)
+                                }
+                            }
+                        }
                     }
                 }
             } else {
@@ -239,7 +281,9 @@ private fun RuleEditorBottomSheet(
         uniffiValidateRuleDraft(name, operator, forwards, replies, sends, conditions, actions, stopProcessing)
     }
 
-    NytheSheetScaffold(if (initialRule == null || duplicateMode) "New Rule" else "Edit Rule", onDismiss = onDismiss) {
+    val isNew = initialRule == null || duplicateMode || initialRule.id.isBlank()
+
+    NytheSheetScaffold(if (isNew) "New Rule" else "Edit Rule", onDismiss = onDismiss) {
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             NytheInputField(name, { name = it.take(50) }, label = "Rule Name", placeholder = "e.g. Block Marketing Newsletters")
             Text("Apply to Email Types", style = MaterialTheme.typography.labelLarge, color = scheme.onSurfaceVariant)
@@ -306,9 +350,9 @@ private fun RuleEditorBottomSheet(
             }
 
             NythePrimaryButton(
-                text = if (initialRule == null || duplicateMode) "Create Rule" else "Save Changes",
+                text = if (isNew) "Create Rule" else "Save Changes",
                 enabled = draft.valid,
-                onClick = { onSave(if (duplicateMode) null else initialRule?.id, draft.name, draft.operator, forwards, replies, sends, draft.conditions, draft.actions, initialRule?.active ?: true) },
+                onClick = { onSave(if (isNew) null else initialRule.id, draft.name, draft.operator, forwards, replies, sends, draft.conditions, draft.actions, initialRule?.active ?: true) },
                 modifier = Modifier.fillMaxWidth(), height = 48.dp
             )
         }

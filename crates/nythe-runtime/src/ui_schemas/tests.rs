@@ -21,7 +21,7 @@ fn settings_schema_gates_web_only_rows_in_lite_mode() {
         false,
         "https://api.mailx.net",
     );
-    assert_eq!(web.appearance_switches.len(), 4);
+    assert_eq!(web.appearance_switches.len(), 3);
     assert!(web.sections[0].lite_banner.is_none());
     assert!(web.sections[0].rows.iter().all(|r| r.enabled));
 
@@ -34,7 +34,7 @@ fn settings_schema_gates_web_only_rows_in_lite_mode() {
         false,
         "https://api.mailx.net",
     );
-    assert_eq!(lite.appearance_switches.len(), 3);
+    assert_eq!(lite.appearance_switches.len(), 2);
     assert!(lite.sections[0].lite_banner.is_some());
     assert!(lite.sections[0].rows.iter().all(|r| !r.enabled));
     assert!(lite.footer_line.starts_with("Access Key Lite"));

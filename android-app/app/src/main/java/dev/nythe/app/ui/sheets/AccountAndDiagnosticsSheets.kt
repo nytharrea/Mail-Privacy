@@ -174,7 +174,17 @@ fun AccountBottomSheet(
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                                 Column {
                                     Text("Rust RFC-6238 Live Code (${totpPreview.remainingSecs}s)", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = semantics.onForwardedContainer)
-                                    Text(totpPreview.code, fontSize = 16.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, letterSpacing = 2.sp, color = semantics.onForwardedContainer)
+                                    Text(
+                                        totpPreview.code,
+                                        style = MaterialTheme.typography.titleMedium.copy(
+                                            fontSize = 16.sp,
+                                            fontFamily = FontFamily.Monospace,
+                                            fontWeight = FontWeight.Bold,
+                                            letterSpacing = 2.sp,
+                                            fontFeatureSettings = "tnum"
+                                        ),
+                                        color = semantics.onForwardedContainer
+                                    )
                                 }
                                 FilledTonalButton(onClick = { totpConfirmInput = totpPreview.code }, shape = RoundedCornerShape(8.dp)) { Text("Fill Code", fontSize = 12.sp, fontWeight = FontWeight.SemiBold) }
                             }

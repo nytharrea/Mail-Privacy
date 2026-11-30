@@ -5,6 +5,8 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -30,6 +32,7 @@ fun AliasesTab(
     isLoading: Boolean,
     isWebSession: Boolean = true,
     filterState: FilterUiState,
+    listState: LazyListState = rememberLazyListState(),
     onRefresh: () -> Unit,
     onSearchQueryChange: (String) -> Unit,
     onSelectFilterChip: (String) -> Unit,
@@ -139,7 +142,7 @@ fun AliasesTab(
             } else {
                 val pinned = remember(aliases) { aliases.filter { it.pinned } }
                 val regular = remember(aliases) { aliases.filterNot { it.pinned } }
-                LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(top = 6.dp, bottom = 92.dp)) {
+                LazyColumn(state = listState, modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(top = 6.dp, bottom = 92.dp)) {
                     if (pinned.isNotEmpty()) {
                         item(key = "sec_pinned_hdr") { NytheSectionHeader("Pinned", countBadge = pinned.size) }
                         item(key = "sec_pinned_grp") {

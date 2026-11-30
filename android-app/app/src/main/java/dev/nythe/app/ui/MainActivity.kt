@@ -357,6 +357,10 @@ fun NytheAppScreen(
     val openCopyOrWildcard: (UiAlias) -> Unit = { alias ->
         if (alias.wildcard) vm.openSheet(ActiveSheet.WildcardGen(alias)) else copyToClipboard(context, "Nythe Alias", alias.name)
     }
+    val aliasesListState = androidx.compose.foundation.lazy.rememberLazyListState()
+    val aliasesFabExpanded by remember {
+        derivedStateOf { aliasesListState.firstVisibleItemIndex == 0 && aliasesListState.firstVisibleItemScrollOffset < 24 }
+    }
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -369,9 +373,15 @@ fun NytheAppScreen(
         bottomBar = { NytheFlushHairlineBottomBar(currentTab, isWebSession, vm::selectTab) },
         floatingActionButton = {
             if (currentTab == MainNavTab.ALIASES && snap.overview.canCreateAlias) {
-                Surface(onClick = { vm.openSheet(ActiveSheet.CreateAlias) }, shape = RoundedCornerShape(15.dp), color = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary, shadowElevation = 4.dp, modifier = Modifier.size(48.dp)) {
-                    Box(contentAlignment = Alignment.Center) { Icon(NytheIcons.Add, "Create Alias", modifier = Modifier.size(22.dp)) }
-                }
+                ExtendedFloatingActionButton(
+                    onClick = { vm.openSheet(ActiveSheet.CreateAlias) },
+                    expanded = aliasesFabExpanded,
+                    icon = { Icon(NytheIcons.Add, "Create Alias", modifier = Modifier.size(20.dp)) },
+                    text = { Text("New Alias", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold) },
+                    shape = RoundedCornerShape(16.dp),
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary
+                )
             }
         }
     ) { innerPadding ->
@@ -389,7 +399,7 @@ fun NytheAppScreen(
                         { vm.openSheet(ActiveSheet.ConfirmLogout) }
                     )
                     MainNavTab.ALIASES -> AliasesTab(
-                        displayedAliases, aliasRowsById, isLoading, isWebSession, snap.filter,
+                        displayedAliases, aliasRowsById, isLoading, isWebSession, snap.filter, aliasesListState,
                         { vm.refreshAliases(true) }, vm::updateSearchQuery, vm::selectFilterChip,
                         { vm.openSheet(ActiveSheet.FilterOptions) }, { vm.openSheet(ActiveSheet.ManageAlias(it.id)) },
                         openCopyOrWildcard, vm::toggleAliasEnabled, vm::toggleAliasPinned,

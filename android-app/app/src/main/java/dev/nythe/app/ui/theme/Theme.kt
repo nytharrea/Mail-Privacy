@@ -72,14 +72,17 @@ internal fun carbonSlateLightSemanticColors(): NytheSemanticColors = uniffiResol
 
 val LocalNytheSemanticColors = staticCompositionLocalOf { carbonSlateDarkSemanticColors() }
 
-internal fun carbonSlateDarkColorScheme(accent: NytheAccentPalette = NytheAccentPalette.MONOCHROME): ColorScheme =
+internal fun carbonSlateDarkColorScheme(accent: NytheAccentPalette = NytheAccentPalette.TURKISH_TURQUOISE): ColorScheme =
     uniffiResolveThemeTokens(true, false, accent.key).colors.toColorScheme(true)
 
-internal fun carbonSlateLightColorScheme(accent: NytheAccentPalette = NytheAccentPalette.MONOCHROME): ColorScheme =
+internal fun carbonSlateLightColorScheme(accent: NytheAccentPalette = NytheAccentPalette.TURKISH_TURQUOISE): ColorScheme =
     uniffiResolveThemeTokens(false, false, accent.key).colors.toColorScheme(false)
 
-internal fun carbonSlateAmoledColorScheme(base: ColorScheme = carbonSlateDarkColorScheme()): ColorScheme {
-    val a = uniffiResolveThemeTokens(true, true, "monochrome").colors
+internal fun carbonSlateAmoledColorScheme(
+    base: ColorScheme = carbonSlateDarkColorScheme(),
+    accent: NytheAccentPalette = NytheAccentPalette.TURKISH_TURQUOISE
+): ColorScheme {
+    val a = uniffiResolveThemeTokens(true, true, accent.key).colors
     return base.copy(
         background = argbColor(a.background), surface = argbColor(a.surface),
         surfaceContainerLowest = argbColor(a.surfaceContainerLowest), surfaceContainerLow = argbColor(a.surfaceContainerLow),
@@ -94,8 +97,8 @@ internal fun carbonSlateAmoledColorScheme(base: ColorScheme = carbonSlateDarkCol
 fun NytheTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
     dynamicColor: Boolean = false,
-    amoledDark: Boolean = false,
-    accentPalette: NytheAccentPalette = NytheAccentPalette.MONOCHROME,
+    amoledDark: Boolean = true,
+    accentPalette: NytheAccentPalette = NytheAccentPalette.TURKISH_TURQUOISE,
     aliasNoteColor: NytheAliasNoteColor = NytheAliasNoteColor.SKY,
     appIcon: NytheAppIcon = NytheAppIcon.NYTHE_CRIMSON,
     expressiveMotion: Boolean = false,

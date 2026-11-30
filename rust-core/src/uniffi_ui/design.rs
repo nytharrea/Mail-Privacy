@@ -1,5 +1,5 @@
 use crate::uniffi_api::DailyTelemetryPoint;
-use crate::uniffi_records::LabeledOptionRecord;
+use crate::uniffi_records::{LabeledOptionRecord, RuleActionRecord, RuleConditionRecord};
 use nythe_domain::{brand, catalog, charts, icons, theme};
 
 // ── 1. Vector Icon Catalog ──
@@ -625,6 +625,53 @@ pub fn uniffi_default_alias_format_options() -> Vec<LabeledOptionRecord> {
         .map(|e| LabeledOptionRecord {
             key: e.key,
             label: e.label,
+        })
+        .collect()
+}
+
+#[uniffi::export]
+pub fn uniffi_accent_palette_for_app_icon(icon_key: String) -> String {
+    theme::accent_palette_for_app_icon(&icon_key).to_string()
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct RuleTemplateRecord {
+    pub key: String,
+    pub title: String,
+    pub subtitle: String,
+    pub rule_name: String,
+    pub operator: String,
+    pub conditions: Vec<RuleConditionRecord>,
+    pub actions: Vec<RuleActionRecord>,
+}
+
+#[uniffi::export]
+pub fn uniffi_privacy_rule_templates() -> Vec<RuleTemplateRecord> {
+    catalog::privacy_rule_templates()
+        .into_iter()
+        .map(|t| RuleTemplateRecord {
+            key: t.key,
+            title: t.title,
+            subtitle: t.subtitle,
+            rule_name: t.rule_name,
+            operator: t.operator,
+            conditions: t
+                .conditions
+                .into_iter()
+                .map(|c| RuleConditionRecord {
+                    condition_type: c.condition_type,
+                    match_type: c.match_type,
+                    values: c.values,
+                })
+                .collect(),
+            actions: t
+                .actions
+                .into_iter()
+                .map(|a| RuleActionRecord {
+                    action_type: a.action_type,
+                    value: a.value,
+                })
+                .collect(),
         })
         .collect()
 }

@@ -137,27 +137,40 @@ const CARBON_OUTLINE_VARIANT_DARK: u32 = 0xFF2E333E;
 const CARBON_INVERSE_SURFACE_DARK: u32 = 0xFFECEEF2;
 const CARBON_INVERSE_ON_SURFACE_DARK: u32 = 0xFF13161C;
 
-// AMOLED Surfaces
+// AMOLED Surfaces (True #000000 OLED with cool hairline surface steps)
 pub const CARBON_SURFACE_AMOLED: u32 = 0xFF000000;
-pub const CARBON_CONTAINER_LOW_AMOLED: u32 = 0xFF0C0D10;
-pub const CARBON_CONTAINER_AMOLED: u32 = 0xFF13151A;
-pub const CARBON_CONTAINER_HIGH_AMOLED: u32 = 0xFF1B1E26;
-pub const CARBON_CONTAINER_HIGHEST_AMOLED: u32 = 0xFF242832;
-pub const CARBON_OUTLINE_VARIANT_AMOLED: u32 = 0xFF272B35;
+pub const CARBON_CONTAINER_LOW_AMOLED: u32 = 0xFF0A0F13;
+pub const CARBON_CONTAINER_AMOLED: u32 = 0xFF121A20;
+pub const CARBON_CONTAINER_HIGH_AMOLED: u32 = 0xFF1A252D;
+pub const CARBON_CONTAINER_HIGHEST_AMOLED: u32 = 0xFF22303A;
+pub const CARBON_OUTLINE_VARIANT_AMOLED: u32 = 0xFF1E2B33;
+
+// Iznik Night deep teal dark/AMOLED surface overrides
+const IZNIK_SURFACE_DARK: u32 = 0xFF061B1F;
+const IZNIK_CONTAINER_LOW_DARK: u32 = 0xFF0B252B;
+const IZNIK_CONTAINER_DARK: u32 = 0xFF113138;
+const IZNIK_CONTAINER_HIGH_DARK: u32 = 0xFF173D46;
+const IZNIK_CONTAINER_HIGHEST_DARK: u32 = 0xFF1E4A55;
+const IZNIK_OUTLINE_VARIANT_DARK: u32 = 0xFF1E4954;
+const IZNIK_CONTAINER_LOW_AMOLED: u32 = 0xFF051417;
+const IZNIK_CONTAINER_AMOLED: u32 = 0xFF0B2126;
+const IZNIK_CONTAINER_HIGH_AMOLED: u32 = 0xFF123037;
+const IZNIK_CONTAINER_HIGHEST_AMOLED: u32 = 0xFF193E47;
+const IZNIK_OUTLINE_VARIANT_AMOLED: u32 = 0xFF183C45;
 
 // Light Surfaces
-const CARBON_SURFACE_LIGHT: u32 = 0xFFF6F7F9;
+const CARBON_SURFACE_LIGHT: u32 = 0xFFF6F8FA;
 const CARBON_CONTAINER_LOWEST_LIGHT: u32 = 0xFFFFFFFF;
-const CARBON_CONTAINER_LOW_LIGHT: u32 = 0xFFEFF1F5;
-const CARBON_CONTAINER_LIGHT: u32 = 0xFFE6E9F0;
-const CARBON_CONTAINER_HIGH_LIGHT: u32 = 0xFFDDE1EA;
-const CARBON_CONTAINER_HIGHEST_LIGHT: u32 = 0xFFD3D8E3;
-const CARBON_ON_SURFACE_LIGHT: u32 = 0xFF13161C;
-const CARBON_ON_SURFACE_VARIANT_LIGHT: u32 = 0xFF4A515E;
-const CARBON_OUTLINE_LIGHT: u32 = 0xFF626A78;
-const CARBON_OUTLINE_VARIANT_LIGHT: u32 = 0xFFC6CCD8;
-const CARBON_INVERSE_SURFACE_LIGHT: u32 = 0xFF1A1D24;
-const CARBON_INVERSE_ON_SURFACE_LIGHT: u32 = 0xFFF2F4F8;
+const CARBON_CONTAINER_LOW_LIGHT: u32 = 0xFFEFF3F6;
+const CARBON_CONTAINER_LIGHT: u32 = 0xFFE6ECF0;
+const CARBON_CONTAINER_HIGH_LIGHT: u32 = 0xFFDCE4EA;
+const CARBON_CONTAINER_HIGHEST_LIGHT: u32 = 0xFFD2DCE4;
+const CARBON_ON_SURFACE_LIGHT: u32 = 0xFF0E171D;
+const CARBON_ON_SURFACE_VARIANT_LIGHT: u32 = 0xFF475762;
+const CARBON_OUTLINE_LIGHT: u32 = 0xFF5D6D79;
+const CARBON_OUTLINE_VARIANT_LIGHT: u32 = 0xFFC5D0D8;
+const CARBON_INVERSE_SURFACE_LIGHT: u32 = 0xFF162027;
+const CARBON_INVERSE_ON_SURFACE_LIGHT: u32 = 0xFFF2F6F9;
 
 // Secondary Neutrals
 const SECONDARY_DARK: u32 = 0xFFB6BDC9;
@@ -170,21 +183,34 @@ const ON_SECONDARY_LIGHT: u32 = 0xFFFFFFFF;
 const SECONDARY_CONTAINER_LIGHT: u32 = 0xFFE4E8F0;
 const ON_SECONDARY_CONTAINER_LIGHT: u32 = 0xFF171B24;
 
-// Accents (Primary, OnPrimary, PrimaryContainer, OnPrimaryContainer, InversePrimary)
-const MONO_DARK: (u32, u32, u32, u32, u32) =
-    (0xFFE6E9F0, 0xFF111318, 0xFF262A34, 0xFFF2F4F8, 0xFF181B22);
-const MONO_LIGHT: (u32, u32, u32, u32, u32) =
-    (0xFF181B22, 0xFFFFFFFF, 0xFFE2E6EE, 0xFF111318, 0xFFE6E9F0);
-const COBALT_DARK: (u32, u32, u32, u32, u32) =
-    (0xFF82A4FF, 0xFF081B4B, 0xFF1C3068, 0xFFDCE6FF, 0xFF2B50D8);
-const COBALT_LIGHT: (u32, u32, u32, u32, u32) =
-    (0xFF2B50D8, 0xFFFFFFFF, 0xFFDCE6FF, 0xFF081B4B, 0xFF82A4FF);
-const COPPER_DARK: (u32, u32, u32, u32, u32) =
-    (0xFFEB9E71, 0xFF3D1804, 0xFF54260C, 0xFFFFE0CC, 0xFFA64818);
-const COPPER_LIGHT: (u32, u32, u32, u32, u32) =
-    (0xFFA64818, 0xFFFFFFFF, 0xFFFFE0CC, 0xFF361302, 0xFFEB9E71);
+// 5 Icon-Synchronized Signature Accents
+// Tuple: (Primary, OnPrimary, PrimaryContainer, OnPrimaryContainer, InversePrimary)
+const TURQUOISE_DARK: (u32, u32, u32, u32, u32) =
+    (0xFF1CD4D4, 0xFF031B1D, 0xFF0A393E, 0xFFB8F8F8, 0xFF006F73);
+const TURQUOISE_LIGHT: (u32, u32, u32, u32, u32) =
+    (0xFF006F73, 0xFFFFFFFF, 0xFFC5F2F3, 0xFF002022, 0xFF1CD4D4);
 
-// Semantic & Error Palettes
+const NYTHE_BLUE_DARK: (u32, u32, u32, u32, u32) =
+    (0xFF64B2FF, 0xFF041C36, 0xFF10355E, 0xFFD6EAFF, 0xFF1565C0);
+const NYTHE_BLUE_LIGHT: (u32, u32, u32, u32, u32) =
+    (0xFF1565C0, 0xFFFFFFFF, 0xFFD6EAFF, 0xFF041C36, 0xFF64B2FF);
+
+const ICE_TURQUOISE_DARK: (u32, u32, u32, u32, u32) =
+    (0xFF8CEEEB, 0xFF042020, 0xFF0F3D3E, 0xFFD8FBF9, 0xFF007276);
+const ICE_TURQUOISE_LIGHT: (u32, u32, u32, u32, u32) =
+    (0xFF007276, 0xFFFFFFFF, 0xFFD2F5F4, 0xFF002022, 0xFF8CEEEB);
+
+const IZNIK_DARK: (u32, u32, u32, u32, u32) =
+    (0xFF26D9D9, 0xFF031D20, 0xFF0B3F46, 0xFFC9FAF9, 0xFF006B73);
+const IZNIK_LIGHT: (u32, u32, u32, u32, u32) =
+    (0xFF006B73, 0xFFFFFFFF, 0xFFC7F3F5, 0xFF001F23, 0xFF26D9D9);
+
+const CARBON_DARK: (u32, u32, u32, u32, u32) =
+    (0xFFE8EDF2, 0xFF101216, 0xFF262A32, 0xFFF2F5F9, 0xFF181B22);
+const CARBON_LIGHT: (u32, u32, u32, u32, u32) =
+    (0xFF181B22, 0xFFFFFFFF, 0xFFE2E6EE, 0xFF111318, 0xFFE8EDF2);
+
+// Semantic & Turkish Red Error Palettes
 const FORWARDED_DARK: u32 = 0xFF63CFA2;
 const ON_FORWARDED_DARK: u32 = 0xFF003824;
 const FORWARDED_CONTAINER_DARK: u32 = 0xFF0F4C36;
@@ -195,15 +221,15 @@ const ON_FORWARDED_LIGHT: u32 = 0xFFFFFFFF;
 const FORWARDED_CONTAINER_LIGHT: u32 = 0xFFC2F5DF;
 const ON_FORWARDED_CONTAINER_LIGHT: u32 = 0xFF002114;
 
-const ERROR_DARK: u32 = 0xFFF28B97;
-const ON_ERROR_DARK: u32 = 0xFF5B0A19;
-const ERROR_CONTAINER_DARK: u32 = 0xFF7A1628;
-const ON_ERROR_CONTAINER_DARK: u32 = 0xFFFFDCE1;
+const ERROR_DARK: u32 = 0xFFFF6E79;
+const ON_ERROR_DARK: u32 = 0xFF3E030A;
+const ERROR_CONTAINER_DARK: u32 = 0xFF6B101C;
+const ON_ERROR_CONTAINER_DARK: u32 = 0xFFFFDADF;
 
-const ERROR_LIGHT: u32 = 0xFFB61F3B;
+const ERROR_LIGHT: u32 = 0xFFC41624;
 const ON_ERROR_LIGHT: u32 = 0xFFFFFFFF;
-const ERROR_CONTAINER_LIGHT: u32 = 0xFFFFDCE1;
-const ON_ERROR_CONTAINER_LIGHT: u32 = 0xFF420310;
+const ERROR_CONTAINER_LIGHT: u32 = 0xFFFFDADF;
+const ON_ERROR_CONTAINER_LIGHT: u32 = 0xFF410008;
 
 const PAUSED_DARK: u32 = 0xFFE5BC63;
 const ON_PAUSED_DARK: u32 = 0xFF3B2900;
@@ -237,25 +263,46 @@ const ON_TERTIARY_CONTAINER_LIGHT: u32 = 0xFF1E0B54;
 
 pub fn normalize_accent_palette(raw: &str) -> &'static str {
     match raw.trim().to_ascii_lowercase().as_str() {
-        "cobalt" => "cobalt",
-        "copper" => "copper",
-        _ => "monochrome",
+        "nythe_blue" | "nythe_crimson" | "cobalt" => "nythe_blue",
+        "ice_turquoise" | "ice_turquoise_red" => "ice_turquoise",
+        "iznik_night" => "iznik_night",
+        "classic_carbon" | "monochrome" | "copper" => "classic_carbon",
+        _ => "turkish_turquoise",
+    }
+}
+
+/// Maps a selectable Nythe launcher icon key to its matching 60-30-10 accent palette key.
+pub fn accent_palette_for_app_icon(icon_key: &str) -> &'static str {
+    match icon_key.trim().to_ascii_lowercase().as_str() {
+        "nythe_crimson" => "nythe_blue",
+        "ice_turquoise_red" => "ice_turquoise",
+        "iznik_night" => "iznik_night",
+        "classic_carbon" => "classic_carbon",
+        _ => "turkish_turquoise",
     }
 }
 
 pub fn accent_palette_catalog() -> Vec<AccentPaletteSpec> {
     vec![
         AccentPaletteSpec {
-            key: "monochrome".into(),
-            label: "Monochrome".into(),
+            key: "turkish_turquoise".into(),
+            label: "Turkish Turquoise".into(),
         },
         AccentPaletteSpec {
-            key: "cobalt".into(),
-            label: "Swiss Cobalt".into(),
+            key: "nythe_blue".into(),
+            label: "Nythe Blue & Red".into(),
         },
         AccentPaletteSpec {
-            key: "copper".into(),
-            label: "Warm Copper".into(),
+            key: "ice_turquoise".into(),
+            label: "Ice Turquoise".into(),
+        },
+        AccentPaletteSpec {
+            key: "iznik_night".into(),
+            label: "Iznik Night".into(),
+        },
+        AccentPaletteSpec {
+            key: "classic_carbon".into(),
+            label: "Classic Carbon".into(),
         },
     ]
 }
@@ -396,9 +443,11 @@ pub fn resolve_theme_tokens(
     let colors = if dark_theme {
         let (primary, on_primary, primary_container, on_primary_container, inverse_primary) =
             match accent {
-                "cobalt" => COBALT_DARK,
-                "copper" => COPPER_DARK,
-                _ => MONO_DARK,
+                "nythe_blue" => NYTHE_BLUE_DARK,
+                "ice_turquoise" => ICE_TURQUOISE_DARK,
+                "iznik_night" => IZNIK_DARK,
+                "classic_carbon" => CARBON_DARK,
+                _ => TURQUOISE_DARK,
             };
         let mut base = ThemeColorTokens {
             primary,
@@ -434,24 +483,45 @@ pub fn resolve_theme_tokens(
             error_container: ERROR_CONTAINER_DARK,
             on_error_container: ON_ERROR_CONTAINER_DARK,
         };
+        if accent == "iznik_night" {
+            base.background = IZNIK_SURFACE_DARK;
+            base.surface = IZNIK_SURFACE_DARK;
+            base.surface_container_low = IZNIK_CONTAINER_LOW_DARK;
+            base.surface_container = IZNIK_CONTAINER_DARK;
+            base.surface_container_high = IZNIK_CONTAINER_HIGH_DARK;
+            base.surface_container_highest = IZNIK_CONTAINER_HIGHEST_DARK;
+            base.surface_variant = IZNIK_CONTAINER_HIGH_DARK;
+            base.outline_variant = IZNIK_OUTLINE_VARIANT_DARK;
+        }
         if amoled_dark {
             base.background = CARBON_SURFACE_AMOLED;
             base.surface = CARBON_SURFACE_AMOLED;
             base.surface_container_lowest = CARBON_SURFACE_AMOLED;
-            base.surface_container_low = CARBON_CONTAINER_LOW_AMOLED;
-            base.surface_container = CARBON_CONTAINER_AMOLED;
-            base.surface_container_high = CARBON_CONTAINER_HIGH_AMOLED;
-            base.surface_container_highest = CARBON_CONTAINER_HIGHEST_AMOLED;
-            base.surface_variant = CARBON_CONTAINER_HIGH_AMOLED;
-            base.outline_variant = CARBON_OUTLINE_VARIANT_AMOLED;
+            if accent == "iznik_night" {
+                base.surface_container_low = IZNIK_CONTAINER_LOW_AMOLED;
+                base.surface_container = IZNIK_CONTAINER_AMOLED;
+                base.surface_container_high = IZNIK_CONTAINER_HIGH_AMOLED;
+                base.surface_container_highest = IZNIK_CONTAINER_HIGHEST_AMOLED;
+                base.surface_variant = IZNIK_CONTAINER_HIGH_AMOLED;
+                base.outline_variant = IZNIK_OUTLINE_VARIANT_AMOLED;
+            } else {
+                base.surface_container_low = CARBON_CONTAINER_LOW_AMOLED;
+                base.surface_container = CARBON_CONTAINER_AMOLED;
+                base.surface_container_high = CARBON_CONTAINER_HIGH_AMOLED;
+                base.surface_container_highest = CARBON_CONTAINER_HIGHEST_AMOLED;
+                base.surface_variant = CARBON_CONTAINER_HIGH_AMOLED;
+                base.outline_variant = CARBON_OUTLINE_VARIANT_AMOLED;
+            }
         }
         base
     } else {
         let (primary, on_primary, primary_container, on_primary_container, inverse_primary) =
             match accent {
-                "cobalt" => COBALT_LIGHT,
-                "copper" => COPPER_LIGHT,
-                _ => MONO_LIGHT,
+                "nythe_blue" => NYTHE_BLUE_LIGHT,
+                "ice_turquoise" => ICE_TURQUOISE_LIGHT,
+                "iznik_night" => IZNIK_LIGHT,
+                "classic_carbon" => CARBON_LIGHT,
+                _ => TURQUOISE_LIGHT,
             };
         ThemeColorTokens {
             primary,

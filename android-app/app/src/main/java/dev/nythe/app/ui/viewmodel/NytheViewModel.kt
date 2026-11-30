@@ -472,9 +472,10 @@ class NytheViewModel(val prefs: SecurePrefsManager) : ViewModel() {
     fun updateDarkModeMode(mode: Int) = updateTheme(darkMode = mode)
     fun toggleDynamicColor(enabled: Boolean) = updateTheme(dynamicColor = enabled)
     fun toggleAmoledDark(enabled: Boolean) = updateTheme(amoledDark = enabled)
-    fun updateAccentPalette(palette: NytheAccentPalette) = updateTheme(accentPalette = palette.key)
+    fun updateAccentPalette(palette: NytheAccentPalette) = updateTheme(dynamicColor = false, accentPalette = palette.key)
     fun updateAliasNoteColor(color: dev.nythe.app.ui.theme.NytheAliasNoteColor) = updateTheme(aliasNoteColor = color.key)
-    fun updateAppIcon(icon: dev.nythe.app.ui.theme.NytheAppIcon) = updateTheme(appIcon = icon.key)
+    fun updateAppIcon(icon: dev.nythe.app.ui.theme.NytheAppIcon) =
+        updateTheme(dynamicColor = false, accentPalette = NytheAccentPalette.forAppIcon(icon).key, appIcon = icon.key)
     fun toggleExpressiveMotion(enabled: Boolean) = updateTheme(expressiveMotion = enabled)
     fun toggleReducedMotion(enabled: Boolean) = updateTheme(reducedMotion = enabled)
 

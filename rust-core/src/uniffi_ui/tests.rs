@@ -12,6 +12,16 @@ fn uniffi_ui_exports_return_complete_catalogs_and_tokens() {
     assert_eq!(amoled.colors.surface, 0xFF000000);
     assert!(uniffi_wcag_contrast_ratio(dark.colors.on_surface, dark.colors.surface) >= 4.5);
 
+    assert_eq!(uniffi_accent_palette_catalog().len(), 5);
+    assert_eq!(
+        uniffi_accent_palette_for_app_icon("turkish_turquoise".into()),
+        "turkish_turquoise"
+    );
+    assert_eq!(
+        uniffi_accent_palette_for_app_icon("nythe_crimson".into()),
+        "nythe_blue"
+    );
+    assert_eq!(uniffi_privacy_rule_templates().len(), 3);
     assert_eq!(uniffi_app_icon_palette_catalog().len(), 5);
     assert_eq!(uniffi_typography_scale().len(), 17);
     assert_eq!(uniffi_brand_emblem_geometry().viewport_size, 108.0);

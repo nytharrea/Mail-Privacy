@@ -2,6 +2,7 @@ package dev.nythe.app.ui.theme
 
 import androidx.compose.ui.graphics.Color
 import dev.nythe.app.core.uniffi.uniffiAccentPaletteCatalog
+import dev.nythe.app.core.uniffi.uniffiAccentPaletteForAppIcon
 import dev.nythe.app.core.uniffi.uniffiAliasNoteColorCatalog
 import dev.nythe.app.core.uniffi.uniffiAppIconPaletteCatalog
 
@@ -12,15 +13,28 @@ private val noteColorSpecs by lazy { uniffiAliasNoteColorCatalog().associateBy {
 private val appIconSpecs by lazy { uniffiAppIconPaletteCatalog().associateBy { it.key } }
 
 enum class NytheAccentPalette(val key: String) {
-    MONOCHROME("monochrome"),
-    COBALT("cobalt"),
-    COPPER("copper");
+    TURKISH_TURQUOISE("turkish_turquoise"),
+    NYTHE_BLUE("nythe_blue"),
+    ICE_TURQUOISE("ice_turquoise"),
+    IZNIK_NIGHT("iznik_night"),
+    CLASSIC_CARBON("classic_carbon");
 
     val label: String get() = accentSpecs.getValue(key).label
 
     companion object {
-        fun fromKey(raw: String?): NytheAccentPalette =
-            entries.firstOrNull { it.key.equals(raw?.trim(), ignoreCase = true) } ?: MONOCHROME
+        fun fromKey(raw: String?): NytheAccentPalette {
+            val clean = raw?.trim()?.lowercase()
+            return when (clean) {
+                "nythe_blue", "nythe_crimson", "cobalt" -> NYTHE_BLUE
+                "ice_turquoise", "ice_turquoise_red" -> ICE_TURQUOISE
+                "iznik_night" -> IZNIK_NIGHT
+                "classic_carbon", "monochrome", "copper" -> CLASSIC_CARBON
+                else -> TURKISH_TURQUOISE
+            }
+        }
+
+        fun forAppIcon(icon: NytheAppIcon): NytheAccentPalette =
+            fromKey(uniffiAccentPaletteForAppIcon(icon.key))
     }
 }
 

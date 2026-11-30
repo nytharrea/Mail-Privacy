@@ -35,7 +35,6 @@ import dev.nythe.app.ui.model.MainNavTab
 import dev.nythe.app.ui.theme.LocalNytheSemanticColors
 import dev.nythe.app.ui.theme.LocalReducedMotion
 import dev.nythe.app.ui.theme.NytheIcons
-import kotlinx.coroutines.delay
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -47,31 +46,24 @@ fun HomeDashboardTab(
     rulesCount: Int = 0,
     blocklistCount: Int = 0,
     isLoading: Boolean = false,
-    isQuickCreating: Boolean = false,
+    @Suppress("UNUSED_PARAMETER") isQuickCreating: Boolean = false,
     defaultDomain: String,
     defaultFormat: String = "words",
     onRefresh: () -> Unit = {},
-    onQuickCreateAlias: (onCreated: (String) -> Unit) -> Unit = {},
+    @Suppress("UNUSED_PARAMETER") onQuickCreateAlias: (onCreated: (String) -> Unit) -> Unit = {},
     onNavigateToFilter: (String) -> Unit,
     onNavigateToTab: (MainNavTab) -> Unit = {},
     onOpenTrackersReport: () -> Unit = {},
     onOpenReverseSend: () -> Unit = {},
     onOpenAccountSheet: () -> Unit = {},
-    onOpenCreateAlias: () -> Unit,
+    @Suppress("UNUSED_PARAMETER") onOpenCreateAlias: () -> Unit,
     onRequestSwitchToWebSession: () -> Unit = {}
 ) {
     val scheme = MaterialTheme.colorScheme
-    val semantic = LocalNytheSemanticColors.current
-    val reducedMotion = LocalReducedMotion.current
     var chartMode by remember { mutableStateOf(RelayChartMode.CURVE) }
     var show90d by remember { mutableStateOf(false) }
     var selectedDayIdx by remember { mutableStateOf<Int?>(null) }
     var postureExpanded by remember { mutableStateOf(false) }
-    var lastQuickCreated by remember { mutableStateOf<String?>(null) }
-
-    LaunchedEffect(lastQuickCreated) {
-        if (lastQuickCreated != null) { delay(3200); lastQuickCreated = null }
-    }
 
     val view = remember(snapshot, securityPosture, defaultDomain, defaultFormat, recipientsCount, customDomainsCount, rulesCount, blocklistCount, show90d, selectedDayIdx) {
         uniffiPresentOverviewView(
@@ -79,9 +71,6 @@ fun HomeDashboardTab(
             recipientsCount.toUInt(), customDomainsCount.toUInt(), rulesCount.toUInt(), blocklistCount.toUInt(),
             show90d, selectedDayIdx
         )
-    }
-    val qc = remember(snapshot.canCreateAlias, isQuickCreating, lastQuickCreated, view.quickCreateSubtitle) {
-        uniffiPresentQuickCreateCard(snapshot.canCreateAlias, isQuickCreating, lastQuickCreated, view.quickCreateSubtitle)
     }
 
     PullToRefreshBox(isRefreshing = isLoading, onRefresh = onRefresh, modifier = Modifier.fillMaxSize()) {
@@ -122,6 +111,36 @@ fun HomeDashboardTab(
                 )
             }
 
+            item(key = "overview_kpi_strip") {
+                val use90d = show90d || !snapshot.isWebSession
+                val activeCount = snapshot.activeAliases.toInt()
+                val forwardedCount = (if (use90d) snapshot.forwards90d else snapshot.weekForwards).toInt()
+                val blockedCount = (if (use90d) snapshot.blocks90d else snapshot.weekBlocks).toInt()
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OverviewKpiCard(
+                        value = "$activeCount",
+                        label = "Active",
+                        valueColor = scheme.primary,
+                        modifier = Modifier.weight(1f),
+                        onClick = { onNavigateToFilter("active") }
+                    )
+                    OverviewKpiCard(
+                        value = uniffiFormatActivityRingTotal(forwardedCount),
+                        label = "Forwarded",
+                        valueColor = scheme.onSurface,
+                        modifier = Modifier.weight(1f),
+                        onClick = { onNavigateToFilter("active_inactive") }
+                    )
+                    OverviewKpiCard(
+                        value = uniffiFormatActivityRingTotal(blockedCount),
+                        label = "Blocked",
+                        valueColor = scheme.error,
+                        modifier = Modifier.weight(1f),
+                        onClick = { onNavigateToFilter("high_spam") }
+                    )
+                }
+            }
+
             item(key = "relay_traffic_pulse") {
                 RelayTrafficPulseCard(
                     view = view, snapshot = snapshot, chartMode = chartMode, show90d = show90d, selectedDayIdx = selectedDayIdx,
@@ -132,52 +151,9 @@ fun HomeDashboardTab(
                 )
             }
 
-            item(key = "fleet_header") {
-                NytheSectionHeader("Alias Fleet", countBadge = snapshot.totalAliases.toInt(), actionText = "Manage all") { onNavigateToFilter("active_inactive") }
-            }
-            item(key = "fleet_grid") {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    view.fleetTiles.chunked(2).forEach { rowTiles ->
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            rowTiles.forEach { tile ->
-                                OverviewTileCard(tile.title, tile.subtitle, tile.value, NytheIcons.byKey(tile.iconKey), resolveSchemaToneColor(tile.tone), false, Modifier.weight(1f)) { onNavigateToFilter(tile.key) }
-                            }
-                        }
-                    }
-                }
-            }
-
-            item(key = "tools_header") { NytheSectionHeader("Command Tools") }
-            item(key = "quick_create_strip") {
-                NytheCard(radius = 18.dp, containerColor = scheme.surfaceContainerLow, borderColor = scheme.outlineVariant.copy(alpha = 0.7f), contentPadding = PaddingValues(0.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth()
-                            .clickable(enabled = snapshot.canCreateAlias && !isQuickCreating) { onQuickCreateAlias { lastQuickCreated = it } }
-                            .padding(horizontal = 14.dp, vertical = 13.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        Surface(shape = RoundedCornerShape(12.dp), color = if (qc.showCreatedCheck) semantic.forwardedContainer else scheme.primary, modifier = Modifier.size(40.dp)) {
-                            Box(contentAlignment = Alignment.Center) {
-                                if (isQuickCreating) {
-                                    CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = scheme.onPrimary)
-                                } else {
-                                    AnimatedContent(qc.showCreatedCheck, transitionSpec = { if (reducedMotion) fadeIn(snap()).togetherWith(fadeOut(snap())) else fadeIn(tween(140)).togetherWith(fadeOut(tween(110))) }, label = "qc_ic") { created ->
-                                        Icon(if (created) NytheIcons.Check else NytheIcons.Add, "Quick create alias", tint = if (created) semantic.onForwardedContainer else scheme.onPrimary, modifier = Modifier.size(20.dp))
-                                    }
-                                }
-                            }
-                        }
-                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text(qc.headline, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = scheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text(qc.subtitle, fontSize = 12.sp, fontFamily = FontFamily.Monospace, color = if (qc.showCreatedCheck) semantic.forwarded else scheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
-                        if (snapshot.canCreateAlias) {
-                            Surface(onClick = onOpenCreateAlias, shape = RoundedCornerShape(10.dp), color = scheme.surfaceContainerHigh) {
-                                Text("Custom", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = scheme.onSurface, modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp))
-                            }
-                        }
-                    }
+            item(key = "tools_header") {
+                NytheSectionHeader("Quick Tools", actionText = "All aliases (${snapshot.totalAliases})") {
+                    onNavigateToFilter("active_inactive")
                 }
             }
             item(key = "tools_grid") {
@@ -203,6 +179,47 @@ fun HomeDashboardTab(
 }
 
 @Composable
+private fun OverviewKpiCard(
+    value: String,
+    label: String,
+    valueColor: Color,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    val scheme = MaterialTheme.colorScheme
+    NytheCard(
+        radius = 16.dp,
+        containerColor = scheme.surfaceContainerLow,
+        borderColor = scheme.outlineVariant.copy(alpha = 0.7f),
+        onClick = onClick,
+        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 12.dp),
+        spacing = 3.dp,
+        modifier = modifier
+    ) {
+        Text(
+            text = value,
+            style = MaterialTheme.typography.titleLarge.copy(
+                fontFamily = FontFamily.Monospace,
+                fontWeight = FontWeight.Bold,
+                fontFeatureSettings = "tnum"
+            ),
+            color = valueColor,
+            maxLines = 1,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth()
+        )
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodySmall,
+            color = scheme.onSurfaceVariant,
+            maxLines = 1,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth()
+        )
+    }
+}
+
+@Composable
 private fun PrivacyShieldHeroCard(
     view: OverviewPresentationRecord,
     snapshot: OverviewSnapshot,
@@ -222,7 +239,7 @@ private fun PrivacyShieldHeroCard(
         label = "posture_sweep"
     )
 
-    NytheCard(radius = 20.dp, containerColor = scheme.surfaceContainerLow, borderColor = scheme.outlineVariant.copy(alpha = 0.75f), contentPadding = PaddingValues(16.dp), spacing = 14.dp) {
+    NytheCard(radius = 20.dp, containerColor = scheme.surfaceContainerLow, borderColor = scheme.primary.copy(alpha = 0.42f), contentPadding = PaddingValues(16.dp), spacing = 14.dp) {
         Row(Modifier.fillMaxWidth().clickable(onClick = onToggleExpand), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             Box(Modifier.size(72.dp), contentAlignment = Alignment.Center) {
                 Canvas(Modifier.fillMaxSize()) {
@@ -230,7 +247,7 @@ private fun PrivacyShieldHeroCard(
                     drawArc(scheme.surfaceContainerHighest, -90f, 360f, false, Offset(inset, inset), arcSize, style = Stroke(stroke, cap = StrokeCap.Round))
                     drawArc(gaugeAccent, -90f, 360f * animatedSweep, false, Offset(inset, inset), arcSize, style = Stroke(stroke, cap = StrokeCap.Round))
                 }
-                Text("${view.postureScore}%", fontSize = 17.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, color = scheme.onSurface)
+                Text("${view.postureScore}%", style = MaterialTheme.typography.titleMedium.copy(fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, fontFeatureSettings = "tnum"), color = scheme.onSurface)
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -326,7 +343,16 @@ private fun RelayTrafficPulseCard(
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text("Relay Traffic", style = MaterialTheme.typography.labelLarge, color = scheme.onSurfaceVariant)
                 Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(view.trafficTotalFormatted, fontSize = 26.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, color = scheme.onSurface)
+                    Text(
+                        view.trafficTotalFormatted,
+                        style = MaterialTheme.typography.headlineSmall.copy(
+                            fontSize = 26.sp,
+                            fontFamily = FontFamily.Monospace,
+                            fontWeight = FontWeight.Bold,
+                            fontFeatureSettings = "tnum"
+                        ),
+                        color = scheme.onSurface
+                    )
                     Text(view.trafficWindowLabel, style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(bottom = 4.dp))
                 }
             }
@@ -360,8 +386,27 @@ private fun RelayTrafficPulseCard(
                             Text(metric.label, fontSize = 11.sp, color = scheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                         Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text(metric.value, fontSize = 15.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, color = scheme.onSurface)
-                            metric.pctLabel?.let { Text(it, fontSize = 11.sp, fontFamily = FontFamily.Monospace, color = scheme.onSurfaceVariant) }
+                            Text(
+                                metric.value,
+                                style = MaterialTheme.typography.titleSmall.copy(
+                                    fontSize = 15.sp,
+                                    fontFamily = FontFamily.Monospace,
+                                    fontWeight = FontWeight.Bold,
+                                    fontFeatureSettings = "tnum"
+                                ),
+                                color = scheme.onSurface
+                            )
+                            metric.pctLabel?.let {
+                                Text(
+                                    it,
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontSize = 11.sp,
+                                        fontFamily = FontFamily.Monospace,
+                                        fontFeatureSettings = "tnum"
+                                    ),
+                                    color = scheme.onSurfaceVariant
+                                )
+                            }
                         }
                     }
                 }
@@ -378,24 +423,20 @@ private fun RelayTrafficPulseCard(
             show90d -> NytheTelemetryBar(snapshot.forwards90d.toInt(), snapshot.replies90d.toInt(), snapshot.sends90d.toInt(), snapshot.blocks90d.toInt())
             view.trafficIsQuietWeek -> {
                 Surface(shape = RoundedCornerShape(12.dp), color = scheme.surfaceContainerHigh.copy(alpha = 0.55f), modifier = Modifier.fillMaxWidth()) {
-                    Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 11.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Box(Modifier.size(7.dp).clip(CircleShape).background(semantic.forwarded))
-                                Text("Quiet 7-day window", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = scheme.onSurface)
-                            }
-                            Text("Live relay active", fontSize = 11.sp, color = scheme.onSurfaceVariant)
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                            Box(Modifier.size(7.dp).clip(CircleShape).background(semantic.forwarded))
+                            Text("Quiet 7-day window · Ready", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = scheme.onSurface)
                         }
-                        if (snapshot.dailyPoints.isNotEmpty()) {
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                snapshot.dailyPoints.forEach { pt ->
-                                    Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                        Box(Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(999.dp)).background(scheme.outlineVariant.copy(alpha = 0.6f)))
-                                        Text(pt.label, fontSize = 10.sp, fontFamily = FontFamily.Monospace, color = scheme.onSurfaceVariant, maxLines = 1, textAlign = TextAlign.Center)
-                                    }
-                                }
-                            }
-                        }
+                        Text(
+                            "Live relay active",
+                            style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace, fontFeatureSettings = "tnum"),
+                            color = scheme.onSurfaceVariant
+                        )
                     }
                 }
             }
@@ -422,7 +463,16 @@ private fun OverviewTileCard(
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             NytheIconBox(icon, if (locked) scheme.onSurfaceVariant else accent, if (locked) scheme.surfaceContainerHigh else accent.copy(alpha = 0.14f), 32.dp)
             if (value.isNotEmpty()) {
-                Text(value, fontSize = 20.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, color = scheme.onSurface)
+                Text(
+                    value,
+                    style = MaterialTheme.typography.titleLarge.copy(
+                        fontSize = 20.sp,
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.Bold,
+                        fontFeatureSettings = "tnum"
+                    ),
+                    color = scheme.onSurface
+                )
             } else {
                 Icon(if (locked) NytheIcons.Lock else NytheIcons.ChevronRight, null, tint = scheme.onSurfaceVariant, modifier = Modifier.size(15.dp))
             }

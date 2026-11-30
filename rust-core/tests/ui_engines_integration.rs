@@ -327,7 +327,7 @@ fn screen_presenters_and_ui_schemas_drive_every_tab_end_to_end() {
         "https://api.mailx.net".into(),
     );
     assert_eq!(settings.sections.len(), 3);
-    assert_eq!(settings.appearance_switches.len(), 4);
+    assert_eq!(settings.appearance_switches.len(), 3);
 
     let account = UserAccountRecord {
         id: "u1".into(),

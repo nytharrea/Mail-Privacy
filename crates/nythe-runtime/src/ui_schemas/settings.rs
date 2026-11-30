@@ -53,9 +53,8 @@ pub fn present_settings_schema(
         appearance_switches.push(ActionRowSchema {
             action_key: "dynamic_color".into(),
             title: "Dynamic Wallpaper Accents".into(),
-            description:
-                "Adapt primary accent to Android wallpaper while keeping Carbon Slate surfaces"
-                    .into(),
+            description: "Adapt primary accent to Android wallpaper while keeping AMOLED surfaces"
+                .into(),
             start_icon_key: "Palette".into(),
             end_icon_key: None,
             icon_tone: "primary".into(),
@@ -67,21 +66,8 @@ pub fn present_settings_schema(
         });
     }
     appearance_switches.push(ActionRowSchema {
-        action_key: "expressive_motion".into(),
-        title: "Expressive Spring Motion".into(),
-        description: "Optional spring physics across sheets and navigation".into(),
-        start_icon_key: "Sparkles".into(),
-        end_icon_key: None,
-        icon_tone: "primary".into(),
-        accent_tone: None,
-        trailing_badge: None,
-        is_switch: true,
-        switch_checked: theme.expressive_motion_enabled && !theme.reduced_motion_enabled,
-        enabled: !theme.reduced_motion_enabled,
-    });
-    appearance_switches.push(ActionRowSchema {
         action_key: "reduced_motion".into(),
-        title: "Reduced Motion".into(),
+        title: "Reduce Motion".into(),
         description: "Disable non-essential animations and transitions".into(),
         start_icon_key: "MotionOff".into(),
         end_icon_key: None,
