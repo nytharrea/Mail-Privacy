@@ -286,7 +286,7 @@ fun RecipientsTab(
             isDestructive = true,
             onConfirm = { val id = dom.id; deletingDomain = null; onDeleteCustomDomain(id) },
             onDismiss = { deletingDomain = null }
-        )
+        ) {}
     }
 
     deletingCard?.let { card ->

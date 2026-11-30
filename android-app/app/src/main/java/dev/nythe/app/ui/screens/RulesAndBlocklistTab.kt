@@ -221,7 +221,7 @@ fun RulesAndBlocklistTab(
             isDestructive = true,
             onConfirm = { val id = rule.id; deletingRule = null; onDeleteRule(id) },
             onDismiss = { deletingRule = null }
-        )
+        ) {}
     }
 
     deletingBlockItem?.let { item ->
@@ -235,7 +235,7 @@ fun RulesAndBlocklistTab(
             isDestructive = true,
             onConfirm = { val id = item.id; deletingBlockItem = null; onDeleteBlocklistItem(id) },
             onDismiss = { deletingBlockItem = null }
-        )
+        ) {}
     }
 
     if (showAddBlock) {
