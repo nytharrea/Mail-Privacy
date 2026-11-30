@@ -100,8 +100,9 @@ class ReleaseNotesGeneratorTest(unittest.TestCase):
                 cert_sha256="AA:BB:CC",
                 is_prerelease=False,
             )
-            self.assertIn("**Stable Release** · `0.6.0` · versionCode `6000000`", rendered)
-            self.assertIn("## Highlights", rendered)
+            self.assertTrue(rendered.startswith("## Highlights\n"))
+            self.assertNotIn("> **Stable Release**", rendered)
+            self.assertIn("**Build:** `0.6.0` (`versionCode 6000000`)", rendered)
             self.assertIn("### ✨ Features & Improvements", rendered)
             self.assertIn("🧰 Maintenance, Tests & CI (1 updates)", rendered)
             self.assertIn("`app-arm64-v8a-release.apk` | 12.0 MB", rendered)

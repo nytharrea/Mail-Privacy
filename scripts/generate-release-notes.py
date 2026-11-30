@@ -341,15 +341,10 @@ def render_release_notes(
     cert_sha256: str | None,
     is_prerelease: bool,
 ) -> str:
-    short_sha = commit_sha[:7]
-    channel_label = "Pre-Release" if is_prerelease else "Stable Release"
-    commit_url = f"https://github.com/{repo}/commit/{commit_sha}"
-
-    lines: list[str] = [
-        f"> **{channel_label}** · `{version_name}` · versionCode `{version_code}` · Commit [`{short_sha}`]({commit_url})",
-        "> 16 KB page-aligned · Multi-ABI (`arm64-v8a`, `armeabi-v7a`, `x86_64`, `x86`, `universal`) · Signed Release Build",
-        "",
-    ]
+    lines: list[str] = []
+    if is_prerelease:
+        lines.append("> **Pre-Release** — early preview build for testing.")
+        lines.append("")
 
     if highlights:
         lines.append("## Highlights")
@@ -408,6 +403,10 @@ def render_release_notes(
 
     lines.append("<details>")
     lines.append("<summary>🔐 Verification (SHA-256 Checksums & Signing Certificate)</summary>")
+    lines.append("")
+    lines.append(
+        f"**Build:** `{version_name}` (`versionCode {version_code}`) · 16 KB page-aligned · Signed"
+    )
     lines.append("")
     if cert_sha256:
         lines.append(f"**APK Signing Certificate SHA-256:** `{cert_sha256.strip()}`")
