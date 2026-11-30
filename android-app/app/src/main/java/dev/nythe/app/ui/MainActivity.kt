@@ -408,7 +408,7 @@ fun NytheAppScreen(
                     )
                     MainNavTab.RECIPIENTS -> RecipientsTab(
                         aliases, snap.recipients, snap.customDomains, snap.dnsConfig, dnsChecks, defaults, isWebSession,
-                        { vm.openSheet(ActiveSheet.ConfirmLogout) }, vm::addRecipient, vm::sendRecipientOtp, vm::verifyRecipientOtp,
+                        { vm.openSheet(ActiveSheet.ConfirmLogout) }, { email -> vm.addRecipient(email) }, vm::sendRecipientOtp, { id, otp -> vm.verifyRecipientOtp(id, otp) },
                         vm::updateRecipientPgp, vm::deleteRecipient, vm::addCustomDomain, vm::verifyDomainDns,
                         vm::updateCustomDomain, vm::deleteCustomDomain, vm::updateDefaultRecipient, vm::updateDefaultDomain,
                         vm::updateDefaultFormat, { vm.syncServerDefaults(false) }
@@ -419,11 +419,29 @@ fun NytheAppScreen(
                         vm::deleteRule, vm::addBlocklistItem, vm::deleteBlocklistItem, { vm.fetchRules(); vm.fetchBlocklist() }
                     )
                     MainNavTab.SETTINGS -> SettingsTab(
-                        authState.baseUrl, isWebSession, defaults, snap.theme,
-                        vm::updateDefaultDomain, vm::updateDefaultRecipient, vm::updateDefaultFormat, vm::updateDefaultFromName,
-                        vm::updateIncludeRelayHeader, vm::updateBlockTrackers, vm::updateUnsubscribeBehaviour, vm::updateLogIssues,
-                        vm::updateDarkModeMode, vm::toggleDynamicColor, vm::toggleAmoledDark, vm::updateAccentPalette, vm::updateAliasNoteColor,
-                        { icon ->
+                        baseUrl = authState.baseUrl,
+                        isWebSession = isWebSession,
+                        defaultsState = defaults,
+                        recipients = snap.recipients,
+                        themeState = snap.theme,
+                        onUpdateDefaultDomain = vm::updateDefaultDomain,
+                        onUpdateDefaultRecipient = vm::updateDefaultRecipient,
+                        onRefreshRecipients = vm::fetchRecipients,
+                        onAddRecipient = vm::addRecipient,
+                        onSendRecipientOtp = vm::sendRecipientOtp,
+                        onVerifyRecipientOtp = vm::verifyRecipientOtp,
+                        onUpdateDefaultFormat = vm::updateDefaultFormat,
+                        onUpdateDefaultFromName = vm::updateDefaultFromName,
+                        onUpdateIncludeRelayHeader = vm::updateIncludeRelayHeader,
+                        onUpdateBlockTrackers = vm::updateBlockTrackers,
+                        onUpdateUnsubscribeBehaviour = vm::updateUnsubscribeBehaviour,
+                        onUpdateLogIssues = vm::updateLogIssues,
+                        onUpdateDarkModeMode = vm::updateDarkModeMode,
+                        onToggleDynamicColor = vm::toggleDynamicColor,
+                        onToggleAmoledDark = vm::toggleAmoledDark,
+                        onUpdateAccentPalette = vm::updateAccentPalette,
+                        onUpdateAliasNoteColor = vm::updateAliasNoteColor,
+                        onUpdateAppIcon = { icon ->
                             vm.updateAppIcon(icon)
                             localScope.launch {
                                 if (withContext(Dispatchers.IO) { NytheLauncherIconManager.applyAppIcon(context, icon) }) {
@@ -432,11 +450,19 @@ fun NytheAppScreen(
                                 }
                             }
                         },
-                        onReplaySplash, vm::toggleExpressiveMotion, vm::toggleReducedMotion, { vm.syncServerDefaults(false) },
-                        { vm.openSheet(ActiveSheet.DiagnosticsSheet) }, { vm.openSheet(ActiveSheet.AccountSheet) }, { vm.openSheet(ActiveSheet.AnnouncementsSheet) },
-                        biometricEnabled, onToggleBiometric, aliasSearchEnabled,
-                        { en -> localScope.launch { runCatching { vm.prefs.writeValuesAndPersist(mapOf("alias_search_enabled" to en)) }; if (!en) AliasSearchIndex.clear(context) } },
-                        { showBackupDialog = true }, { vm.openSheet(ActiveSheet.ConfirmLogout) }
+                        onReplaySplash = onReplaySplash,
+                        onToggleExpressiveMotion = vm::toggleExpressiveMotion,
+                        onToggleReducedMotion = vm::toggleReducedMotion,
+                        onSyncDefaults = { vm.syncServerDefaults(false) },
+                        onOpenDiagnosticsSheet = { vm.openSheet(ActiveSheet.DiagnosticsSheet) },
+                        onOpenAccountSheet = { vm.openSheet(ActiveSheet.AccountSheet) },
+                        onOpenAnnouncementsSheet = { vm.openSheet(ActiveSheet.AnnouncementsSheet) },
+                        biometricEnabled = biometricEnabled,
+                        onToggleBiometric = onToggleBiometric,
+                        aliasSearchEnabled = aliasSearchEnabled,
+                        onToggleAliasSearch = { en -> localScope.launch { runCatching { vm.prefs.writeValuesAndPersist(mapOf("alias_search_enabled" to en)) }; if (!en) AliasSearchIndex.clear(context) } },
+                        onOpenBackupDialog = { showBackupDialog = true },
+                        onRequestLogout = { vm.openSheet(ActiveSheet.ConfirmLogout) }
                     )
                 }
             }

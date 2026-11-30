@@ -537,9 +537,9 @@ class NytheViewModel(val prefs: SecurePrefsManager) : ViewModel() {
     fun bulkForgetAliases(ids: List<String>) = runEngine { engine.bulkAliasesAction("bulk_forget", ids, false) }
 
     fun fetchRecipients() = runEngine(silentError = true) { engine.fetchRecipients() }
-    fun addRecipient(email: String) = runEngine { engine.addRecipient(email) }
+    fun addRecipient(email: String, onDone: (Boolean) -> Unit = {}) = runEngine(onDone = { onDone(it.ok) }) { engine.addRecipient(email) }
     fun sendRecipientOtp(recipientId: String) = runEngine { engine.sendRecipientOtp(recipientId) }
-    fun verifyRecipientOtp(recipientId: String, otp: String) = runEngine { engine.verifyRecipientOtp(recipientId, otp) }
+    fun verifyRecipientOtp(recipientId: String, otp: String, onDone: (Boolean) -> Unit = {}) = runEngine(onDone = { onDone(it.ok) }) { engine.verifyRecipientOtp(recipientId, otp) }
     fun updateRecipientPgp(recipient: UiRecipient, pgpKey: String, pgpEnabled: Boolean, pgpInline: Boolean) =
         runEngine { engine.updateRecipientPgp(recipient.id, pgpKey, pgpEnabled, pgpInline) }
     fun deleteRecipient(recipientId: String, fallbackRecipients: String) = runEngine { engine.deleteRecipient(recipientId, fallbackRecipients) }
