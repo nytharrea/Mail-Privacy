@@ -16,8 +16,8 @@ Nythe is built to protect your inbox without collecting anything about you.
 
 - **Hardware-Backed Encryption:** Tokens, API keys, and cached alias data are stored inside an AES-256-GCM encrypted store wrapped by Android Keystore (StrongBox / TEE when available on your device).
 - **No Cloud Auto-Backup:** Android cloud backup is disabled (`allowBackup="false"`), so sensitive session keys are never silently uploaded to Google Drive.
-- **Biometric App Lock:** You can require your fingerprint, face unlock, or device PIN whenever reopening the app. Recents screenshots are automatically hidden on Android 13+.
-- **Password-Protected Local Backups:** Export your settings into an encrypted local backup file (`NYTHEBKP`) protected with your own passphrase (minimum 12 characters). When restoring on a new phone, biometric lock and system search remain off until you explicitly re-enable them.
+- **Biometric App Lock & Screen Protection:** You can require your fingerprint, face unlock, or device PIN whenever reopening the app or opening the Reverse-Alias Send dialog. Screen capture and recents previews are blocked with `FLAG_SECURE` across Android 8+ (plus `setRecentsScreenshotEnabled(false)` on Android 13+), and copied secrets/aliases are marked sensitive on Android 13+.
+- **Password-Protected Local Backups:** Export your settings into an encrypted local backup file (`NYTHEBKP`) protected with your own passphrase (minimum 10 characters). When restoring on a new phone, biometric lock and system search remain off until you explicitly re-enable them.
 - **Offline Privacy Tools:** Decoding tracker-report links, inspecting OpenPGP keys, checking DNS templates, analyzing bounce logs, and testing routing rules all happen locally on your device.
 
 ---

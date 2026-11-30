@@ -16,3 +16,13 @@ keystore.properties
 *.aab
 .idea/
 .DS_Store
+
+# Python & release artifacts
+__pycache__/
+*.pyc
+dist-apks/
+SHA256SUMS.txt
+*.p12
+*.pfx
+*.pem
+.env

@@ -1,0 +1,3 @@
+• Security hardening across Rust core and Android (PGP CRC24, deep-link decoding, FLAG_SECURE, sensitive clipboard, biometric gating on Reverse-Alias Send).
+• Lock-free UniFFI snapshot cache, widget multi-page cache preservation, and complete logout cleanup.
+• End-to-end Alias Watch, instant backup restore rehydration, live TOTP setup ticker, and stricter CSV/DNS/WebAuthn/OTP validation.

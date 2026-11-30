@@ -169,7 +169,10 @@ mod tests {
 
     #[test]
     fn test_sanitize_csv_cell_neutralizes_formula_injection() {
-        assert_eq!(sanitize_csv_cell("=CMD|' /C calc'!A0"), "'=CMD|' /C calc'!A0");
+        assert_eq!(
+            sanitize_csv_cell("=CMD|' /C calc'!A0"),
+            "'=CMD|' /C calc'!A0"
+        );
         assert_eq!(sanitize_csv_cell("+SUM(A1:A2)"), "'+SUM(A1:A2)");
         assert_eq!(sanitize_csv_cell("-2+3"), "'-2+3");
         assert_eq!(sanitize_csv_cell("@SUM(1+1)"), "'@SUM(1+1)");

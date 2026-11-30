@@ -8,7 +8,13 @@ fi
 
 OBJDUMP="${OBJDUMP:-}"
 if [ -z "${OBJDUMP}" ] && [ -n "${ANDROID_NDK_HOME:-}" ]; then
-  OBJDUMP="${ANDROID_NDK_HOME}/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-objdump"
+  for host_tag in linux-x86_64 linux-aarch64 darwin-arm64 darwin-x86_64; do
+    candidate="${ANDROID_NDK_HOME}/toolchains/llvm/prebuilt/${host_tag}/bin/llvm-objdump"
+    if [ -x "${candidate}" ]; then
+      OBJDUMP="${candidate}"
+      break
+    fi
+  done
 fi
 if [ -z "${OBJDUMP}" ]; then
   OBJDUMP="$(command -v llvm-objdump || command -v objdump || true)"
@@ -29,11 +35,13 @@ collect_from_directory() {
   done < <(find "$1" -type f -name '*.so' -print0)
 }
 
+apk_idx=0
 for input in "$@"; do
   if [ -d "${input}" ]; then
     collect_from_directory "${input}"
   elif [[ "${input}" == *.apk ]] && [ -f "${input}" ]; then
-    target="${workdir}/$(basename "${input}")"
+    apk_idx=$((apk_idx + 1))
+    target="${workdir}/apk_${apk_idx}_$(basename "${input}")"
     mkdir -p "${target}"
     unzip -q -o "${input}" 'lib/*' -d "${target}" || [ "$?" -eq 11 ]
     collect_from_directory "${target}"
