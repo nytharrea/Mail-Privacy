@@ -22,7 +22,7 @@ import dev.nythe.app.ui.MainActivity
 
 /** SAF-based encrypted backup/restore; does not ask for broad storage permission. */
 @Composable
-fun SecurityBackupDialog(onDismiss: () -> Unit) {
+fun SecurityBackupDialog(onDismiss: () -> Unit, onRestored: () -> Unit = {}) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var password by remember { mutableStateOf("") }
@@ -74,7 +74,8 @@ fun SecurityBackupDialog(onDismiss: () -> Unit) {
                 }
                 message = if (restore) "Backup restored. Reloading Nythe…" else "Encrypted backup saved"
                 if (restore) {
-                    (context as? Activity)?.recreate()
+                    onRestored()
+                    onDismiss()
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -125,7 +126,10 @@ fun SecurityBackupDialog(onDismiss: () -> Unit) {
                     enabled = !busy && dev.nythe.app.core.uniffi.uniffiCanSubmitBackupPassword(password, false),
                     onClick = {
                         (context as? MainActivity)?.setExternalDocumentFlow(true)
-                        create.launch("nythe-backup.nythebkp")
+                        runCatching { create.launch("nythe-backup.nythebkp") }.onFailure {
+                            (context as? MainActivity)?.setExternalDocumentFlow(false)
+                            message = "Could not open file picker"
+                        }
                     },
                     modifier = Modifier.fillMaxWidth()
                 ) { Text("Export encrypted backup") }
@@ -133,7 +137,10 @@ fun SecurityBackupDialog(onDismiss: () -> Unit) {
                     enabled = !busy && dev.nythe.app.core.uniffi.uniffiCanSubmitBackupPassword(password, true),
                     onClick = {
                         (context as? MainActivity)?.setExternalDocumentFlow(true)
-                        open.launch(arrayOf("application/octet-stream", "*/*"))
+                        runCatching { open.launch(arrayOf("application/octet-stream", "*/*")) }.onFailure {
+                            (context as? MainActivity)?.setExternalDocumentFlow(false)
+                            message = "Could not open file picker"
+                        }
                     },
                     modifier = Modifier.fillMaxWidth()
                 ) { Text("Select backup to restore") }

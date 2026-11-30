@@ -10,12 +10,13 @@ import dev.nythe.app.ui.theme.NytheAppIcon
  * `<activity-alias>` first and then disabling all sibling aliases with `DONT_KILL_APP`.
  */
 object NytheLauncherIconManager {
+    private const val MANIFEST_NAMESPACE = "dev.nythe.app"
 
     fun isIconCurrentlyActive(context: Context, icon: NytheAppIcon): Boolean {
         val pm = context.packageManager
         val pkg = context.packageName
         return NytheAppIcon.entries.all { candidate ->
-            val cn = ComponentName(pkg, "$pkg.${candidate.aliasClassName}")
+            val cn = ComponentName(pkg, "$MANIFEST_NAMESPACE.${candidate.aliasClassName}")
             val state = pm.getComponentEnabledSetting(cn)
             val effectiveEnabled = when (state) {
                 PackageManager.COMPONENT_ENABLED_STATE_ENABLED -> true
@@ -38,7 +39,7 @@ object NytheLauncherIconManager {
             val pm = context.packageManager
             val pkg = context.packageName
             // Enable target alias FIRST so Android always observes an active LAUNCHER component.
-            val targetCn = ComponentName(pkg, "$pkg.${icon.aliasClassName}")
+            val targetCn = ComponentName(pkg, "$MANIFEST_NAMESPACE.${icon.aliasClassName}")
             pm.setComponentEnabledSetting(
                 targetCn,
                 PackageManager.COMPONENT_ENABLED_STATE_ENABLED,
@@ -46,7 +47,7 @@ object NytheLauncherIconManager {
             )
             NytheAppIcon.entries.forEach { candidate ->
                 if (candidate != icon) {
-                    val otherCn = ComponentName(pkg, "$pkg.${candidate.aliasClassName}")
+                    val otherCn = ComponentName(pkg, "$MANIFEST_NAMESPACE.${candidate.aliasClassName}")
                     pm.setComponentEnabledSetting(
                         otherCn,
                         PackageManager.COMPONENT_ENABLED_STATE_DISABLED,

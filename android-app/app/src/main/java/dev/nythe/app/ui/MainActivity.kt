@@ -349,12 +349,16 @@ fun NytheAppScreen(
     }
 
     if (!authState.isLoggedIn) {
-        SetupScreen(
-            authState, vm::updateBaseUrl, vm::updateUseCustomServer, vm::updateLoginMode,
-            vm::updateEmailInput, vm::updatePasswordInput, vm::updateOtpInput, vm::dismissTotpDialog,
-            vm::updateAccessKeyInput, vm::connectWithCredentials, vm::connectWithPasskey,
-            vm::connectWithAccessKey, vm::initiatePasswordReset, vm::confirmPasswordReset
-        )
+        Scaffold(snackbarHost = { SnackbarHost(snackbarHostState) }) { setupPadding ->
+            Box(Modifier.fillMaxSize().padding(setupPadding)) {
+                SetupScreen(
+                    authState, vm::updateBaseUrl, vm::updateUseCustomServer, vm::updateLoginMode,
+                    vm::updateEmailInput, vm::updatePasswordInput, vm::updateOtpInput, vm::dismissTotpDialog,
+                    vm::updateAccessKeyInput, vm::connectWithCredentials, vm::connectWithPasskey,
+                    vm::connectWithAccessKey, vm::initiatePasswordReset, vm::confirmPasswordReset
+                )
+            }
+        }
         return
     }
 
@@ -480,7 +484,7 @@ fun NytheAppScreen(
         }
     }
 
-    if (showBackupDialog) SecurityBackupDialog(onDismiss = { showBackupDialog = false })
+    if (showBackupDialog) SecurityBackupDialog(onDismiss = { showBackupDialog = false }, onRestored = vm::rehydrateAfterRestore)
     quickNoteAliasName?.let { aliasName ->
         val target = aliases.firstOrNull { it.name == aliasName }
         var noteText by remember(aliasName) { mutableStateOf(target?.description.orEmpty()) }
@@ -521,8 +525,8 @@ fun NytheAppScreen(
         )
         ActiveSheet.AnnouncementsSheet -> AnnouncementsBottomSheet(snap.announcements, vm::closeSheet)
         is ActiveSheet.TrackersReportSheet -> TrackersReportBottomSheet(sheet.initialUrl, vm::closeSheet)
-        ActiveSheet.CreateAlias -> AddAliasBottomSheet(defaults, snap.customDomains, snap.wildcardInfo, vm::fetchWildcardDomainInfo, vm::closeSheet) { reqJson ->
-            vm.createAlias(reqJson) { copyToClipboard(context, "Nythe Alias", it, "Alias created and copied: $it") }
+        ActiveSheet.CreateAlias -> AddAliasBottomSheet(defaults, snap.customDomains, snap.wildcardInfo, vm::fetchWildcardDomainInfo, vm::closeSheet) { reqJson, onFinished ->
+            vm.createAlias(reqJson, onFinished = onFinished) { copyToClipboard(context, "Nythe Alias", it, "Alias created and copied: $it") }
         }
         ActiveSheet.FilterOptions -> FilterOptionsBottomSheet(snap.filter, vm::applyFilterOptions, vm::resetFilterOptions, vm::closeSheet)
         is ActiveSheet.ManageAlias -> aliases.find { it.id == sheet.aliasId }?.let { target ->

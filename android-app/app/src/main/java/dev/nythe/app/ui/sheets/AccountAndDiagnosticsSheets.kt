@@ -83,6 +83,7 @@ fun AccountBottomSheet(
     }
 
     val saveBackupTxt = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri: Uri? ->
+        (context as? dev.nythe.app.ui.MainActivity)?.setExternalDocumentFlow(false)
         if (uri != null && userAccount.totpBackupCodes.isNotBlank()) {
             runCatching {
                 val doc = uniffiFormatTotpBackupCodes(userAccount.email, userAccount.totpBackupCodes)
@@ -168,7 +169,14 @@ fun AccountBottomSheet(
                         onClick = { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(qrUri))) }.onFailure { Toast.makeText(context, "No authenticator app found for otpauth:// links", Toast.LENGTH_SHORT).show() } },
                         modifier = Modifier.fillMaxWidth().height(38.dp), shape = RoundedCornerShape(10.dp)
                     ) { Icon(NytheIcons.External, null, Modifier.size(15.dp)); Spacer(Modifier.width(6.dp)); Text("Open in Authenticator App", fontSize = 12.sp) }
-                    val totpPreview = remember(userAccount.totpSetupSecret) { uniffiTotpPreview(userAccount.totpSetupSecret, System.currentTimeMillis() / 1000L) }
+                    var totpEpochSecs by remember(userAccount.totpSetupSecret) { mutableStateOf(System.currentTimeMillis() / 1000L) }
+                    LaunchedEffect(userAccount.totpSetupSecret) {
+                        while (true) {
+                            totpEpochSecs = System.currentTimeMillis() / 1000L
+                            kotlinx.coroutines.delay(1000L)
+                        }
+                    }
+                    val totpPreview = remember(userAccount.totpSetupSecret, totpEpochSecs) { uniffiTotpPreview(userAccount.totpSetupSecret, totpEpochSecs) }
                     if (totpPreview.valid) {
                         NytheCard(radius = 10.dp, containerColor = semantics.forwardedContainer, borderColor = semantics.forwarded.copy(alpha = 0.35f), contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)) {
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
@@ -202,7 +210,13 @@ fun AccountBottomSheet(
                         SelectionContainer { Text(userAccount.totpBackupCodes, fontFamily = FontFamily.Monospace, fontSize = 12.sp, color = scheme.primary) }
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             FilledTonalButton(onClick = { copyToClipboard(context, "Nythe 2FA Backup Codes", userAccount.totpBackupCodes, "Backup codes copied") }, modifier = Modifier.weight(1f), shape = RoundedCornerShape(10.dp)) { Icon(NytheIcons.Copy, null, Modifier.size(15.dp)); Spacer(Modifier.width(6.dp)); Text("Copy Codes", fontSize = 12.sp) }
-                            Button(onClick = { saveBackupTxt.launch("nythe-2fa-backup-codes.txt") }, modifier = Modifier.weight(1f), shape = RoundedCornerShape(10.dp)) { Icon(NytheIcons.Download, null, Modifier.size(15.dp)); Spacer(Modifier.width(6.dp)); Text("Save .txt", fontSize = 12.sp) }
+                            Button(onClick = {
+                                (context as? dev.nythe.app.ui.MainActivity)?.setExternalDocumentFlow(true)
+                                runCatching { saveBackupTxt.launch("nythe-2fa-backup-codes.txt") }.onFailure {
+                                    (context as? dev.nythe.app.ui.MainActivity)?.setExternalDocumentFlow(false)
+                                    Toast.makeText(context, "Could not open file picker", Toast.LENGTH_SHORT).show()
+                                }
+                            }, modifier = Modifier.weight(1f), shape = RoundedCornerShape(10.dp)) { Icon(NytheIcons.Download, null, Modifier.size(15.dp)); Spacer(Modifier.width(6.dp)); Text("Save .txt", fontSize = 12.sp) }
                         }
                     }
                 }

@@ -44,6 +44,10 @@ class AliasWatchWorker(
 
     private fun postAliasNotification(aliasId: String, email: String, count: Int) {
         if (aliasId.isBlank() || count <= 0) return
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            applicationContext.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) !=
+            android.content.pm.PackageManager.PERMISSION_GRANTED
+        ) return
         val manager = applicationContext.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             manager.createNotificationChannel(
@@ -95,7 +99,12 @@ class AliasWatchWorker(
                 work.cancelUniqueWork(UNIQUE_WORK)
                 return
             }
-            val request = PeriodicWorkRequestBuilder<AliasWatchWorker>(15, TimeUnit.MINUTES).build()
+            val constraints = androidx.work.Constraints.Builder()
+                .setRequiredNetworkType(androidx.work.NetworkType.CONNECTED)
+                .build()
+            val request = PeriodicWorkRequestBuilder<AliasWatchWorker>(15, TimeUnit.MINUTES)
+                .setConstraints(constraints)
+                .build()
             work.enqueueUniquePeriodicWork(UNIQUE_WORK, ExistingPeriodicWorkPolicy.UPDATE, request)
         }
     }

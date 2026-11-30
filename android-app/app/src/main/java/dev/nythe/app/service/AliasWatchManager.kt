@@ -28,6 +28,7 @@ class AliasWatchManager(context: Context) {
             val updated = prefs.setAliasWatchedDurable(aliasId, watched)
             if (updated) {
                 val enabled = prefs.getWatchedAliasIdsDurable().isNotEmpty()
+                prefs.writeValuesAndPersist(mapOf("alias_watch_enabled" to enabled))
                 AliasWatchWorker.schedule(appContext, enabled)
             }
             updated

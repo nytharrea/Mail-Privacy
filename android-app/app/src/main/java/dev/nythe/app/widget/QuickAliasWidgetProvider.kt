@@ -90,15 +90,18 @@ class QuickAliasWidgetProvider : AppWidgetProvider() {
         internal suspend fun updateWidgetsDurable(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
             val state = uniffiReadQuickWidgetState(AndroidSecureStoreAdapter(SecurePrefsManager(context)), loadLastAliasHint(context))
             val openPending = NytheWidgetUpdater.openMainPendingIntent(context, 100)
-            val primaryWidgetId = appWidgetIds.firstOrNull() ?: AppWidgetManager.INVALID_APPWIDGET_ID
-            fun broadcast(code: Int, action: String) = PendingIntent.getBroadcast(
-                context, code,
-                Intent(context, QuickAliasWidgetProvider::class.java).apply { this.action = action; component = ComponentName(context, QuickAliasWidgetProvider::class.java); putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, primaryWidgetId) },
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-            )
-            val createPending = broadcast(101, ACTION_CREATE_ALIAS)
-            val copyPending = broadcast(102, ACTION_COPY_LAST)
             for (id in appWidgetIds) {
+                fun broadcast(code: Int, action: String) = PendingIntent.getBroadcast(
+                    context, code,
+                    Intent(context, QuickAliasWidgetProvider::class.java).apply {
+                        this.action = action
+                        component = ComponentName(context, QuickAliasWidgetProvider::class.java)
+                        putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id)
+                    },
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                )
+                val createPending = broadcast((id * 4) + 1, ACTION_CREATE_ALIAS)
+                val copyPending = broadcast((id * 4) + 2, ACTION_COPY_LAST)
                 appWidgetManager.updateAppWidget(id, RemoteViews(context.packageName, R.layout.widget_quick_alias).apply {
                     setTextViewText(R.id.widget_quick_title, state.title)
                     setTextViewText(R.id.widget_quick_subtitle, state.subtitle)

@@ -38,6 +38,14 @@ class QuickAliasTileService : TileService() {
 
     override fun onClick() {
         super.onClick()
+        if (isLocked) {
+            unlockAndRun { handleTileClick() }
+        } else {
+            handleTileClick()
+        }
+    }
+
+    private fun handleTileClick() {
         if (!isCreating.compareAndSet(false, true)) return
         serviceScope.launch {
             var latestState: QuickTileStateRecord? = null

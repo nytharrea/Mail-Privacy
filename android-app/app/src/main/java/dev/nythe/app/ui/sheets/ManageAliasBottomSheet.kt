@@ -54,7 +54,7 @@ fun ManageAliasBottomSheet(
     val context = LocalContext.current
     val scheme = MaterialTheme.colorScheme
     val semantics = LocalNytheSemanticColors.current
-    var isWatched by remember(alias.id) { mutableStateOf(watched) }
+    var isWatched by remember(alias.id, watched) { mutableStateOf(watched) }
     val watchScope = rememberCoroutineScope()
     val permLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) watchScope.launch { if (onToggleWatched(true)) isWatched = true }

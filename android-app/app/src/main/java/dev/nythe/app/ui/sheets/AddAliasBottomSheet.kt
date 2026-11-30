@@ -32,7 +32,7 @@ fun AddAliasBottomSheet(
     wildcardDomainInfo: UiWildcardDomainInfo = UiWildcardDomainInfo(0, 2, emptyList(), false),
     onFetchWildcardDomainInfo: (String) -> Unit = {},
     onDismiss: () -> Unit,
-    onCreateAlias: (requestJson: String) -> Unit
+    onCreateAlias: (requestJson: String, onFinished: () -> Unit) -> Unit
 ) {
     val reducedMotion = LocalReducedMotion.current
     val scheme = MaterialTheme.colorScheme
@@ -139,7 +139,7 @@ fun AddAliasBottomSheet(
                     val built = uniffiBuildAliasCreateJson(
                         AliasCreateDraftRecord(selectedDomain, matchingCustomDomain?.id?.ifBlank { selectedDomain } ?: selectedDomain, selectedFormat, customLocalPart, wildcardDelimiter, wildcardLocalPart, description, fromName, uniffiParseCsvItems(recipientsCsv), defaultsState.defaultRecipient)
                     )
-                    if (built.ok) { isSubmitting = true; onCreateAlias(built.requestJson) }
+                    if (built.ok) { isSubmitting = true; onCreateAlias(built.requestJson) { isSubmitting = false } }
                 },
                 modifier = Modifier.fillMaxWidth(), height = 50.dp
             )

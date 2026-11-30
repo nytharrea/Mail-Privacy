@@ -12,6 +12,7 @@ import kotlinx.coroutines.launch
 /** Notification action that removes an alias from the local watch list. */
 class StopAliasWatchReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
+        if (intent.action != ACTION_STOP_WATCHING) return
         val aliasId = intent.getStringExtra(EXTRA_ALIAS_ID)?.takeIf { it.isNotBlank() } ?: return
         val pendingResult = goAsync()
         CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {

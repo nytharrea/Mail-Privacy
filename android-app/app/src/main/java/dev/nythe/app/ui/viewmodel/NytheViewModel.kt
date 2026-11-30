@@ -86,6 +86,14 @@ class NytheViewModel(val prefs: SecurePrefsManager) : ViewModel() {
         }
     }
 
+    fun rehydrateAfterRestore() {
+        viewModelScope.launch {
+            val snap = withContext(Dispatchers.IO) { engine.hydrate() }
+            applySnapshot(snap, syncNavigation = true)
+            if (snap.shell.authenticated) refreshAllData(showIndicator = false)
+        }
+    }
+
     override fun onCleared() {
         super.onCleared()
         engine.close()
@@ -515,8 +523,11 @@ class NytheViewModel(val prefs: SecurePrefsManager) : ViewModel() {
         }
     }
 
-    fun createAlias(requestJson: String, onCreated: (String) -> Unit) =
-        runEngine(onDone = { if (it.ok) { closeSheet(); if (it.createdText.isNotBlank()) onCreated(it.createdText) } }) {
+    fun createAlias(requestJson: String, onFinished: () -> Unit = {}, onCreated: (String) -> Unit) =
+        runEngine(onDone = {
+            onFinished()
+            if (it.ok) { closeSheet(); if (it.createdText.isNotBlank()) onCreated(it.createdText) }
+        }) {
             engine.createAlias(requestJson)
         }
 
