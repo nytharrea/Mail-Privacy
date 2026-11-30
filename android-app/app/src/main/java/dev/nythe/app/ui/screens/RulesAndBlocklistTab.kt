@@ -213,7 +213,7 @@ fun RulesAndBlocklistTab(
     deletingRule?.let { rule ->
         NytheModernDialog(
             "Delete Rule?",
-            "Delete rule "${rule.name}"? This action cannot be undone.",
+            "Delete rule '${rule.name}'? This action cannot be undone.",
             NytheIcons.Trash,
             scheme.error,
             "Delete",
