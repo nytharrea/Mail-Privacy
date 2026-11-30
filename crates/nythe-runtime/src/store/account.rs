@@ -179,26 +179,40 @@ impl AppStore {
                 Ok(pair) => pair,
                 Err(err) => return self.err_outcome(err, Some(401), false, false),
             };
-            if let Ok(u) = client.execute_raw_json("GET", "/v1/user", None) {
-                self.sync_rotation(store, &client, &orig);
-                let fallback = self.account_email.clone();
-                self.user_account.apply_user_json(&u, &fallback);
-                if !self.user_account.email.is_empty() {
-                    self.account_email = self.user_account.email.clone();
-                    let _ = store.put_string(KEY_ACCOUNT_EMAIL, &self.account_email);
+            let mut current_token = orig;
+            let user_res = client.execute_raw_json("GET", "/v1/user", None);
+            self.sync_rotation(store, &client, &current_token);
+            if let Some(tok) = client.current_token() {
+                current_token = tok;
+            }
+            match user_res {
+                Ok(u) => {
+                    let fallback = self.account_email.clone();
+                    self.user_account.apply_user_json(&u, &fallback);
+                    if !self.user_account.email.is_empty() {
+                        self.account_email = self.user_account.email.clone();
+                        let _ = store.put_string(KEY_ACCOUNT_EMAIL, &self.account_email);
+                    }
                 }
+                Err(e) => return self.err_outcome(e.to_string(), e.error_code(), false, false),
             }
             if let Ok(s) = client.execute_raw_json("GET", "/v1/subscription", None) {
-                self.sync_rotation(store, &client, &orig);
+                self.sync_rotation(store, &client, &current_token);
+                if let Some(tok) = client.current_token() {
+                    current_token = tok;
+                }
                 self.raw_subscription_json = s.to_string();
                 self.user_account.apply_subscription_json(&s);
             }
             if let Ok(keys) = client.execute_raw_json("GET", "/v1/accesskeys", None) {
-                self.sync_rotation(store, &client, &orig);
+                self.sync_rotation(store, &client, &current_token);
+                if let Some(tok) = client.current_token() {
+                    current_token = tok;
+                }
                 self.access_keys = AccessKey::list_from_json(&keys);
             }
             if let Ok(creds) = client.execute_raw_json("GET", "/v1/user/credentials", None) {
-                self.sync_rotation(store, &client, &orig);
+                self.sync_rotation(store, &client, &current_token);
                 self.passkeys = PasskeyCredential::list_from_json(&creds);
             }
             self.bump();

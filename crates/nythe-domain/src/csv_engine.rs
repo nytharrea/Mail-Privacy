@@ -8,10 +8,16 @@ pub struct CsvImportPlan {
 }
 
 pub fn sanitize_csv_cell(raw: &str) -> String {
-    raw.replace(',', " ")
+    let cleaned = raw
+        .replace(',', " ")
         .replace(['\r', '\n'], " ")
         .trim()
-        .to_string()
+        .to_string();
+    if cleaned.starts_with(['=', '+', '-', '@', '\t']) {
+        format!("'{cleaned}")
+    } else {
+        cleaned
+    }
 }
 
 pub fn export_aliases_to_csv(aliases: &[Alias]) -> String {
@@ -159,6 +165,14 @@ mod tests {
     fn test_sanitize_csv_cell_strips_commas_and_newlines() {
         let cleaned = sanitize_csv_cell("  hello, world\r\nnext line  ");
         assert_eq!(cleaned, "hello  world  next line");
+    }
+
+    #[test]
+    fn test_sanitize_csv_cell_neutralizes_formula_injection() {
+        assert_eq!(sanitize_csv_cell("=CMD|' /C calc'!A0"), "'=CMD|' /C calc'!A0");
+        assert_eq!(sanitize_csv_cell("+SUM(A1:A2)"), "'+SUM(A1:A2)");
+        assert_eq!(sanitize_csv_cell("-2+3"), "'-2+3");
+        assert_eq!(sanitize_csv_cell("@SUM(1+1)"), "'@SUM(1+1)");
     }
 
     #[test]

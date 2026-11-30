@@ -682,20 +682,27 @@ pub fn present_recipients_screen(
         base
     };
 
-    let def_rec_lower = default_recipient.to_ascii_lowercase();
     let items: Vec<RecipientCardView> = filtered
         .iter()
         .map(|rec| {
-            let rec_lower = rec.email.to_ascii_lowercase();
+            let rec_trimmed = rec.email.trim();
             let mut alias_count = 0u32;
             let mut forwards_count = 0i32;
             for alias in aliases {
-                let alias_rec_lower = alias.recipients.to_ascii_lowercase();
-                if alias_rec_lower.contains(&rec_lower)
-                    || (alias.recipients.trim().is_empty() && def_rec_lower.contains(&rec_lower))
-                {
-                    alias_count += 1;
-                    forwards_count += alias.stats.forwards as i32;
+                let matched = if alias.recipients.trim().is_empty() {
+                    default_recipient
+                        .split(',')
+                        .any(|r| r.trim().eq_ignore_ascii_case(rec_trimmed))
+                } else {
+                    alias
+                        .recipients
+                        .split(',')
+                        .any(|r| r.trim().eq_ignore_ascii_case(rec_trimmed))
+                };
+                if matched {
+                    alias_count = alias_count.saturating_add(1);
+                    let fwd = alias.stats.forwards.clamp(0, i32::MAX as i64) as i32;
+                    forwards_count = forwards_count.saturating_add(fwd);
                 }
             }
             let is_default = default_recipient.eq_ignore_ascii_case(&rec.email);

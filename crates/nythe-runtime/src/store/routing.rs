@@ -99,15 +99,22 @@ impl AppStore {
                 Ok(pair) => pair,
                 Err(err) => return self.err_outcome(err, Some(401), false, false),
             };
+            let mut current_token = orig;
             let res = client.execute_raw_json("GET", "/v1/domains", None);
-            self.sync_rotation(store, &client, &orig);
-            if let Ok(val) = res {
-                if let Ok(parsed) = serde_json::from_value::<Vec<CustomDomain>>(val) {
-                    self.custom_domains = parsed;
+            self.sync_rotation(store, &client, &current_token);
+            if let Some(tok) = client.current_token() {
+                current_token = tok;
+            }
+            match res {
+                Ok(val) => {
+                    if let Ok(parsed) = serde_json::from_value::<Vec<CustomDomain>>(val) {
+                        self.custom_domains = parsed;
+                    }
                 }
+                Err(e) => return self.err_outcome(e.to_string(), e.error_code(), false, false),
             }
             if let Ok(cfg_val) = client.execute_raw_json("GET", "/v1/dnsconfig", None) {
-                self.sync_rotation(store, &client, &orig);
+                self.sync_rotation(store, &client, &current_token);
                 self.dns_config = DnsConfig::from_json_value(&cfg_val);
             }
             self.bump();

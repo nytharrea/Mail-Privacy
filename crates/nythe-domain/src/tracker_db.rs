@@ -119,7 +119,7 @@ const KNOWN_TRACKER_VENDORS: &[(&str, &str, &str, &str, &str)] = &[
         "Monitors consumer open rates, device types, and link click-throughs.",
     ),
     (
-        "Silverpop.com",
+        "silverpop.com",
         "Acoustic Campaign (Silverpop)",
         "Marketing Automation Pixel",
         "High",
@@ -553,7 +553,7 @@ const KNOWN_TRACKER_VENDORS: &[(&str, &str, &str, &str, &str)] = &[
         "Tracks when recipients open outreach emails sent via Hunter.",
     ),
     (
-        "Rocketreach.co",
+        "rocketreach.co",
         "RocketReach Outreach",
         "Prospect Engagement Pixel",
         "High",

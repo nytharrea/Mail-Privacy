@@ -52,6 +52,13 @@ pub fn validate_custom_domain_hostname(raw_domain: &str) -> Result<String, Strin
             return Err("Domain contains invalid characters.".to_string());
         }
     }
+    if clean
+        .rsplit('.')
+        .next()
+        .is_some_and(|tld| tld.bytes().all(|b| b.is_ascii_digit()))
+    {
+        return Err("Domain name cannot be an IP address or all-numeric TLD.".to_string());
+    }
 
     Ok(clean)
 }

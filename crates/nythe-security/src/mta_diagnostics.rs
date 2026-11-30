@@ -484,6 +484,26 @@ pub fn analyze_mta_diagnostic_log(
         || lower_status.contains("bounced")
         || lower_status.contains("rejected");
 
+    if let Some(entry) = lookup_rfc3463_code(&enhanced_status) {
+        let mta_suffix = if remote_mta.trim().is_empty() {
+            String::new()
+        } else {
+            format!(" (Remote MTA: {})", remote_mta.trim())
+        };
+        return MtaBounceAnalysis {
+            smtp_code: if smtp_code.is_empty() {
+                "N/A".to_string()
+            } else {
+                smtp_code
+            },
+            enhanced_status,
+            classification: format!("{} ({})", entry.title, entry.code),
+            is_permanent_failure: is_permanent,
+            root_cause_summary: format!("{}{}", entry.explanation, mta_suffix),
+            recommended_action: entry.remediation.to_string(),
+        };
+    }
+
     let (classification, root_cause, recommendation) = if enhanced_status == "5.1.1"
         || lower_msg.contains("user unknown")
         || lower_msg.contains("does not exist")

@@ -296,8 +296,10 @@ pub fn is_access_key_allowed_path(path: &str) -> bool {
             | "/api/v1/alias"
             | "/api/v1/defaults"
             | "/api/v1/logout"
-    ) || path_only.starts_with("/v1/api/alias/")
-        || path_only.starts_with("/api/v1/alias/")
+    ) || path_only
+        .strip_prefix("/v1/api/alias/")
+        .or_else(|| path_only.strip_prefix("/api/v1/alias/"))
+        .is_some_and(|rest| !rest.is_empty() && !rest.contains('/'))
 }
 
 pub(super) fn json_headers(with_content_type: bool) -> Vec<(String, String)> {

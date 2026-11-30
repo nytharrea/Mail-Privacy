@@ -45,7 +45,10 @@ fn extract_rp_id(pk: &Value) -> Option<String> {
 pub fn validate_rp_id_hostname(rp_id: &str) -> Result<(), String> {
     let trimmed = rp_id.trim();
     if trimmed.is_empty() {
-        return Ok(());
+        return Err("Invalid passkey RP ID: cannot be empty.".to_string());
+    }
+    if trimmed.len() > 253 {
+        return Err("Invalid passkey RP ID: exceeds maximum hostname length.".to_string());
     }
     if trimmed.contains("://")
         || trimmed.contains('/')
@@ -61,12 +64,25 @@ pub fn validate_rp_id_hostname(rp_id: &str) -> Result<(), String> {
         if label.is_empty() || label.len() > 63 {
             return Err("Invalid passkey RP ID: domain label out of bounds.".to_string());
         }
+        if label.starts_with('-') || label.ends_with('-') {
+            return Err(
+                "Invalid passkey RP ID: domain labels cannot start or end with a hyphen."
+                    .to_string(),
+            );
+        }
         if !label
             .bytes()
             .all(|b| b.is_ascii_alphanumeric() || b == b'-')
         {
             return Err("Invalid passkey RP ID: contains illegal hostname characters.".to_string());
         }
+    }
+    if trimmed
+        .rsplit('.')
+        .next()
+        .is_some_and(|tld| tld.bytes().all(|b| b.is_ascii_digit()))
+    {
+        return Err("Invalid passkey RP ID: IP addresses are not valid RP IDs.".to_string());
     }
     Ok(())
 }

@@ -70,10 +70,12 @@ pub fn can_submit_account_deletion(
     current_password: &str,
     confirm_code: &str,
 ) -> bool {
-    if expected_otp.trim().is_empty() {
+    let expected = expected_otp.trim();
+    if expected.is_empty() {
         !has_password || !current_password.is_empty()
     } else {
-        confirm_code.trim().chars().count() == 8
+        let entered = confirm_code.trim();
+        entered.chars().count() == 8 && entered.eq_ignore_ascii_case(expected)
     }
 }
 
@@ -88,11 +90,24 @@ pub fn can_submit_backup_password(password: &str, is_restore: bool) -> bool {
 
 /// Validates custom domain dialog input (requires at least one dot and valid hostname chars).
 pub fn can_submit_custom_domain(raw: &str) -> bool {
-    let t = raw.trim();
-    t.contains('.')
-        && !t.starts_with('.')
-        && !t.ends_with('.')
-        && !t.chars().any(char::is_whitespace)
+    let t = raw.trim().trim_end_matches('.');
+    if t.is_empty() || t.len() > 253 || !t.contains('.') || t.starts_with('.') || t.contains("..") {
+        return false;
+    }
+    let valid_labels = t.split('.').all(|label| {
+        !label.is_empty()
+            && label.len() <= 63
+            && !label.starts_with('-')
+            && !label.ends_with('-')
+            && label
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b == b'-')
+    });
+    let numeric_tld = t
+        .rsplit('.')
+        .next()
+        .is_some_and(|tld| tld.bytes().all(|b| b.is_ascii_digit()));
+    valid_labels && !numeric_tld
 }
 
 #[cfg(test)]
