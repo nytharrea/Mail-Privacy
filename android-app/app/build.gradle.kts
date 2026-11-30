@@ -22,8 +22,7 @@ android {
         minSdk = 26
         targetSdk = 36
         // SemVer versionCode scheme: MAJOR * 100_000_000 + MINOR * 1_000_000 + PATCH * 10_000
-        // Nightly CI builds pass -PnytheVersionCode=<base - 10_000 + offset> (strictly below stable)
-        // and -PnytheVersionName=<base>-nightly.<run>+<sha>
+        // Stable releases tag v<baseVersionName> (e.g. v0.6.0 -> versionCode 6000000).
         val baseVersionCode = 6000000
         val baseVersionName = "0.6.0"
         val ciVersionCode = (project.findProperty("nytheVersionCode") as? String)?.toIntOrNull()

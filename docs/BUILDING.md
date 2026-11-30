@@ -84,13 +84,13 @@ versionCode = MAJOR * 100_000_000 + MINOR * 1_000_000 + PATCH * 10_000
 
 | Channel | Trigger | `versionName` | `versionCode` |
 |---|---|---|---|
-| **Nightly** (rolling) | Every push to `main` | `<next>-nightly.<run>+<sha>` (e.g. `0.6.0-nightly.42+a1b2c3d`) | `baseVersionCode - 10_000 + offset` (`5990001..5999999`) |
-| **Stable** | Annotated/lightweight Git tag `vX.Y.Z` | `X.Y.Z` (e.g. `0.6.0`) | Exact `baseVersionCode` (`6000000`) |
+| **Stable** (`Latest`) | Git tag `vX.Y.Z` or **Run workflow** in GitHub Actions | `X.Y.Z` (e.g. `0.6.0`) | Exact `baseVersionCode` (`6000000`) |
+| **Pre-Release** *(optional)* | Git tag `vX.Y.Z-rc.N` / `-beta.N` | `X.Y.Z-rc.N` | Exact `baseVersionCode` |
 
-- **Nightly builds** automatically increment on every CI run and move the `nightly` Git tag to `HEAD`, so in-place upgrades work cleanly and GitHub's source archives always match the latest commit.
 - **Cutting a stable release (`vX.Y.Z`):**
-  1. Ensure `baseVersionName`, `baseVersionCode` in `android-app/app/build.gradle.kts`, `version` in `Cargo.toml` (plus `Cargo.lock`), and `docs/fdroid/dev.nythe.app.yml` match `X.Y.Z`.
-  2. Tag and push: `git tag vX.Y.Z && git push origin vX.Y.Z`. Because stable `versionCode` is strictly higher than that release's nightly window, nightly testers upgrade directly to stable without reinstalling.
-  3. Immediately bump `baseVersionName`/`baseVersionCode` (and `Cargo.toml`) to the next target version (e.g. `0.6.1` / `6010000` or `0.7.0` / `7000000`) so subsequent nightlies stay strictly above the released stable build.
+  1. Ensure `baseVersionName` and `baseVersionCode` in `android-app/app/build.gradle.kts`, `version` in `Cargo.toml` (plus `Cargo.lock`), and `docs/fdroid/dev.nythe.app.yml` match `X.Y.Z`.
+  2. *(Optional)* Add a short `## [X.Y.Z]` Highlights section to `CHANGELOG.md`.
+  3. Either push the Git tag (`git tag -a vX.Y.Z -m "Nythe Android vX.Y.Z" && git push origin vX.Y.Z`) **or** trigger **Actions → Nythe Android Release → Run workflow** (leaving `release_tag` blank automatically tags and publishes `v<baseVersionName>` as **Latest**).
+  4. `scripts/generate-release-notes.py` automatically builds categorized release notes from every commit since the previous `v*` tag, combines any matching `CHANGELOG.md` Highlights, lists APK sizes, and embeds `SHA256SUMS.txt` + signing certificate SHA-256 verification.
 
 For automated CI, tagged GitHub Releases, and reproducible F-Droid packaging, see `.github/workflows/` and [`docs/fdroid/dev.nythe.app.yml`](fdroid/dev.nythe.app.yml).

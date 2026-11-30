@@ -1,0 +1,31 @@
+changelog:
+  exclude:
+    labels:
+      - ignore-for-release
+    authors:
+      - dependabot
+  categories:
+    - title: "✨ Features & Improvements"
+      labels:
+        - feature
+        - enhancement
+    - title: "🎨 UI, Theme & Ergonomics"
+      labels:
+        - ui
+        - design
+    - title: "🐛 Bug Fixes"
+      labels:
+        - bug
+        - fix
+    - title: "🔒 Security & Privacy"
+      labels:
+        - security
+        - privacy
+    - title: "🦀 Rust Core & Architecture"
+      labels:
+        - rust
+        - refactor
+        - performance
+    - title: "🧰 Maintenance, Tests & CI"
+      labels:
+        - "*"
