@@ -246,7 +246,9 @@ impl AppStore {
                 Ok(created) => {
                     let name = created.alias.name.clone();
                     prepend_unique_alias(&mut self.aliases, created.alias);
-                    let _ = write_cached_aliases(store, &self.aliases);
+                    if self.filter.selected_chip != "deleted" {
+                        let _ = write_cached_aliases(store, &self.aliases);
+                    }
                     self.bump();
                     self.ok_outcome(Some(format!("Created & copied: {name}")), name)
                 }
@@ -282,7 +284,9 @@ impl AppStore {
                 Ok(created) => {
                     let name = created.alias.name.clone();
                     prepend_unique_alias(&mut self.aliases, created.alias);
-                    let _ = write_cached_aliases(store, &self.aliases);
+                    if self.filter.selected_chip != "deleted" {
+                        let _ = write_cached_aliases(store, &self.aliases);
+                    }
                     self.bump();
                     self.ok_outcome(Some(format!("Created alias: {name}")), name)
                 }
@@ -334,7 +338,9 @@ impl AppStore {
             self.sync_rotation(store, &client, &orig);
             match res {
                 Ok(_) => {
-                    let _ = write_cached_aliases(store, &self.aliases);
+                    if self.filter.selected_chip != "deleted" {
+                        let _ = write_cached_aliases(store, &self.aliases);
+                    }
                     let msg = if new_enabled {
                         "Alias enabled"
                     } else {
@@ -382,7 +388,9 @@ impl AppStore {
             self.sync_rotation(store, &client, &orig);
             match res {
                 Ok(_) => {
-                    let _ = write_cached_aliases(store, &self.aliases);
+                    if self.filter.selected_chip != "deleted" {
+                        let _ = write_cached_aliases(store, &self.aliases);
+                    }
                     self.ok_outcome(
                         Some(
                             if new_pinned {
@@ -456,7 +464,9 @@ impl AppStore {
             self.sync_rotation(store, &client, &orig);
             match res {
                 Ok(_) => {
-                    let _ = write_cached_aliases(store, &self.aliases);
+                    if self.filter.selected_chip != "deleted" {
+                        let _ = write_cached_aliases(store, &self.aliases);
+                    }
                     self.ok_outcome(Some("Alias updated".into()), String::new())
                 }
                 Err(e) => {
@@ -540,7 +550,9 @@ impl AppStore {
             self.sync_rotation(store, &client, &orig);
             match res {
                 Ok(_) => {
-                    let _ = write_cached_aliases(store, &self.aliases);
+                    if self.filter.selected_chip != "deleted" {
+                        let _ = write_cached_aliases(store, &self.aliases);
+                    }
                     self.ok_outcome(Some("Alias deleted".into()), String::new())
                 }
                 Err(e) => {

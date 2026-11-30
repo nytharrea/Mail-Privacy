@@ -529,7 +529,9 @@ pub fn execute_refresh_stats_widget_workflow(store: &dyn KeyValueStore) -> Widge
         let _ = persist_rotated_token(store, &client, &orig_token);
         match res {
             Ok(list) => {
-                if let Err(err) = write_cached_aliases(store, &list.aliases) {
+                let existing = read_cached_aliases(store);
+                let merged = merge_widget_page_into_cache(&existing, &list.aliases);
+                if let Err(err) = write_cached_aliases(store, &merged) {
                     return WidgetRefreshOutcome {
                         ok: false,
                         configured: true,
@@ -558,6 +560,25 @@ pub fn execute_refresh_stats_widget_workflow(store: &dyn KeyValueStore) -> Widge
             message: "Network support is disabled in this build.".to_string(),
         }
     }
+}
+
+pub fn merge_widget_page_into_cache(existing: &[Alias], fresh_page: &[Alias]) -> Vec<Alias> {
+    if existing.is_empty() {
+        return fresh_page.to_vec();
+    }
+    if fresh_page.is_empty() {
+        return existing.to_vec();
+    }
+    let fresh_ids: std::collections::HashSet<&str> =
+        fresh_page.iter().map(|a| a.id.as_str()).collect();
+    let mut merged = Vec::with_capacity(fresh_page.len() + existing.len());
+    merged.extend(fresh_page.iter().cloned());
+    for alias in existing {
+        if !fresh_ids.contains(alias.id.as_str()) {
+            merged.push(alias.clone());
+        }
+    }
+    merged
 }
 
 /// Runs the complete periodic watched-alias check in Rust:
@@ -877,6 +898,23 @@ mod tests {
         let list = read_cached_aliases(&store);
         assert_eq!(list.len(), 1);
         assert_eq!(list[0].name, "fresh@mailx.net");
+    }
+
+    #[test]
+    fn widget_refresh_merges_fresh_page_without_dropping_other_pages() {
+        let existing = vec![
+            sample_alias("a1", "one@mailx.net", false, true, 1),
+            sample_alias("a2", "two@mailx.net", false, true, 2),
+            sample_alias("a3", "three@mailx.net", false, true, 3),
+        ];
+        let fresh_page = vec![
+            sample_alias("a1", "one@mailx.net", false, true, 5),
+            sample_alias("a4", "four@mailx.net", false, true, 0),
+        ];
+        let merged = merge_widget_page_into_cache(&existing, &fresh_page);
+        let ids: Vec<&str> = merged.iter().map(|a| a.id.as_str()).collect();
+        assert_eq!(ids, vec!["a1", "a4", "a2", "a3"]);
+        assert_eq!(merged[0].stats.forwards, 5);
     }
 
     #[test]

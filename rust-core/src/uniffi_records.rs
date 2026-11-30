@@ -111,16 +111,19 @@ pub struct AliasDetailRecord {
     pub replies: i32,
     pub sends: i32,
     pub is_custom_domain: bool,
-    pub is_domain_verified: bool,
+    pub is_domain_verified: Option<bool>,
     pub is_domain_enabled: bool,
 }
 
 impl From<models::Alias> for AliasDetailRecord {
     fn from(a: models::Alias) -> Self {
         let deleted_at = match &a.deleted_at {
-            Some(serde_json::Value::String(s)) if !s.eq_ignore_ascii_case("null") => s.clone(),
-            Some(serde_json::Value::Null) | None => String::new(),
-            Some(other) => other.to_string(),
+            Some(serde_json::Value::String(s))
+                if !s.trim().is_empty() && !s.trim().eq_ignore_ascii_case("null") =>
+            {
+                s.clone()
+            }
+            _ => String::new(),
         };
         Self {
             id: a.id,
@@ -136,12 +139,12 @@ impl From<models::Alias> for AliasDetailRecord {
             created_at: a.created_at.unwrap_or_default(),
             updated_at: a.updated_at.unwrap_or_default(),
             deleted_at,
-            forwards: a.stats.forwards as i32,
-            blocks: a.stats.blocks as i32,
-            replies: a.stats.replies as i32,
-            sends: a.stats.sends as i32,
+            forwards: a.stats.forwards.clamp(0, i32::MAX as i64) as i32,
+            blocks: a.stats.blocks.clamp(0, i32::MAX as i64) as i32,
+            replies: a.stats.replies.clamp(0, i32::MAX as i64) as i32,
+            sends: a.stats.sends.clamp(0, i32::MAX as i64) as i32,
             is_custom_domain: a.is_custom_domain,
-            is_domain_verified: a.is_domain_verified.unwrap_or(true),
+            is_domain_verified: a.is_domain_verified,
             is_domain_enabled: a.is_domain_enabled,
         }
     }
@@ -698,22 +701,32 @@ impl From<store::FilterSnapshot> for FilterSnapshotRecord {
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct UserStatsRecord {
-    pub forwards: i32,
-    pub blocks: i32,
-    pub replies: i32,
-    pub sends: i32,
-    pub aliases: i32,
+    pub forwards: i64,
+    pub blocks: i64,
+    pub replies: i64,
+    pub sends: i64,
+    pub aliases: i64,
+    pub active_aliases: i64,
+    pub inactive_aliases: i64,
+    pub pinned_aliases: i64,
+    pub wildcard_aliases: i64,
+    pub deleted_aliases: i64,
     pub daily_points: Vec<DailyTelemetryPoint>,
 }
 
 impl From<models::TelemetrySummary> for UserStatsRecord {
     fn from(t: models::TelemetrySummary) -> Self {
         Self {
-            forwards: t.forwards as i32,
-            blocks: t.blocks as i32,
-            replies: t.replies as i32,
-            sends: t.sends as i32,
-            aliases: t.aliases as i32,
+            forwards: t.forwards.min(i64::MAX as u64) as i64,
+            blocks: t.blocks.min(i64::MAX as u64) as i64,
+            replies: t.replies.min(i64::MAX as u64) as i64,
+            sends: t.sends.min(i64::MAX as u64) as i64,
+            aliases: t.aliases.min(i64::MAX as u64) as i64,
+            active_aliases: (t.active_aliases.min(i64::MAX as usize)) as i64,
+            inactive_aliases: (t.inactive_aliases.min(i64::MAX as usize)) as i64,
+            pinned_aliases: (t.pinned_aliases.min(i64::MAX as usize)) as i64,
+            wildcard_aliases: (t.wildcard_aliases.min(i64::MAX as usize)) as i64,
+            deleted_aliases: (t.deleted_aliases.min(i64::MAX as usize)) as i64,
             daily_points: t
                 .daily_points
                 .into_iter()

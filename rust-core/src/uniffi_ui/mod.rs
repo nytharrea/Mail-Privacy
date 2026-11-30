@@ -57,7 +57,7 @@ pub(super) fn alias_record_to_domain(a: AliasDetailRecord) -> models::Alias {
             sends: a.sends.max(0) as i64,
         },
         is_custom_domain: a.is_custom_domain,
-        is_domain_verified: Some(a.is_domain_verified),
+        is_domain_verified: a.is_domain_verified,
         is_domain_enabled: a.is_domain_enabled,
     }
 }

@@ -58,7 +58,7 @@ fn sample_alias(id: &str, name: &str, enabled: bool, wildcard: bool) -> AliasDet
         replies: 1,
         sends: 1,
         is_custom_domain: false,
-        is_domain_verified: true,
+        is_domain_verified: Some(true),
         is_domain_enabled: true,
     }
 }

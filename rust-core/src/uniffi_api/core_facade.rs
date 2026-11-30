@@ -232,16 +232,25 @@ impl NytheCore {
             return Ok(false);
         }
         let store = self.attached_store()?;
+        let expected_secret = SecretString::new(expected_token.trim());
+        let next_secret = SecretString::new(trimmed_new.clone());
+        {
+            let guard = self.session_slot();
+            let Some(active) = guard.as_ref() else {
+                return Ok(false);
+            };
+            if active.bearer_token != expected_secret || active.bearer_token == next_secret {
+                return Ok(false);
+            }
+        }
+        store.put(KEY_BEARER_TOKEN.to_string(), trimmed_new.into_bytes())?;
         let mut guard = self.session_slot();
         let Some(active) = guard.as_mut() else {
             return Ok(false);
         };
-        let expected_secret = SecretString::new(expected_token.trim());
-        let next_secret = SecretString::new(trimmed_new.clone());
-        if active.bearer_token != expected_secret || active.bearer_token == next_secret {
+        if active.bearer_token != expected_secret {
             return Ok(false);
         }
-        store.put(KEY_BEARER_TOKEN.to_string(), trimmed_new.into_bytes())?;
         active.bearer_token = next_secret;
         #[cfg(feature = "network")]
         if let Some(client) = &active.client {
