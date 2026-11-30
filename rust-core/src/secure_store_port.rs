@@ -42,8 +42,6 @@ pub trait SecureStorePort: Send + Sync {
     fn delete(&self, key: String) -> Result<(), SecureStorePortError>;
 }
 
-/// Keep a strong reference to the Kotlin implementation for the lifetime of the core.
-
 #[cfg(test)]
 mod tests {
     use super::*;

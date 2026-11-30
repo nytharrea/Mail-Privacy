@@ -386,6 +386,7 @@ pub fn uniffi_present_recipient_picker_state(
 }
 
 #[uniffi::export]
+#[allow(clippy::too_many_arguments)]
 pub fn uniffi_present_recipients_screen(
     aliases: Vec<AliasDetailRecord>,
     recipients: Vec<RecipientRecord>,
