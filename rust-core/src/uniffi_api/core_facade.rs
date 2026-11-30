@@ -17,6 +17,7 @@ pub struct NytheCore {
     inner: nythe_runtime::NytheCore,
     secure_store: Mutex<Option<Arc<dyn SecureStorePort>>>,
     session: Mutex<Option<ActiveSession>>,
+    rotation_lock: Mutex<()>,
     aliases_cache: Mutex<Vec<nythe_domain::models::Alias>>,
 }
 
@@ -28,6 +29,7 @@ impl NytheCore {
             inner: nythe_runtime::NytheCore::new(),
             secure_store: Mutex::new(None),
             session: Mutex::new(None),
+            rotation_lock: Mutex::new(()),
             aliases_cache: Mutex::new(Vec::new()),
         })
     }
@@ -232,6 +234,10 @@ impl NytheCore {
             return Ok(false);
         }
         let store = self.attached_store()?;
+        let _rotation_guard = self
+            .rotation_lock
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
         let expected_secret = SecretString::new(expected_token.trim());
         let next_secret = SecretString::new(trimmed_new.clone());
         {
