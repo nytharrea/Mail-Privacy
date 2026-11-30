@@ -24,6 +24,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -386,10 +387,31 @@ fun NytheAppScreen(
     val aliasesFabExpanded by remember {
         derivedStateOf { aliasesListState.firstVisibleItemIndex == 0 && aliasesListState.firstVisibleItemScrollOffset < 24 }
     }
+    var aliasesSearchExpanded by rememberSaveable { mutableStateOf(false) }
+    var showQuickDomainPicker by remember { mutableStateOf(false) }
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
-        topBar = { NytheCompactTopBar(currentTab.label, defaults.defaultDomain, userInitials, isWebSession) { vm.openSheet(ActiveSheet.ProfileMenu) } },
+        topBar = {
+            NytheCompactTopBar(
+                title = currentTab.label,
+                defaultDomain = defaults.defaultDomain,
+                userInitials = userInitials,
+                isWebSession = isWebSession,
+                showSearchButton = currentTab == MainNavTab.ALIASES,
+                searchActive = aliasesSearchExpanded || snap.filter.searchQuery.isNotEmpty(),
+                onToggleSearch = {
+                    if (aliasesSearchExpanded || snap.filter.searchQuery.isNotEmpty()) {
+                        vm.updateSearchQuery("")
+                        aliasesSearchExpanded = false
+                    } else {
+                        aliasesSearchExpanded = true
+                    }
+                },
+                onDomainClick = if (isWebSession && defaults.availableDomains.isNotEmpty()) ({ showQuickDomainPicker = true }) else null,
+                onProfileClick = { vm.openSheet(ActiveSheet.ProfileMenu) }
+            )
+        },
         snackbarHost = {
             SnackbarHost(snackbarHostState) { data ->
                 Snackbar(data, shape = RoundedCornerShape(12.dp), containerColor = MaterialTheme.colorScheme.inverseSurface, contentColor = MaterialTheme.colorScheme.inverseOnSurface, actionColor = MaterialTheme.colorScheme.inversePrimary)
@@ -424,7 +446,8 @@ fun NytheAppScreen(
                         { vm.openSheet(ActiveSheet.ConfirmLogout) }
                     )
                     MainNavTab.ALIASES -> AliasesTab(
-                        displayedAliases, aliasRowsById, isLoading, isWebSession, snap.filter, aliasesListState,
+                        displayedAliases, aliases, aliasRowsById, isLoading, isWebSession, snap.filter,
+                        aliasesSearchExpanded, { aliasesSearchExpanded = it }, aliasesListState,
                         { vm.refreshAliases(true) }, vm::updateSearchQuery, vm::selectFilterChip,
                         { vm.openSheet(ActiveSheet.FilterOptions) }, { vm.openSheet(ActiveSheet.ManageAlias(it.id)) },
                         openCopyOrWildcard, vm::toggleAliasEnabled, vm::toggleAliasPinned,
@@ -513,6 +536,20 @@ fun NytheAppScreen(
         if (aliasSearchEnabled && authState.isLoggedIn && aliases.isNotEmpty()) AliasSearchIndex.replace(context, aliases)
     }
 
+    if (showQuickDomainPicker) {
+        val domainOptions = defaults.availableDomains.map { dom ->
+            val cnt = aliases.count { it.deletedAt.isBlank() && it.domainPart.equals(dom, ignoreCase = true) }
+            dom to if (cnt == 1) "@$dom · 1 alias" else "@$dom · $cnt aliases"
+        }
+        NytheOptionPickerDialog(
+            title = "Default Domain",
+            subtitle = "Choose the default domain for newly created aliases.",
+            options = domainOptions,
+            selectedKey = defaults.defaultDomain,
+            onSelect = { vm.updateDefaultDomain(it); showQuickDomainPicker = false },
+            onDismiss = { showQuickDomainPicker = false }
+        )
+    }
     when (val sheet = activeSheet) {
         ActiveSheet.None -> Unit
         ActiveSheet.ProfileMenu -> NytheCommandBottomSheet(
@@ -590,20 +627,79 @@ private fun NytheFlushHairlineBottomBar(currentTab: MainNavTab, isWebSession: Bo
 }
 
 @Composable
-private fun NytheCompactTopBar(title: String, defaultDomain: String, userInitials: String, isWebSession: Boolean, onProfileClick: () -> Unit) {
+private fun NytheCompactTopBar(
+    title: String,
+    defaultDomain: String,
+    userInitials: String,
+    isWebSession: Boolean,
+    showSearchButton: Boolean = false,
+    searchActive: Boolean = false,
+    onToggleSearch: () -> Unit = {},
+    onDomainClick: (() -> Unit)? = null,
+    onProfileClick: () -> Unit
+) {
     val scheme = MaterialTheme.colorScheme
+    val semantic = LocalNytheSemanticColors.current
     Surface(color = scheme.background, contentColor = scheme.onBackground, modifier = Modifier.fillMaxWidth()) {
-        Row(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.statusBars).height(54.dp).padding(start = 16.dp, end = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.weight(1f).clickable(onClick = onProfileClick)) {
-                NytheBrandEmblem(size = 28.dp)
-                Column(Modifier.weight(1f)) {
-                    Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = scheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    if (defaultDomain.isNotBlank()) Text(if (isWebSession) "@$defaultDomain" else "@$defaultDomain · Lite", fontSize = 12.sp, fontFamily = FontFamily.Monospace, color = scheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Row(
+            Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.statusBars).heightIn(min = 60.dp).padding(start = 16.dp, end = 12.dp, top = 6.dp, bottom = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = scheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (defaultDomain.isNotBlank()) {
+                    val domainPillMod = if (onDomainClick != null) Modifier.clip(RoundedCornerShape(12.dp)).clickable(onClick = onDomainClick) else Modifier
+                    Row(
+                        modifier = domainPillMod.background(scheme.surfaceContainerLow, RoundedCornerShape(12.dp))
+                            .border(0.75.dp, scheme.outlineVariant.copy(alpha = 0.55f), RoundedCornerShape(12.dp))
+                            .padding(horizontal = 8.dp, vertical = 3.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        Box(Modifier.size(6.dp).clip(CircleShape).background(if (isWebSession) scheme.primary else semantic.paused))
+                        Text(
+                            if (isWebSession) "@$defaultDomain" else "@$defaultDomain · Lite",
+                            fontSize = 11.5.sp,
+                            fontFamily = FontFamily.Monospace,
+                            color = scheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        if (onDomainClick != null) {
+                            Icon(NytheIcons.ChevronDown, "Switch default domain", tint = scheme.onSurfaceVariant, modifier = Modifier.size(13.dp))
+                        }
+                    }
                 }
             }
-            Box(Modifier.size(48.dp).clip(CircleShape).clickable(onClick = onProfileClick), contentAlignment = Alignment.Center) {
-                Box(Modifier.size(32.dp).clip(CircleShape).background(scheme.surfaceContainerHigh).border(0.75.dp, scheme.outlineVariant, CircleShape), contentAlignment = Alignment.Center) {
-                    Text(userInitials, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = scheme.onSurface)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (showSearchButton) {
+                    Box(
+                        Modifier.size(40.dp).clip(RoundedCornerShape(13.dp))
+                            .background(if (searchActive) scheme.primary.copy(alpha = 0.16f) else scheme.surfaceContainerLow)
+                            .border(1.dp, if (searchActive) scheme.primary else scheme.outlineVariant.copy(alpha = 0.55f), RoundedCornerShape(13.dp))
+                            .clickable(onClick = onToggleSearch),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(NytheIcons.Search, "Toggle search", tint = if (searchActive) scheme.primary else scheme.onSurface, modifier = Modifier.size(18.dp))
+                    }
+                }
+                Box(Modifier.size(44.dp).clip(CircleShape).clickable(onClick = onProfileClick), contentAlignment = Alignment.Center) {
+                    Box(Modifier.size(38.dp)) {
+                        Box(
+                            Modifier.fillMaxSize().clip(CircleShape)
+                                .background(scheme.surfaceContainerHigh)
+                                .border(1.25.dp, scheme.primary.copy(alpha = 0.55f), CircleShape),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(userInitials, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = scheme.onSurface)
+                        }
+                        Box(
+                            Modifier.align(Alignment.BottomEnd).size(10.dp).clip(CircleShape)
+                                .background(scheme.background).padding(1.5.dp).clip(CircleShape)
+                                .background(if (isWebSession) scheme.primary else semantic.paused)
+                        )
+                    }
                 }
             }
         }

@@ -5,6 +5,7 @@ package dev.nythe.app.ui.components
 import androidx.compose.animation.*
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
@@ -63,7 +64,6 @@ fun AliasCard(
     val reducedMotion = LocalReducedMotion.current
     val haptic = LocalHapticFeedback.current
     val scheme = MaterialTheme.colorScheme
-    val semantic = LocalNytheSemanticColors.current
     val noteColor = LocalAliasNoteColor.current
     val isDark = LocalNytheDarkTheme.current
     var justCopied by remember { mutableStateOf(false) }
@@ -90,81 +90,86 @@ fun AliasCard(
     val dotColor = Color(status.dotArgb.toInt())
     val showSecondLine = (isPinned && !isDeleted) || description.isNotEmpty() || status.inlineTag != null || forwards > 0 || blocks > 0
     val anim = if (reducedMotion) snap<Color>() else tween(140)
-    val rowBg by animateColorAsState(if (isSelected) scheme.primaryContainer.copy(alpha = 0.45f) else scheme.surfaceContainerLow, anim, label = "abg")
-    val actionBg by animateColorAsState(if (justCopied) scheme.primary else Color.Transparent, anim, label = "cbg")
+    val rowBg by animateColorAsState(if (isSelected) scheme.primaryContainer.copy(alpha = 0.42f) else scheme.surfaceContainerLow, anim, label = "abg")
+    val borderColor by animateColorAsState(if (isSelected) scheme.primary.copy(alpha = 0.65f) else scheme.outlineVariant.copy(alpha = 0.45f), anim, label = "abdr")
+    val actionBg by animateColorAsState(if (justCopied) scheme.primary else scheme.surfaceContainerHigh, anim, label = "cbg")
     val actionTint by animateColorAsState(if (justCopied) scheme.onPrimary else scheme.onSurfaceVariant, anim, label = "ctint")
+    val cardShape = RoundedCornerShape(18.dp)
 
     val rowBody: @Composable () -> Unit = {
-        Row(
-            modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 62.dp).background(rowBg)
-                .combinedClickable(
-                    onClick = { if (selectionMode) onToggleSelect() else onClick() },
-                    onLongClick = { if (!selectionMode && onLongClick != null) { haptic.performHapticFeedback(HapticFeedbackType.LongPress); onLongClick() } }
-                ).padding(start = 14.dp, end = 4.dp, top = 9.dp, bottom = 9.dp),
-            verticalAlignment = Alignment.CenterVertically
+        Surface(
+            shape = cardShape,
+            color = rowBg,
+            border = BorderStroke(1.dp, borderColor),
+            modifier = Modifier.fillMaxWidth()
         ) {
-            if (selectionMode) {
-                Checkbox(isSelected, { onToggleSelect() }, modifier = Modifier.padding(end = 6.dp))
-            } else {
-                Box(Modifier.width(16.dp), contentAlignment = Alignment.Center) {
-                    when {
-                        isDeleted -> Icon(NytheIcons.Trash, "Deleted", tint = scheme.outline, modifier = Modifier.size(14.dp))
-                        isWildcard -> Text("*", fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, fontSize = 16.sp, color = dotColor)
-                        else -> Box(Modifier.size(8.dp).clip(CircleShape).background(dotColor))
-                    }
-                }
-                Spacer(Modifier.width(10.dp))
-            }
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(
-                    buildAnnotatedString {
-                        val dec = if (isDeleted) TextDecoration.LineThrough else null
-                        withStyle(SpanStyle(if (isEnabled && !isDeleted) scheme.onSurface else scheme.onSurfaceVariant, 14.sp, FontWeight.SemiBold, fontFamily = FontFamily.Monospace, textDecoration = dec)) { append(local) }
-                        if (domain.isNotEmpty()) {
-                            val domainTint = when {
-                                isDeleted -> scheme.outline
-                                isEnabled -> scheme.primary.copy(alpha = 0.88f)
-                                else -> scheme.onSurfaceVariant
-                            }
-                            withStyle(SpanStyle(domainTint, 13.sp, FontWeight.Medium, fontFamily = FontFamily.Monospace, textDecoration = dec)) { append("@"); append(domain) }
+            Row(
+                modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 66.dp)
+                    .combinedClickable(
+                        onClick = { if (selectionMode) onToggleSelect() else onClick() },
+                        onLongClick = { if (!selectionMode && onLongClick != null) { haptic.performHapticFeedback(HapticFeedbackType.LongPress); onLongClick() } }
+                    ).padding(start = 12.dp, end = 10.dp, top = 11.dp, bottom = 11.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                if (selectionMode) {
+                    Checkbox(isSelected, { onToggleSelect() }, modifier = Modifier.padding(end = 6.dp))
+                } else {
+                    Box(Modifier.width(14.dp), contentAlignment = Alignment.Center) {
+                        when {
+                            isDeleted -> Icon(NytheIcons.Trash, "Deleted", tint = scheme.outline, modifier = Modifier.size(14.dp))
+                            isWildcard -> Text("*", fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, fontSize = 16.sp, color = dotColor)
+                            else -> Box(Modifier.width(3.5.dp).height(if (showSecondLine) 34.dp else 24.dp).clip(RoundedCornerShape(2.dp)).background(dotColor))
                         }
-                    },
-                    style = NytheAddressStyle, maxLines = 1, overflow = TextOverflow.Ellipsis
-                )
-                if (showSecondLine) {
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                        Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    }
+                    Spacer(Modifier.width(10.dp))
+                }
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(
+                        buildAnnotatedString {
+                            val dec = if (isDeleted) TextDecoration.LineThrough else null
+                            withStyle(SpanStyle(if (isEnabled && !isDeleted) scheme.onSurface else scheme.onSurfaceVariant, 14.5.sp, FontWeight.SemiBold, fontFamily = FontFamily.Monospace, textDecoration = dec)) { append(local) }
+                            if (domain.isNotEmpty()) {
+                                val domainTint = when {
+                                    isDeleted -> scheme.outline
+                                    isEnabled -> scheme.primary.copy(alpha = 0.72f)
+                                    else -> scheme.onSurfaceVariant.copy(alpha = 0.8f)
+                                }
+                                withStyle(SpanStyle(domainTint, 13.5.sp, FontWeight.Normal, fontFamily = FontFamily.Monospace, textDecoration = dec)) { append("@"); append(domain) }
+                            }
+                        },
+                        style = NytheAddressStyle, maxLines = 1, overflow = TextOverflow.Ellipsis
+                    )
+                    if (showSecondLine) {
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             if (isPinned && !isDeleted) Icon(NytheIcons.Pin, "Pinned", tint = scheme.primary, modifier = Modifier.size(12.dp))
                             if (description.isNotEmpty()) {
-                                Surface(shape = RoundedCornerShape(6.dp), color = if (isDeleted) scheme.surfaceContainerHigh else noteColor.copy(alpha = 0.15f), modifier = Modifier.weight(1f, false)) {
-                                    Text(description, fontSize = 12.sp, fontWeight = FontWeight.Medium, color = if (isDeleted) scheme.onSurfaceVariant else noteColor, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp))
-                                }
+                                Box(Modifier.size(6.dp).clip(CircleShape).background(if (isDeleted) scheme.outline else noteColor))
+                                Text(description, fontSize = 12.5.sp, fontWeight = FontWeight.Normal, color = scheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, false))
                             }
                             status.inlineTag?.let { tag ->
                                 if (description.isNotEmpty()) Text("·", style = MaterialTheme.typography.bodySmall, color = scheme.outline)
                                 Text(tag, style = MaterialTheme.typography.labelMedium, color = toneColor(status.inlineTone), maxLines = 1)
                             }
-                        }
-                        if (forwards > 0 || blocks > 0) {
-                            Spacer(Modifier.width(8.dp))
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                                if (forwards > 0) Text("$forwards", style = NytheMonoCounterStyle, color = scheme.onSurfaceVariant)
-                                if (blocks > 0) Text("${blocks}b", style = NytheMonoCounterStyle, color = scheme.error)
+                            if (forwards > 0 || blocks > 0) {
+                                if (description.isNotEmpty() || status.inlineTag != null) Text("·", style = MaterialTheme.typography.bodySmall, color = scheme.outline)
+                                if (forwards > 0) Text("$forwards fwd", style = NytheMonoCounterStyle, color = scheme.onSurfaceVariant)
+                                if (blocks > 0) Text("${blocks} blk", style = NytheMonoCounterStyle, color = scheme.error)
                             }
                         }
                     }
                 }
-            }
-            Box(
-                Modifier.size(48.dp).clip(CircleShape).background(actionBg).combinedClickable(onClick = {
-                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    if (!isWildcard) justCopied = true
-                    onCopyOrWildcard()
-                }),
-                contentAlignment = Alignment.Center
-            ) {
-                AnimatedContent(justCopied, transitionSpec = { if (reducedMotion) fadeIn(snap()).togetherWith(fadeOut(snap())) else fadeIn(tween(120)).togetherWith(fadeOut(tween(100))) }, label = "cp") { copied ->
-                    Icon(when { copied -> NytheIcons.Check; isWildcard -> NytheIcons.Dice; else -> NytheIcons.Copy }, if (isWildcard) "Generate from ${alias.name}" else "Copy ${alias.name}", tint = actionTint, modifier = Modifier.size(19.dp))
+                Spacer(Modifier.width(8.dp))
+                Box(
+                    Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(actionBg).combinedClickable(onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        if (!isWildcard) justCopied = true
+                        onCopyOrWildcard()
+                    }),
+                    contentAlignment = Alignment.Center
+                ) {
+                    AnimatedContent(justCopied, transitionSpec = { if (reducedMotion) fadeIn(snap()).togetherWith(fadeOut(snap())) else fadeIn(tween(120)).togetherWith(fadeOut(tween(100))) }, label = "cp") { copied ->
+                        Icon(when { copied -> NytheIcons.Check; isWildcard -> NytheIcons.Dice; else -> NytheIcons.Copy }, if (isWildcard) "Generate from ${alias.name}" else "Copy ${alias.name}", tint = actionTint, modifier = Modifier.size(18.dp))
+                    }
                 }
             }
         }
@@ -181,7 +186,7 @@ fun AliasCard(
             }
         })
         SwipeToDismissBox(
-            state = state, modifier = modifier.fillMaxWidth(),
+            state = state, modifier = modifier.fillMaxWidth().clip(cardShape),
             enableDismissFromStartToEnd = onTogglePinned != null, enableDismissFromEndToStart = true,
             backgroundContent = {
                 val dir = state.dismissDirection
@@ -190,7 +195,7 @@ fun AliasCard(
                     SwipeToDismissBoxValue.EndToStart -> if (isEnabled) scheme.errorContainer to scheme.onErrorContainer else scheme.primaryContainer to scheme.onPrimaryContainer
                     else -> Color.Transparent to Color.Transparent
                 }
-                Row(Modifier.fillMaxSize().background(bg).padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = if (dir == SwipeToDismissBoxValue.EndToStart) Arrangement.End else Arrangement.Start) {
+                Row(Modifier.fillMaxSize().background(bg, cardShape).padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = if (dir == SwipeToDismissBoxValue.EndToStart) Arrangement.End else Arrangement.Start) {
                     if (dir == SwipeToDismissBoxValue.StartToEnd) {
                         Icon(NytheIcons.Pin, null, tint = fg, modifier = Modifier.size(18.dp)); Spacer(Modifier.width(8.dp))
                         Text(if (isPinned) "Unpin" else "Pin", style = MaterialTheme.typography.labelLarge, color = fg)
