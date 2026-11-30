@@ -14,7 +14,7 @@ use crate::uniffi_records::{
     PinnedWidgetRowRecord, PrivacyStatsWidgetRecord, QrMatrixRecord, QuickAliasWorkflowRecord,
     QuickTileStateRecord, QuickWidgetStateRecord, ReverseAliasBootstrapRecord, RuleActionRecord,
     RuleCatalogRecord, RuleConditionRecord, RuleRecord, RuleSimulationInputRecord,
-    RuleSimulationRecord, TotpLivePreviewRecord, WidgetRefreshRecord,
+    RuleSimulationRecord, TotpLivePreviewRecord, VaultLockStateRecord, WidgetRefreshRecord,
 };
 use nythe_domain::entities;
 use nythe_runtime::presenters;
@@ -1097,7 +1097,7 @@ pub fn uniffi_decode_trackers_deep_link(raw_url_or_fragment: String) -> Trackers
             high_severity_count: 0,
             pixel_beacon_count: 0,
             link_redirect_count: 0,
-            unique_domains: 0,
+            unique_domains: Vec::new(),
             findings: Vec::new(),
         },
     }

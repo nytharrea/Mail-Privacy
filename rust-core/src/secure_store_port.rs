@@ -1,7 +1,6 @@
 //! Foreign platform port used by the UniFFI boundary.
 use nythe_security::secure_store::SecureStoreError;
 use std::fmt;
-use std::sync::Arc;
 
 /// Errors returned by Android's Keystore-backed adapter.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Error)]
