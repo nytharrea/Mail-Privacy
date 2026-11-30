@@ -233,7 +233,6 @@ impl NytheAppEngine {
         }
     }
 
-    #[allow(clippy::too_many_arguments)]
     pub fn set_block_screenshots(&self, enabled: bool) -> AppSnapshotRecord {
         let kv = self.kv();
         let snap: AppSnapshotRecord = self
@@ -243,6 +242,7 @@ impl NytheAppEngine {
         self.publish_snapshot(snap)
     }
 
+    #[allow(clippy::too_many_arguments)]
     pub fn update_theme_pref(
         &self,
         dark_mode_mode: Option<i32>,
