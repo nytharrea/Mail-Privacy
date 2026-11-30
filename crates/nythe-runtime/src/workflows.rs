@@ -26,6 +26,8 @@ pub const KEY_CACHED_ALIASES: &str = "cached_aliases";
 pub const KEY_WATCHED_ALIAS_IDS: &str = "watched_alias_ids";
 pub const KEY_PREVIOUS_WATCHED_ALIASES: &str = "previous_watched_aliases";
 pub const KEY_ALIAS_WATCH_ENABLED: &str = "alias_watch_enabled";
+pub const KEY_WIDGET_LAST_ALIAS: &str = "widget_last_alias";
+pub const KEY_BIOMETRIC_ENABLED: &str = "biometric_enabled";
 pub const KEY_DARK_MODE: &str = "dark_mode_v3_mode";
 pub const KEY_DYNAMIC_COLOR: &str = "dynamic_color_v6_enabled";
 pub const KEY_AMOLED_DARK: &str = "amoled_dark_v3_enabled";
@@ -114,8 +116,11 @@ pub fn read_quick_widget_state(
 ) -> QuickWidgetState {
     let configured = !read_str_or(store, KEY_BEARER_TOKEN, "").is_empty();
     let default_domain = read_str_or(store, KEY_DEFAULT_DOMAIN, "mailx.net");
+    let stored_last = read_str_or(store, KEY_WIDGET_LAST_ALIAS, "");
     let last_alias = if !configured {
         String::new()
+    } else if !stored_last.trim().is_empty() {
+        stored_last.trim().to_string()
     } else if !last_alias_hint.trim().is_empty() {
         last_alias_hint.trim().to_string()
     } else {
@@ -460,6 +465,9 @@ pub fn execute_quick_alias_workflow(
             Ok(created) => {
                 let _ = prepend_alias_to_cached_store(store, &created.alias);
                 let name = created.alias.name.clone();
+                if !name.is_empty() {
+                    let _ = store.put_string(KEY_WIDGET_LAST_ALIAS, &name);
+                }
                 QuickAliasWorkflowOutcome {
                     ok: !name.is_empty(),
                     configured: true,
@@ -494,6 +502,24 @@ pub fn execute_quick_alias_workflow(
             message: "Network support is disabled in this build.".to_string(),
             error: Some("Network support is disabled".to_string()),
         }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct VaultLockState {
+    pub biometric_enabled: bool,
+    pub session_configured: bool,
+    pub requires_lock: bool,
+}
+
+/// Evaluates whether the app or intent vault requires biometric unlock from durable Rust store.
+pub fn read_vault_lock_state(store: &dyn KeyValueStore) -> VaultLockState {
+    let session_configured = !read_str_or(store, KEY_BEARER_TOKEN, "").is_empty();
+    let biometric_enabled = read_bool_or(store, KEY_BIOMETRIC_ENABLED, false);
+    VaultLockState {
+        biometric_enabled,
+        session_configured,
+        requires_lock: biometric_enabled && session_configured,
     }
 }
 

@@ -9,13 +9,6 @@ use nythe_utils::encode_path_segment;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct ControllerActionResult {
-    pub action: String,
-    pub status_message: String,
-    pub payload: Value,
-}
-
 pub fn build_expiry_iso_from_days(days: i32) -> Option<String> {
     if days <= 0 {
         return None;

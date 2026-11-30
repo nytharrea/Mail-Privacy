@@ -641,6 +641,54 @@ pub struct SharedDomainRowView {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RecipientPickerStateView {
+    pub verified_emails: Vec<String>,
+    pub pending_recipients: Vec<Recipient>,
+    pub email_already_exists: bool,
+}
+
+pub fn present_recipient_picker_state(
+    recipients: &[Recipient],
+    available_recipients: &[String],
+    new_email: &str,
+) -> RecipientPickerStateView {
+    let mut seen_lower = std::collections::HashSet::new();
+    let mut verified_emails = Vec::new();
+    for rec in recipients {
+        let trimmed = rec.email.trim();
+        if rec.is_active && !trimmed.is_empty() && seen_lower.insert(trimmed.to_ascii_lowercase()) {
+            verified_emails.push(trimmed.to_string());
+        }
+    }
+    for email in available_recipients {
+        let trimmed = email.trim();
+        if !trimmed.is_empty() && seen_lower.insert(trimmed.to_ascii_lowercase()) {
+            verified_emails.push(trimmed.to_string());
+        }
+    }
+    let pending_recipients: Vec<Recipient> = recipients
+        .iter()
+        .filter(|r| !r.is_active && !r.email.trim().is_empty())
+        .cloned()
+        .collect();
+
+    let trimmed_new = new_email.trim();
+    let email_already_exists = !trimmed_new.is_empty()
+        && (verified_emails
+            .iter()
+            .any(|e| e.eq_ignore_ascii_case(trimmed_new))
+            || pending_recipients
+                .iter()
+                .any(|r| r.email.trim().eq_ignore_ascii_case(trimmed_new)));
+
+    RecipientPickerStateView {
+        verified_emails,
+        pending_recipients,
+        email_already_exists,
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RecipientsScreenView {
     pub items: Vec<RecipientCardView>,
     pub shared_domains: Vec<SharedDomainRowView>,

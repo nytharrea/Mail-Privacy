@@ -3,16 +3,6 @@ use serde::{Deserialize, Serialize};
 use sha1::Sha1;
 use zeroize::Zeroizing;
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct OtpAuthConfig {
-    pub issuer: String,
-    pub account_name: String,
-    pub secret_base32: String,
-    pub algorithm: String,
-    pub digits: u32,
-    pub period_secs: u64,
-}
-
 pub fn decode_base32_rfc4648(input: &str) -> Result<Vec<u8>, String> {
     let mut bits: u32 = 0;
     let mut bit_count: u32 = 0;

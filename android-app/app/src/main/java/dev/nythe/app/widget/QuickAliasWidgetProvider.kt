@@ -49,11 +49,10 @@ class QuickAliasWidgetProvider : AppWidgetProvider() {
                 if (create) {
                     val outcome = uniffiRunQuickAliasWorkflow(port, "", "Widget")
                     if (outcome.ok && outcome.aliasName.isNotBlank()) {
-                        appContext.getSharedPreferences(WIDGET_PREFS, Context.MODE_PRIVATE).edit().putString(KEY_LAST_ALIAS, outcome.aliasName).apply()
                         main.post { NytheWidgetUpdater.copyAliasWithToast(appContext, outcome.aliasName, outcome.message); NytheWidgetUpdater.updateAll(appContext) }
                     } else main.post { Toast.makeText(appContext, outcome.message, Toast.LENGTH_SHORT).show() }
                 } else {
-                    val state = uniffiReadQuickWidgetState(port, loadLastAliasHint(appContext))
+                    val state = uniffiReadQuickWidgetState(port, "")
                     main.post {
                         when {
                             !state.configured -> Toast.makeText(appContext, "Please sign in to Nythe first", Toast.LENGTH_SHORT).show()
@@ -71,16 +70,11 @@ class QuickAliasWidgetProvider : AppWidgetProvider() {
     companion object {
         private const val ACTION_CREATE_ALIAS = "dev.nythe.app.widget.ACTION_CREATE_ALIAS"
         private const val ACTION_COPY_LAST = "dev.nythe.app.widget.ACTION_COPY_LAST"
-        private const val WIDGET_PREFS = "nythe_widget_state"
-        private const val KEY_LAST_ALIAS = "last_created_alias"
         private val widgetScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
         fun clearWidgetState(context: Context) {
-            context.getSharedPreferences(WIDGET_PREFS, Context.MODE_PRIVATE).edit().clear().apply()
+            context.getSharedPreferences("nythe_widget_state", Context.MODE_PRIVATE).edit().clear().apply()
         }
-
-        private fun loadLastAliasHint(context: Context): String =
-            context.getSharedPreferences(WIDGET_PREFS, Context.MODE_PRIVATE).getString(KEY_LAST_ALIAS, "").orEmpty()
 
         fun updateWidgets(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
             val appContext = context.applicationContext
@@ -88,7 +82,7 @@ class QuickAliasWidgetProvider : AppWidgetProvider() {
         }
 
         internal suspend fun updateWidgetsDurable(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
-            val state = uniffiReadQuickWidgetState(AndroidSecureStoreAdapter(SecurePrefsManager(context)), loadLastAliasHint(context))
+            val state = uniffiReadQuickWidgetState(AndroidSecureStoreAdapter(SecurePrefsManager(context)), "")
             val openPending = NytheWidgetUpdater.openMainPendingIntent(context, 100)
             for (id in appWidgetIds) {
                 fun broadcast(code: Int, action: String) = PendingIntent.getBroadcast(

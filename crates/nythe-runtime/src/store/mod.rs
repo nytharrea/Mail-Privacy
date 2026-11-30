@@ -625,6 +625,7 @@ impl AppStore {
             KEY_PREVIOUS_WATCHED_ALIASES,
             KEY_ALIAS_WATCH_ENABLED,
             KEY_ALIAS_SEARCH_ENABLED,
+            crate::workflows::KEY_WIDGET_LAST_ALIAS,
             KEY_AVAILABLE_DOMAINS,
             KEY_AVAILABLE_RECIPIENTS,
             KEY_DEFAULT_DOMAIN,

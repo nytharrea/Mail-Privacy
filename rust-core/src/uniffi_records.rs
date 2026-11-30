@@ -1181,6 +1181,20 @@ impl From<presenters::ComputedAddressView> for ComputedAddressRecord {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct VaultLockStateRecord {
+    pub biometric_enabled: bool,
+    pub session_configured: bool,
+    pub requires_lock: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct RecipientPickerStateRecord {
+    pub verified_emails: Vec<String>,
+    pub pending_recipients: Vec<RecipientRecord>,
+    pub email_already_exists: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct QuickWidgetStateRecord {
     pub configured: bool,
     pub title: String,

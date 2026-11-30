@@ -1,25 +1,12 @@
 use nythe_domain::alias_engine::{compute_dashboard_metrics, row_for, AliasRow};
 use nythe_domain::models::{
-    Alias, AliasRequest, CsvImportPlan, CustomDomain, DailyStatPoint, SkeletonInfo,
+    Alias, CsvImportPlan, CustomDomain, DailyStatPoint, SkeletonInfo,
     SubscriptionBanner, TelemetrySummary,
 };
 use nythe_domain::telemetry::{
     aggregate_user_stats_json, empty_seven_day_points, parse_subscription_banner_json,
 };
-use std::sync::{OnceLock, RwLock};
-use std::time::{SystemTime, UNIX_EPOCH};
 
-#[derive(Default)]
-pub struct NytheSkeletonRuntime {
-    pub last_alias_count: usize,
-    pub last_sync_epoch_secs: u64,
-}
-
-static SKELETON_RUNTIME: OnceLock<RwLock<NytheSkeletonRuntime>> = OnceLock::new();
-
-fn runtime_state() -> &'static RwLock<NytheSkeletonRuntime> {
-    SKELETON_RUNTIME.get_or_init(|| RwLock::new(NytheSkeletonRuntime::default()))
-}
 
 pub fn get_skeleton_info() -> SkeletonInfo {
     SkeletonInfo {
@@ -48,13 +35,7 @@ pub fn filter_and_sort_aliases(
     let raw_items: Vec<serde_json::Value> =
         serde_json::from_str(trimmed).map_err(|e| format!("Invalid aliases JSON array: {}", e))?;
 
-    if let Ok(mut rt) = runtime_state().write() {
-        rt.last_alias_count = raw_items.len();
-        rt.last_sync_epoch_secs = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .map(|d| d.as_secs())
-            .unwrap_or(0);
-    }
+
 
     let spec = nythe_domain::alias_engine::AliasQuerySpec {
         chip_key: selected_chip.to_string(),
@@ -306,25 +287,10 @@ pub fn compute_overview_snapshot(
 }
 
 pub fn format_aliases_csv_export(aliases_json: &str) -> Result<String, String> {
-    let aliases: Vec<Alias> = if aliases_json.trim().is_empty() {
-        Vec::new()
-    } else {
-        serde_json::from_str(aliases_json).map_err(|e| format!("Invalid aliases JSON: {}", e))?
-    };
-
-    let mut out = String::from("alias,description,enabled,recipients\n");
-    for a in aliases {
-        let clean_desc = a.description.replace(',', " ").replace(['\r', '\n'], " ");
-        let clean_rec = a.recipients.replace(',', " ").replace(['\r', '\n'], " ");
-        out.push_str(&format!(
-            "{},{},{},{}\n",
-            a.name.trim(),
-            clean_desc.trim(),
-            a.enabled,
-            clean_rec.trim()
-        ));
+    if aliases_json.trim().is_empty() {
+        return Ok(nythe_domain::csv_engine::export_aliases_to_csv(&[]));
     }
-    Ok(out)
+    nythe_domain::csv_engine::export_aliases_json_to_csv(aliases_json)
 }
 
 pub fn parse_aliases_csv_import(
@@ -337,94 +303,16 @@ pub fn parse_aliases_csv_import(
     } else {
         serde_json::from_str(custom_domains_json).unwrap_or_default()
     };
-
-    let lines: Vec<&str> = csv_text
-        .lines()
-        .map(|l| l.trim())
-        .filter(|l| !l.is_empty())
-        .collect();
-
-    if lines.is_empty() {
-        return Ok(CsvImportPlan {
-            requests: Vec::new(),
-            skipped: 0,
-        });
-    }
-
-    let start_idx = if lines[0].to_ascii_lowercase().starts_with("alias,") {
-        1
-    } else {
-        0
-    };
-
-    let mut requests = Vec::new();
-    let mut skipped = 0usize;
-
-    for line in lines.into_iter().skip(start_idx).take(500) {
-        let cols: Vec<&str> = line.split(',').collect();
-        if cols.len() < 4 {
-            skipped += 1;
-            continue;
-        }
-
-        let full_alias = cols[0].trim();
-        let description = cols[1].trim().to_string();
-        let enabled = cols[2].trim().eq_ignore_ascii_case("true");
-        let joined_rec = cols[3..]
-            .join(",")
-            .trim()
-            .replace(' ', ",")
-            .split(',')
-            .map(|s| s.trim())
-            .filter(|s| !s.is_empty())
-            .collect::<Vec<_>>()
-            .join(",");
-
-        let recipients = if joined_rec.is_empty() {
-            default_recipient.trim().to_string()
-        } else {
-            joined_rec
-        };
-
-        let Some((local_part, domain_name)) = full_alias.split_once('@') else {
-            skipped += 1;
-            continue;
-        };
-
-        if local_part.trim().is_empty()
-            || domain_name.trim().is_empty()
-            || recipients.trim().is_empty()
-        {
-            skipped += 1;
-            continue;
-        }
-
-        let resolved_domain = custom_domains
-            .iter()
-            .find(|d| d.name.eq_ignore_ascii_case(domain_name.trim()))
-            .and_then(|d| {
-                if d.id.trim().is_empty() {
-                    None
-                } else {
-                    Some(d.id.clone())
-                }
-            })
-            .unwrap_or_else(|| domain_name.trim().to_string());
-
-        requests.push(AliasRequest {
-            description,
-            enabled,
-            recipients,
-            from_name: String::new(),
-            format: "custom".to_string(),
-            domain: resolved_domain,
-            wildcard_local_part: None,
-            wildcard_delimiter: None,
-            local_part: Some(local_part.trim().to_string()),
-        });
-    }
-
-    Ok(CsvImportPlan { requests, skipped })
+    let plan = nythe_domain::csv_engine::parse_aliases_csv_import(
+        csv_text,
+        default_recipient,
+        &custom_domains,
+        500,
+    );
+    Ok(CsvImportPlan {
+        requests: plan.requests,
+        skipped: plan.skipped_count,
+    })
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

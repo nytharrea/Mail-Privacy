@@ -2,7 +2,8 @@ use super::{alias_record_to_domain, banner_to_domain, recipient_record_to_domain
 use crate::uniffi_api::OverviewSnapshot;
 use crate::uniffi_records::{
     AliasDetailRecord, BlocklistRecord, DiagnosticLogRecord, LabeledOptionRecord,
-    PgpInspectionRecord, RecipientRecord, RuleActionRecord, RuleConditionRecord, RuleRecord,
+    PgpInspectionRecord, RecipientPickerStateRecord, RecipientRecord, RuleActionRecord,
+    RuleConditionRecord, RuleRecord,
     SecurityPostureRecord,
 };
 use nythe_domain::{alias_watch, deep_links, entities, models, validators};
@@ -359,6 +360,32 @@ pub struct RecipientsScreenRecord {
 }
 
 #[allow(clippy::too_many_arguments)]
+#[uniffi::export]
+pub fn uniffi_present_recipient_picker_state(
+    recipients: Vec<RecipientRecord>,
+    available_recipients: Vec<String>,
+    new_email: String,
+) -> RecipientPickerStateRecord {
+    let domain_recs: Vec<entities::Recipient> = recipients
+        .into_iter()
+        .map(recipient_record_to_domain)
+        .collect();
+    let v = screen_presenters::present_recipient_picker_state(
+        &domain_recs,
+        &available_recipients,
+        &new_email,
+    );
+    RecipientPickerStateRecord {
+        verified_emails: v.verified_emails,
+        pending_recipients: v
+            .pending_recipients
+            .into_iter()
+            .map(RecipientRecord::from)
+            .collect(),
+        email_already_exists: v.email_already_exists,
+    }
+}
+
 #[uniffi::export]
 pub fn uniffi_present_recipients_screen(
     aliases: Vec<AliasDetailRecord>,

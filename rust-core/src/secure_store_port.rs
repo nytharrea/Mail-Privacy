@@ -44,7 +44,6 @@ pub trait SecureStorePort: Send + Sync {
 }
 
 /// Keep a strong reference to the Kotlin implementation for the lifetime of the core.
-pub type SecureStoreHandle = Arc<dyn SecureStorePort>;
 
 #[cfg(test)]
 mod tests {

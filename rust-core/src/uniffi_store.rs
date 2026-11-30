@@ -1074,6 +1074,47 @@ impl NytheAppEngine {
 // --- Headless OS Workflow UniFFI entrypoints ---
 
 #[uniffi::export]
+pub fn uniffi_decode_trackers_deep_link(raw_url_or_fragment: String) -> TrackersReportResult {
+    match skeleton::decode_trackers_snapshot(&raw_url_or_fragment) {
+        Ok(snap) => TrackersReportResult {
+            ok: true,
+            error: None,
+            total: snap.total,
+            high_severity_count: snap.high_severity_count,
+            pixel_beacon_count: snap.pixel_beacon_count,
+            link_redirect_count: snap.link_redirect_count,
+            unique_domains: snap.unique_domains,
+            findings: snap
+                .findings
+                .into_iter()
+                .map(TrackerFindingRecord::from)
+                .collect(),
+        },
+        Err(err) => TrackersReportResult {
+            ok: false,
+            error: Some(err),
+            total: 0,
+            high_severity_count: 0,
+            pixel_beacon_count: 0,
+            link_redirect_count: 0,
+            unique_domains: 0,
+            findings: Vec::new(),
+        },
+    }
+}
+
+#[uniffi::export]
+pub fn uniffi_read_vault_lock_state(port: Arc<dyn SecureStorePort>) -> VaultLockStateRecord {
+    let kv = PortKvAdapter { port };
+    let v = nythe_runtime::workflows::read_vault_lock_state(&kv);
+    VaultLockStateRecord {
+        biometric_enabled: v.biometric_enabled,
+        session_configured: v.session_configured,
+        requires_lock: v.requires_lock,
+    }
+}
+
+#[uniffi::export]
 pub fn uniffi_read_quick_widget_state(
     port: Arc<dyn SecureStorePort>,
     last_alias_hint: String,

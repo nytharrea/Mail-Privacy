@@ -26,6 +26,7 @@ import dev.nythe.app.core.SecurePrefsManager
 import dev.nythe.app.core.uniffi.ReverseAliasBootstrapRecord
 import dev.nythe.app.core.uniffi.uniffiExtractReverseSendTargetEmail
 import dev.nythe.app.core.uniffi.uniffiReadReverseAliasBootstrap
+import dev.nythe.app.core.uniffi.uniffiReadVaultLockState
 import dev.nythe.app.ui.model.copyToClipboard
 import dev.nythe.app.ui.sheets.ReverseAliasComposerContent
 import dev.nythe.app.ui.theme.NytheAccentPalette
@@ -89,13 +90,12 @@ class ReverseAliasSendActivity : FragmentActivity() {
                 mutableStateOf(ReverseAliasBootstrapRecord(-1, false, false, "monochrome", "mailx.net", "example.alias@example.net", emptyList()))
             }
             LaunchedEffect(Unit) {
-                val prefs = SecurePrefsManager(applicationContext)
-                val snap = try {
-                    withContext(Dispatchers.IO) { prefs.readDurableSnapshot() }
+                val lockState = try {
+                    withContext(Dispatchers.IO) {
+                        uniffiReadVaultLockState(AndroidSecureStoreAdapter(SecurePrefsManager(applicationContext)))
+                    }
                 } catch (e: CancellationException) { throw e } catch (_: Throwable) { null }
-                val bio = snap?.optBoolean("biometric_enabled", false) == true
-                val configured = snap?.optString("bearer_token", "").orEmpty().trim().isNotEmpty()
-                requiresLock = bio && configured
+                requiresLock = lockState?.requiresLock == true
                 unlocked = !requiresLock
                 lockChecked = true
                 if (requiresLock) promptUnlock()

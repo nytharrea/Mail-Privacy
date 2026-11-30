@@ -46,17 +46,14 @@ fun HomeDashboardTab(
     rulesCount: Int = 0,
     blocklistCount: Int = 0,
     isLoading: Boolean = false,
-    @Suppress("UNUSED_PARAMETER") isQuickCreating: Boolean = false,
     defaultDomain: String,
     defaultFormat: String = "words",
     onRefresh: () -> Unit = {},
-    @Suppress("UNUSED_PARAMETER") onQuickCreateAlias: (onCreated: (String) -> Unit) -> Unit = {},
     onNavigateToFilter: (String) -> Unit,
     onNavigateToTab: (MainNavTab) -> Unit = {},
     onOpenTrackersReport: () -> Unit = {},
     onOpenReverseSend: () -> Unit = {},
     onOpenAccountSheet: () -> Unit = {},
-    @Suppress("UNUSED_PARAMETER") onOpenCreateAlias: () -> Unit,
     onRequestSwitchToWebSession: () -> Unit = {}
 ) {
     val scheme = MaterialTheme.colorScheme

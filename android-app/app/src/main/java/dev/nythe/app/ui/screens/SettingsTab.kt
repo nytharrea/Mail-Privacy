@@ -480,35 +480,22 @@ private fun DefaultRecipientPickerSheet(
         if (isWebSession) onRefreshRecipients()
     }
 
-    val verifiedEmails = remember(recipients, availableRecipients) {
-        val seen = linkedMapOf<String, String>()
-        recipients.filter { it.isActive && it.email.isNotBlank() }.forEach { rec ->
-            seen.putIfAbsent(rec.email.lowercase(), rec.email)
-        }
-        availableRecipients.filter { it.isNotBlank() }.forEach { email ->
-            seen.putIfAbsent(email.lowercase(), email)
-        }
-        seen.values.toList()
+    var newEmail by remember { mutableStateOf("") }
+    val pickerState = remember(recipients, availableRecipients, newEmail) {
+        uniffiPresentRecipientPickerState(recipients, availableRecipients, newEmail)
     }
-    val pendingRecipients = remember(recipients) {
-        recipients.filter { !it.isActive && it.email.isNotBlank() }
-    }
+    val verifiedEmails = pickerState.verifiedEmails
+    val pendingRecipients = pickerState.pendingRecipients
+    val emailAlreadyExists = pickerState.emailAlreadyExists
 
     var showAddForm by remember {
         mutableStateOf(verifiedEmails.isEmpty() && pendingRecipients.isEmpty())
     }
-    var newEmail by remember { mutableStateOf("") }
     var isAdding by remember { mutableStateOf(false) }
     var verifyingId by remember { mutableStateOf<String?>(null) }
     var otpByRecipient by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
 
     val trimmedNewEmail = newEmail.trim()
-    val emailAlreadyExists = remember(trimmedNewEmail, verifiedEmails, pendingRecipients) {
-        trimmedNewEmail.isNotEmpty() && (
-            verifiedEmails.any { it.equals(trimmedNewEmail, ignoreCase = true) } ||
-                pendingRecipients.any { it.email.equals(trimmedNewEmail, ignoreCase = true) }
-            )
-    }
 
     NytheSheetScaffold(
         title = "Default Recipient",
