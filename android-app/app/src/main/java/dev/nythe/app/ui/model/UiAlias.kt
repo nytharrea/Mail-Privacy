@@ -120,7 +120,25 @@ object NatoPhoneticHelper {
 fun formatIsoDateShort(raw: String): String = uniffiFormatIsoDateShort(raw)
 fun formatAliasTypeLabel(formatKey: String): String = uniffiFormatAliasTypeLabel(formatKey)
 
-fun copyToClipboard(context: Context, label: String, text: String, toastMessage: String? = null, showToast: Boolean = true) {
-    (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText(label, text))
+fun copyToClipboard(
+    context: Context,
+    label: String,
+    text: String,
+    toastMessage: String? = null,
+    showToast: Boolean = true,
+    isSensitive: Boolean = true
+) {
+    val clip = ClipData.newPlainText(label, text).apply {
+        if (isSensitive) {
+            description.extras = android.os.PersistableBundle().apply {
+                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+                    putBoolean(android.content.ClipDescription.EXTRA_IS_SENSITIVE, true)
+                } else {
+                    putBoolean("android.content.extra.IS_SENSITIVE", true)
+                }
+            }
+        }
+    }
+    (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(clip)
     if (showToast) Toast.makeText(context, toastMessage ?: "Copied to clipboard", Toast.LENGTH_SHORT).show()
 }

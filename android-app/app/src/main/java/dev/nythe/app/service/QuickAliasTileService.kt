@@ -1,7 +1,5 @@
 package dev.nythe.app.service
 
-import android.content.ClipData
-import android.content.ClipboardManager
 import android.content.Context
 import android.os.Build
 import android.service.quicksettings.Tile
@@ -51,9 +49,8 @@ class QuickAliasTileService : TileService() {
                 }
                 latestState = state
                 if (outcome.ok && outcome.aliasName.isNotBlank()) {
-                    val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                    clipboard.setPrimaryClip(ClipData.newPlainText("Nythe Alias", outcome.aliasName))
-                    Toast.makeText(applicationContext, "Copied: ${outcome.aliasName}", Toast.LENGTH_LONG).show()
+                    dev.nythe.app.ui.model.copyToClipboard(applicationContext, "Nythe Alias", outcome.aliasName, toastMessage = "Copied: ${outcome.aliasName}", showToast = true, isSensitive = true)
+                    dev.nythe.app.widget.NytheWidgetUpdater.updateAll(applicationContext)
                 } else {
                     Toast.makeText(applicationContext, outcome.message, Toast.LENGTH_LONG).show()
                 }

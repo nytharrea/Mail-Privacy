@@ -310,7 +310,7 @@ impl Announcement {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct UserAccount {
     pub id: String,
     pub created_at: String,
@@ -326,6 +326,31 @@ pub struct UserAccount {
     pub totp_backup_codes: String,
     pub newly_created_access_key_token: String,
     pub delete_account_otp: String,
+}
+
+impl std::fmt::Debug for UserAccount {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let redact = |s: &str| if s.is_empty() { "" } else { "[REDACTED]" };
+        f.debug_struct("UserAccount")
+            .field("id", &self.id)
+            .field("created_at", &self.created_at)
+            .field("email", &self.email)
+            .field("is_active", &self.is_active)
+            .field("totp_enabled", &self.totp_enabled)
+            .field("has_password", &self.has_password)
+            .field("sub_status", &self.sub_status)
+            .field("sub_active_until", &self.sub_active_until)
+            .field("sub_tier", &self.sub_tier)
+            .field("totp_setup_secret", &redact(&self.totp_setup_secret))
+            .field("totp_setup_uri", &redact(&self.totp_setup_uri))
+            .field("totp_backup_codes", &redact(&self.totp_backup_codes))
+            .field(
+                "newly_created_access_key_token",
+                &redact(&self.newly_created_access_key_token),
+            )
+            .field("delete_account_otp", &redact(&self.delete_account_otp))
+            .finish()
+    }
 }
 
 impl Default for UserAccount {

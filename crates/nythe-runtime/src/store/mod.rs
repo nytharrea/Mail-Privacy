@@ -627,6 +627,14 @@ impl AppStore {
             KEY_ALIAS_SEARCH_ENABLED,
             KEY_AVAILABLE_DOMAINS,
             KEY_AVAILABLE_RECIPIENTS,
+            KEY_DEFAULT_DOMAIN,
+            KEY_DEFAULT_RECIPIENT,
+            KEY_DEFAULT_FORMAT,
+            KEY_DEFAULT_FROM_NAME,
+            KEY_BLOCK_TRACKERS,
+            KEY_REMOVE_HEADER,
+            KEY_LOG_ISSUES,
+            KEY_UNSUBSCRIBE_BEHAVIOUR,
         ] {
             let _ = store.delete_key(key);
         }

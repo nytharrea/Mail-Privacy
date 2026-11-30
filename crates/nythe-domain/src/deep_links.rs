@@ -31,15 +31,23 @@ pub struct AliasSearchProjection {
     pub shortcuts: Vec<AliasShortcutSpec>,
 }
 
+fn hex_nibble(b: u8) -> Option<u8> {
+    match b {
+        b'0'..=b'9' => Some(b - b'0'),
+        b'a'..=b'f' => Some(b - b'a' + 10),
+        b'A'..=b'F' => Some(b - b'A' + 10),
+        _ => None,
+    }
+}
+
 fn percent_decode_utf8(input: &str) -> String {
     let bytes = input.as_bytes();
     let mut out = Vec::with_capacity(bytes.len());
     let mut i = 0;
     while i < bytes.len() {
         if bytes[i] == b'%' && i + 2 < bytes.len() {
-            let hex = &input[i + 1..i + 3];
-            if let Ok(val) = u8::from_str_radix(hex, 16) {
-                out.push(val);
+            if let (Some(hi), Some(lo)) = (hex_nibble(bytes[i + 1]), hex_nibble(bytes[i + 2])) {
+                out.push((hi << 4) | lo);
                 i += 3;
                 continue;
             }
@@ -235,6 +243,20 @@ mod tests {
         assert_eq!(
             extract_reverse_send_target_email("android.intent.action.PROCESS_TEXT", "", "no email"),
             ""
+        );
+    }
+
+    #[test]
+    fn percent_decode_does_not_panic_on_multibyte_utf8_after_percent() {
+        assert_eq!(percent_decode_utf8("%aé@example.com"), "%aé@example.com");
+        assert_eq!(percent_decode_utf8("%é@example.com"), "%é@example.com");
+        assert_eq!(
+            extract_reverse_send_target_email(
+                "android.intent.action.SENDTO",
+                "%aé@example.com",
+                ""
+            ),
+            "%aé@example.com"
         );
     }
 

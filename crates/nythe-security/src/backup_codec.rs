@@ -191,7 +191,7 @@ pub fn decrypt_backup_container(
     let key = LessSafeKey::new(unbound);
     let nonce = Nonce::assume_unique_for_key(nonce_bytes);
 
-    let mut buf = container[HEADER_LEN..].to_vec();
+    let mut buf = Zeroizing::new(container[HEADER_LEN..].to_vec());
     let plaintext = key
         .open_in_place(nonce, Aad::from(header), &mut buf)
         .map_err(|_| BackupCodecError::AuthenticationFailed)?;
@@ -210,6 +210,38 @@ pub fn decrypt_backup_container(
         ));
     }
     Ok(text)
+}
+
+fn is_safe_backup_base_url(url: &str) -> bool {
+    if !url.starts_with("https://") || url.len() > 2048 {
+        return false;
+    }
+    if url.bytes().any(|b| b <= 0x20 || b == 0x7F || b == b'\\')
+        || url.contains('?')
+        || url.contains('#')
+    {
+        return false;
+    }
+    let after_scheme = &url["https://".len()..];
+    let authority = after_scheme.split('/').next().unwrap_or("");
+    if authority.is_empty() || authority.contains('@') {
+        return false;
+    }
+    let host = if authority.starts_with('[') {
+        match authority.find(']') {
+            Some(end) => &authority[1..end],
+            None => return false,
+        }
+    } else {
+        authority.split(':').next().unwrap_or("")
+    };
+    !host.is_empty()
+        && !host.starts_with('.')
+        && !host.ends_with('.')
+        && !host.contains("..")
+        && host
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'.' || b == b':')
 }
 
 fn opt_str(obj: &serde_json::Map<String, Value>, key: &str, default: &str) -> String {
@@ -329,8 +361,8 @@ pub fn plan_settings_backup_restore(
         .and_then(Value::as_object)
         .ok_or_else(|| BackupCodecError::InvalidFormat("Missing settings".into()))?;
 
-    let base_url = opt_str(settings, "baseUrl", "");
-    if !base_url.starts_with("https://") || base_url.len() > 2048 {
+    let base_url = opt_str(settings, "baseUrl", "").trim().to_string();
+    if !is_safe_backup_base_url(&base_url) {
         return Err(BackupCodecError::InvalidFormat("Invalid server URL".into()));
     }
 
@@ -344,6 +376,16 @@ pub fn plan_settings_backup_restore(
         return Err(BackupCodecError::InvalidFormat(
             "Too many watched aliases".into(),
         ));
+    }
+    for item in watched_arr {
+        match item.as_str() {
+            Some(id) if !id.trim().is_empty() && id.len() <= 128 => {}
+            _ => {
+                return Err(BackupCodecError::InvalidFormat(
+                    "Invalid watched alias ID entry".into(),
+                ));
+            }
+        }
     }
 
     let session_obj = if restore_session {

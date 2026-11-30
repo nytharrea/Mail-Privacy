@@ -75,6 +75,10 @@ class QuickAliasWidgetProvider : AppWidgetProvider() {
         private const val KEY_LAST_ALIAS = "last_created_alias"
         private val widgetScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
+        fun clearWidgetState(context: Context) {
+            context.getSharedPreferences(WIDGET_PREFS, Context.MODE_PRIVATE).edit().clear().apply()
+        }
+
         private fun loadLastAliasHint(context: Context): String =
             context.getSharedPreferences(WIDGET_PREFS, Context.MODE_PRIVATE).getString(KEY_LAST_ALIAS, "").orEmpty()
 

@@ -149,15 +149,18 @@ pub fn parse_openpgp_armored_public_key(armored: &str) -> Result<OpenPgpKeyringR
 
     let raw_bytes = decode_standard_base64(&body_b64)?;
     let computed_crc24 = compute_openpgp_crc24(&raw_bytes);
-    let expected_crc24 = if crc_b64.len() == 4 {
-        let crc_bytes = decode_standard_base64(&crc_b64).unwrap_or_default();
-        if crc_bytes.len() == 3 {
-            ((crc_bytes[0] as u32) << 16) | ((crc_bytes[1] as u32) << 8) | (crc_bytes[2] as u32)
-        } else {
-            computed_crc24
+    let (expected_crc24, crc24_verified) = if crc_b64.len() == 4 {
+        match decode_standard_base64(&crc_b64) {
+            Ok(crc_bytes) if crc_bytes.len() == 3 => {
+                let expected = ((crc_bytes[0] as u32) << 16)
+                    | ((crc_bytes[1] as u32) << 8)
+                    | (crc_bytes[2] as u32);
+                (expected, expected == computed_crc24)
+            }
+            _ => (0, false),
         }
     } else {
-        computed_crc24
+        (0, false)
     };
 
     let mut packets = Vec::new();
@@ -230,6 +233,12 @@ pub fn parse_openpgp_armored_public_key(armored: &str) -> Result<OpenPgpKeyringR
         offset = body_end;
 
         match tag {
+            5 | 7 => {
+                return Err(
+                    "Secret OpenPGP key packets are not allowed; paste a public key block only."
+                        .to_string(),
+                );
+            }
             6 => {
                 if body.len() >= 6 && (body[0] == 4 || body[0] == 6) {
                     creation_timestamp_unix = ((body[1] as u32) << 24)
@@ -256,9 +265,13 @@ pub fn parse_openpgp_armored_public_key(armored: &str) -> Result<OpenPgpKeyringR
         });
     }
 
+    if packets.is_empty() || !packets.iter().any(|p| p.tag_id == 6) {
+        return Err("No valid OpenPGP Public-Key Packet found in armored block.".to_string());
+    }
+
     Ok(OpenPgpKeyringReport {
         valid_armor: true,
-        crc24_verified: expected_crc24 == computed_crc24,
+        crc24_verified,
         expected_crc24,
         computed_crc24,
         primary_algorithm_id,
@@ -286,8 +299,34 @@ mod tests {
     fn oversized_packet_length_is_rejected_without_panicking() {
         let armored =
             "-----BEGIN PGP PUBLIC KEY BLOCK-----\n\nxv//////\n-----END PGP PUBLIC KEY BLOCK-----";
-        let report = parse_openpgp_armored_public_key(armored).unwrap();
-        assert!(report.packets.is_empty());
+        assert!(parse_openpgp_armored_public_key(armored).is_err());
+    }
+
+    #[test]
+    fn missing_or_malformed_crc24_is_not_marked_verified() {
+        let bytes = sample_key_bytes();
+        let no_crc = format!(
+            "-----BEGIN PGP PUBLIC KEY BLOCK-----\n\n{}\n-----END PGP PUBLIC KEY BLOCK-----",
+            encode_base64(&bytes)
+        );
+        let report = parse_openpgp_armored_public_key(&no_crc).unwrap();
+        assert!(!report.crc24_verified);
+
+        let bad_crc = format!(
+            "-----BEGIN PGP PUBLIC KEY BLOCK-----\n\n{}\n=!!!!\n-----END PGP PUBLIC KEY BLOCK-----",
+            encode_base64(&bytes)
+        );
+        let report_bad = parse_openpgp_armored_public_key(&bad_crc).unwrap();
+        assert!(!report_bad.crc24_verified);
+    }
+
+    #[test]
+    fn rejects_secret_key_packet_inside_public_key_armor() {
+        // New-format packet tag 5 (Secret-Key Packet): 0xC0 | 5 = 0xC5
+        let secret_bytes = vec![0xC5, 6, 4, 0x65, 0x00, 0x00, 0x00, 22];
+        let armored = armor(&secret_bytes, compute_openpgp_crc24(&secret_bytes));
+        let err = parse_openpgp_armored_public_key(&armored).unwrap_err();
+        assert!(err.contains("Secret OpenPGP key"));
     }
 
     fn encode_base64(bytes: &[u8]) -> String {

@@ -131,6 +131,10 @@ class MainActivity : FragmentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        window.setFlags(
+            android.view.WindowManager.LayoutParams.FLAG_SECURE,
+            android.view.WindowManager.LayoutParams.FLAG_SECURE
+        )
         if (Build.VERSION.SDK_INT >= 33) setRecentsScreenshotEnabled(false)
         handleIncomingIntent(intent)
         val prefs = SecurePrefsManager(this)
@@ -335,7 +339,14 @@ fun NytheAppScreen(
     BackHandler(enabled = canGoBack) { vm.navigateBack() }
     LaunchedEffect(aliases, authState.isLoggedIn) { if (authState.isLoggedIn) withContext(Dispatchers.IO) { NytheWidgetUpdater.updateAll(context) } }
     LaunchedEffect(toastMessage) { toastMessage?.let { vm.clearToast(); snackbarHostState.showSnackbar(it, duration = SnackbarDuration.Short) } }
-    LaunchedEffect(authState.isLoggedIn) { if (!authState.isLoggedIn) { AliasSearchIndex.clear(context); AliasWatchWorker.schedule(context, false) } }
+    LaunchedEffect(authState.isLoggedIn) {
+        if (!authState.isLoggedIn) {
+            AliasSearchIndex.clear(context)
+            AliasWatchWorker.schedule(context, false)
+            dev.nythe.app.widget.QuickAliasWidgetProvider.clearWidgetState(context)
+            withContext(Dispatchers.IO) { NytheWidgetUpdater.updateAll(context) }
+        }
+    }
 
     if (!authState.isLoggedIn) {
         SetupScreen(

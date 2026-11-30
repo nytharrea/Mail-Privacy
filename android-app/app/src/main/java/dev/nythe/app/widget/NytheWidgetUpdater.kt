@@ -2,12 +2,9 @@ package dev.nythe.app.widget
 
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
-import android.content.ClipData
-import android.content.ClipboardManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
-import android.widget.Toast
 import dev.nythe.app.R
 import dev.nythe.app.ui.MainActivity
 
@@ -34,7 +31,6 @@ object NytheWidgetUpdater {
         )
 
     internal fun copyAliasWithToast(context: Context, alias: String, toast: String = "Copied: $alias") {
-        (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("Nythe Alias", alias))
-        Toast.makeText(context, toast, Toast.LENGTH_SHORT).show()
+        dev.nythe.app.ui.model.copyToClipboard(context, "Nythe Alias", alias, toastMessage = toast, showToast = true, isSensitive = true)
     }
 }
