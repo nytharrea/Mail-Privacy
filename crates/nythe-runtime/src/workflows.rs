@@ -28,6 +28,7 @@ pub const KEY_PREVIOUS_WATCHED_ALIASES: &str = "previous_watched_aliases";
 pub const KEY_ALIAS_WATCH_ENABLED: &str = "alias_watch_enabled";
 pub const KEY_WIDGET_LAST_ALIAS: &str = "widget_last_alias";
 pub const KEY_BIOMETRIC_ENABLED: &str = "biometric_enabled";
+pub const KEY_BLOCK_SCREENSHOTS: &str = "block_screenshots_enabled";
 pub const KEY_DARK_MODE: &str = "dark_mode_v3_mode";
 pub const KEY_DYNAMIC_COLOR: &str = "dynamic_color_v6_enabled";
 pub const KEY_AMOLED_DARK: &str = "amoled_dark_v3_enabled";
@@ -510,16 +511,19 @@ pub struct VaultLockState {
     pub biometric_enabled: bool,
     pub session_configured: bool,
     pub requires_lock: bool,
+    pub block_screenshots_enabled: bool,
 }
 
 /// Evaluates whether the app or intent vault requires biometric unlock from durable Rust store.
 pub fn read_vault_lock_state(store: &dyn KeyValueStore) -> VaultLockState {
     let session_configured = !read_str_or(store, KEY_BEARER_TOKEN, "").is_empty();
     let biometric_enabled = read_bool_or(store, KEY_BIOMETRIC_ENABLED, false);
+    let block_screenshots_enabled = read_bool_or(store, KEY_BLOCK_SCREENSHOTS, true);
     VaultLockState {
         biometric_enabled,
         session_configured,
         requires_lock: biometric_enabled && session_configured,
+        block_screenshots_enabled,
     }
 }
 

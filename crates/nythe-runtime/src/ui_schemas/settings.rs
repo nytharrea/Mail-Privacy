@@ -26,6 +26,7 @@ pub fn present_settings_schema(
     is_web_session: bool,
     supports_dynamic_color: bool,
     biometric_enabled: bool,
+    block_screenshots_enabled: bool,
     alias_search_enabled: bool,
     base_url: &str,
 ) -> SettingsScreenSchema {
@@ -271,6 +272,21 @@ pub fn present_settings_schema(
                     trailing_badge: None,
                     is_switch: true,
                     switch_checked: biometric_enabled,
+                    enabled: true,
+                },
+                ActionRowSchema {
+                    action_key: "block_screenshots".into(),
+                    title: "Block Screenshots & Recents".into(),
+                    description:
+                        "Hide app screens in Recents and prevent screenshots (FLAG_SECURE)"
+                            .into(),
+                    start_icon_key: "Shield".into(),
+                    end_icon_key: None,
+                    icon_tone: "primary".into(),
+                    accent_tone: None,
+                    trailing_badge: None,
+                    is_switch: true,
+                    switch_checked: block_screenshots_enabled,
                     enabled: true,
                 },
                 ActionRowSchema {

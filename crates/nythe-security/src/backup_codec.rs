@@ -314,6 +314,7 @@ pub fn build_settings_backup_json(
         "expressiveMotionEnabled": opt_bool(stored, "expressive_motion_v6_enabled", true),
         "reducedMotionEnabled": opt_bool(stored, "reduced_motion_v1_enabled", false),
         "biometricEnabled": opt_bool(stored, "biometric_enabled", false),
+        "blockScreenshotsEnabled": opt_bool(stored, "block_screenshots_enabled", true),
         "aliasWatchEnabled": opt_bool(stored, "alias_watch_enabled", false),
         "watchedAliasIdsJson": opt_str(stored, "watched_alias_ids", "[]"),
         "aliasSearchEnabled": opt_bool(stored, "alias_search_enabled", false),

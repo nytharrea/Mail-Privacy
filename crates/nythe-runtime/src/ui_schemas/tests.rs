@@ -18,6 +18,7 @@ fn settings_schema_gates_web_only_rows_in_lite_mode() {
         true,
         true,
         true,
+        true,
         false,
         "https://api.mailx.net",
     );

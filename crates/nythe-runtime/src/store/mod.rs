@@ -109,6 +109,7 @@ pub struct AppSnapshot {
     pub is_web_session: bool,
     pub defaults: AccountDefaults,
     pub theme: ThemePreferences,
+    pub block_screenshots_enabled: bool,
     pub filter: FilterSnapshot,
     pub aliases: Vec<Alias>,
     pub alias_page: AliasPage,
@@ -166,6 +167,7 @@ pub struct AppStore {
     is_web_session: bool,
     defaults: AccountDefaults,
     theme: ThemePreferences,
+    block_screenshots_enabled: bool,
     filter: FilterSnapshot,
     aliases: Vec<Alias>,
     raw_stats_json: String,
@@ -195,6 +197,7 @@ impl Default for AppStore {
             is_web_session: false,
             defaults: AccountDefaults::default(),
             theme: ThemePreferences::default(),
+            block_screenshots_enabled: true,
             filter: FilterSnapshot::default(),
             aliases: Vec::new(),
             raw_stats_json: String::new(),
@@ -285,6 +288,7 @@ impl AppStore {
             is_web_session: self.is_web_session,
             defaults: self.defaults.clone(),
             theme: self.theme.clone(),
+            block_screenshots_enabled: self.block_screenshots_enabled,
             filter: self.filter.clone(),
             aliases: self.aliases.clone(),
             alias_page,
@@ -399,6 +403,7 @@ impl AppStore {
             self.user_account.email = resolved_email;
         }
 
+        self.block_screenshots_enabled = read_bool_or(store, crate::workflows::KEY_BLOCK_SCREENSHOTS, true);
         self.theme = ThemePreferences {
             dark_mode_mode: read_i32_or(store, KEY_DARK_MODE, 1),
             dynamic_color_enabled: read_bool_or(store, KEY_DYNAMIC_COLOR, false),
@@ -554,6 +559,22 @@ impl AppStore {
         self.snapshot()
     }
 
+    pub fn set_block_screenshots(
+        &mut self,
+        store: Option<&dyn KeyValueStore>,
+        enabled: bool,
+    ) -> AppSnapshot {
+        self.block_screenshots_enabled = enabled;
+        if let Some(s) = store {
+            let _ = s.put_string(
+                crate::workflows::KEY_BLOCK_SCREENSHOTS,
+                if enabled { "true" } else { "false" },
+            );
+        }
+        self.bump();
+        self.snapshot()
+    }
+
     pub fn clear_newly_created_access_key_token(&mut self) -> AppSnapshot {
         self.user_account.newly_created_access_key_token.clear();
         self.bump();
@@ -641,9 +662,11 @@ impl AppStore {
         }
         let saved_theme = self.theme.clone();
         let saved_url = self.base_url.clone();
+        let saved_block_screenshots = self.block_screenshots_enabled;
         *self = Self::default();
         self.theme = saved_theme;
         self.base_url = saved_url;
+        self.block_screenshots_enabled = saved_block_screenshots;
         let _ = self.dispatch_shell(AppEvent::SignOut);
         self.bump();
     }
