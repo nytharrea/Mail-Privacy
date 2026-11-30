@@ -96,6 +96,15 @@ class ReverseAliasSendActivity : FragmentActivity() {
                     }
                 } catch (e: CancellationException) { throw e } catch (_: Throwable) { null }
                 requiresLock = lockState?.requiresLock == true
+                val blockShots = lockState?.blockScreenshotsEnabled ?: true
+                if (blockShots) {
+                    window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                } else {
+                    window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                }
+                if (Build.VERSION.SDK_INT >= 33) {
+                    setRecentsScreenshotEnabled(!blockShots)
+                }
                 unlocked = !requiresLock
                 lockChecked = true
                 if (requiresLock) promptUnlock()

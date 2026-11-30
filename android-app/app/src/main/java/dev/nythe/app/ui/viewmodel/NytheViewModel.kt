@@ -486,6 +486,13 @@ class NytheViewModel(val prefs: SecurePrefsManager) : ViewModel() {
     fun toggleExpressiveMotion(enabled: Boolean) = updateTheme(expressiveMotion = enabled)
     fun toggleReducedMotion(enabled: Boolean) = updateTheme(reducedMotion = enabled)
 
+    fun updateBlockScreenshots(enabled: Boolean) {
+        viewModelScope.launch {
+            val snap = withContext(Dispatchers.IO) { engine.setBlockScreenshots(enabled) }
+            applySnapshot(snap)
+        }
+    }
+
     private fun updateTheme(
         darkMode: Int? = null,
         dynamicColor: Boolean? = null,

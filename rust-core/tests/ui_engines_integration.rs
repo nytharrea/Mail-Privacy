@@ -323,6 +323,7 @@ fn screen_presenters_and_ui_schemas_drive_every_tab_end_to_end() {
         true,
         true,
         true,
+        true,
         false,
         "https://api.mailx.net".into(),
     );

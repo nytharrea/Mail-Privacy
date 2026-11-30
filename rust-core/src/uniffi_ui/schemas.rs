@@ -88,6 +88,7 @@ pub fn uniffi_present_settings_schema(
     is_web_session: bool,
     supports_dynamic_color: bool,
     biometric_enabled: bool,
+    block_screenshots_enabled: bool,
     alias_search_enabled: bool,
     base_url: String,
 ) -> SettingsScreenSchemaRecord {
@@ -97,6 +98,7 @@ pub fn uniffi_present_settings_schema(
         is_web_session,
         supports_dynamic_color,
         biometric_enabled,
+        block_screenshots_enabled,
         alias_search_enabled,
         &base_url,
     );

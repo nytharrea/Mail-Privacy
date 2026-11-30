@@ -166,6 +166,16 @@ class MainActivity : FragmentActivity() {
             val activeIcon = theme.appIcon
             val useDark = when (theme.darkModeMode) { 1 -> true; 0 -> false; else -> isSystemInDarkTheme() }
 
+            LaunchedEffect(snap.blockScreenshotsEnabled) {
+                if (snap.blockScreenshotsEnabled) {
+                    window.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
+                } else {
+                    window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
+                }
+                if (Build.VERSION.SDK_INT >= 33) {
+                    setRecentsScreenshotEnabled(!snap.blockScreenshotsEnabled)
+                }
+            }
             LaunchedEffect(snap.revision > 0uL, activeIcon) {
                 if (snap.revision > 0uL) withContext(Dispatchers.IO) { NytheLauncherIconManager.applyAppIcon(this@MainActivity, activeIcon) }
             }
@@ -474,6 +484,8 @@ fun NytheAppScreen(
                         onOpenAnnouncementsSheet = { vm.openSheet(ActiveSheet.AnnouncementsSheet) },
                         biometricEnabled = biometricEnabled,
                         onToggleBiometric = onToggleBiometric,
+                        blockScreenshotsEnabled = snap.blockScreenshotsEnabled,
+                        onToggleBlockScreenshots = vm::updateBlockScreenshots,
                         aliasSearchEnabled = aliasSearchEnabled,
                         onToggleAliasSearch = { en -> localScope.launch { runCatching { vm.prefs.writeValuesAndPersist(mapOf("alias_search_enabled" to en)) }; if (!en) AliasSearchIndex.clear(context) } },
                         onOpenBackupDialog = { showBackupDialog = true },

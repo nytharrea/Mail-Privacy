@@ -403,7 +403,8 @@ impl AppStore {
             self.user_account.email = resolved_email;
         }
 
-        self.block_screenshots_enabled = read_bool_or(store, crate::workflows::KEY_BLOCK_SCREENSHOTS, true);
+        self.block_screenshots_enabled =
+            read_bool_or(store, crate::workflows::KEY_BLOCK_SCREENSHOTS, true);
         self.theme = ThemePreferences {
             dark_mode_mode: read_i32_or(store, KEY_DARK_MODE, 1),
             dynamic_color_enabled: read_bool_or(store, KEY_DYNAMIC_COLOR, false),

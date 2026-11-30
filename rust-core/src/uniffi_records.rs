@@ -780,6 +780,7 @@ pub struct AppSnapshotRecord {
     pub is_web_session: bool,
     pub defaults: AccountDefaultsRecord,
     pub theme: ThemePreferencesRecord,
+    pub block_screenshots_enabled: bool,
     pub filter: FilterSnapshotRecord,
     pub aliases: Vec<AliasDetailRecord>,
     pub alias_page: AliasPage,
@@ -811,6 +812,7 @@ impl From<store::AppSnapshot> for AppSnapshotRecord {
             is_web_session: s.is_web_session,
             defaults: s.defaults.into(),
             theme: s.theme.into(),
+            block_screenshots_enabled: s.block_screenshots_enabled,
             filter: s.filter.into(),
             aliases: s.aliases.into_iter().map(AliasDetailRecord::from).collect(),
             alias_page: s.alias_page.into(),
@@ -1185,6 +1187,7 @@ pub struct VaultLockStateRecord {
     pub biometric_enabled: bool,
     pub session_configured: bool,
     pub requires_lock: bool,
+    pub block_screenshots_enabled: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]

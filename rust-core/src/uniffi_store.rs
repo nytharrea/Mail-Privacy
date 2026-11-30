@@ -234,6 +234,15 @@ impl NytheAppEngine {
     }
 
     #[allow(clippy::too_many_arguments)]
+    pub fn set_block_screenshots(&self, enabled: bool) -> AppSnapshotRecord {
+        let kv = self.kv();
+        let snap: AppSnapshotRecord = self
+            .store_guard()
+            .set_block_screenshots(Some(kv.as_ref()), enabled)
+            .into();
+        self.publish_snapshot(snap)
+    }
+
     pub fn update_theme_pref(
         &self,
         dark_mode_mode: Option<i32>,
@@ -1111,6 +1120,7 @@ pub fn uniffi_read_vault_lock_state(port: Arc<dyn SecureStorePort>) -> VaultLock
         biometric_enabled: v.biometric_enabled,
         session_configured: v.session_configured,
         requires_lock: v.requires_lock,
+        block_screenshots_enabled: v.block_screenshots_enabled,
     }
 }
 

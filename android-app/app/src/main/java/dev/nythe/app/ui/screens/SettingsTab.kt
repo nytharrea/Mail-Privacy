@@ -71,6 +71,8 @@ fun SettingsTab(
     onOpenAnnouncementsSheet: () -> Unit = {},
     biometricEnabled: Boolean = false,
     onToggleBiometric: (Boolean) -> Unit = {},
+    blockScreenshotsEnabled: Boolean = true,
+    onToggleBlockScreenshots: (Boolean) -> Unit = {},
     aliasSearchEnabled: Boolean = false,
     onToggleAliasSearch: (Boolean) -> Unit = {},
     onOpenBackupDialog: () -> Unit = {},
@@ -86,8 +88,8 @@ fun SettingsTab(
     val labels = remember(themeState.darkModeMode, themeState.expressiveMotionEnabled, themeState.reducedMotionEnabled, isWebSession, baseUrl) {
         uniffiPresentSettingsLabels(themeState.darkModeMode, themeState.expressiveMotionEnabled, themeState.reducedMotionEnabled, isWebSession, baseUrl)
     }
-    val schema = remember(defaultsState, themeState, isWebSession, supportsDynamic, biometricEnabled, aliasSearchEnabled, baseUrl) {
-        uniffiPresentSettingsSchema(defaultsState, themeState, isWebSession, supportsDynamic, biometricEnabled, aliasSearchEnabled, baseUrl)
+    val schema = remember(defaultsState, themeState, isWebSession, supportsDynamic, biometricEnabled, blockScreenshotsEnabled, aliasSearchEnabled, baseUrl) {
+        uniffiPresentSettingsSchema(defaultsState, themeState, isWebSession, supportsDynamic, biometricEnabled, blockScreenshotsEnabled, aliasSearchEnabled, baseUrl)
     }
 
     fun handleSwitch(key: String, checked: Boolean) = when (key) {
@@ -99,6 +101,7 @@ fun SettingsTab(
         "block_trackers" -> onUpdateBlockTrackers(checked)
         "log_issues" -> onUpdateLogIssues(checked)
         "biometric_lock" -> onToggleBiometric(checked)
+        "block_screenshots" -> onToggleBlockScreenshots(checked)
         "alias_search" -> onToggleAliasSearch(checked)
         else -> Unit
     }
