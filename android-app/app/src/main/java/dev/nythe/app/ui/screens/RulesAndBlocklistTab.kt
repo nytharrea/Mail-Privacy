@@ -35,8 +35,7 @@ fun RulesAndBlocklistTab(
     onMoveRuleOrder: (ruleId: String, moveUp: Boolean) -> Unit,
     onDeleteRule: (ruleId: String) -> Unit,
     onAddBlocklistItem: (type: String, value: String) -> Unit,
-    onDeleteBlocklistItem: (id: String) -> Unit,
-    onRefresh: () -> Unit
+    onDeleteBlocklistItem: (id: String) -> Unit
 ) {
     val scheme = MaterialTheme.colorScheme
     val semantics = LocalNytheSemanticColors.current

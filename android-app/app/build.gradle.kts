@@ -112,9 +112,7 @@ android {
 
 configurations.configureEach {
     resolutionStrategy.force(
-        "androidx.compose.material3:material3:1.5.0",
-        "androidx.compose.material3:material3-window-size-class:1.5.0",
-        "androidx.compose.material3:material3-adaptive-navigation-suite:1.5.0"
+        "androidx.compose.material3:material3:1.5.0"
     )
 }
 
@@ -137,10 +135,6 @@ dependencies {
 
     // Jetpack Compose Material 3 Expressive stable release.
     implementation("androidx.compose.material3:material3:1.5.0")
-    implementation("androidx.compose.material3:material3-window-size-class:1.5.0")
-    implementation("androidx.compose.material3:material3-adaptive-navigation-suite:1.5.0")
-    implementation("androidx.compose.material3.adaptive:adaptive")
-    implementation("androidx.graphics:graphics-shapes:1.1.0")
 
 
     implementation("androidx.credentials:credentials:1.6.0")

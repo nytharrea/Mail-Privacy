@@ -152,7 +152,6 @@ class NytheViewModel(val prefs: SecurePrefsManager) : ViewModel() {
     }
 
     fun clearToast() { _toastMessage.value = null }
-    fun emitToast(msg: String) { _toastMessage.value = msg }
 
     fun selectTab(tab: MainNavTab) {
         if (_selectedTab.value == tab && _activeSheet.value is ActiveSheet.None) return

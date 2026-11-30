@@ -34,10 +34,4 @@ class AliasWatchManager(context: Context) {
             updated
         }
 
-    suspend fun setEnabled(enabled: Boolean) = withContext(Dispatchers.IO) {
-        val prefs = durablePrefs()
-        val shouldEnable = enabled && prefs.getWatchedAliasIdsDurable().isNotEmpty()
-        prefs.writeValuesAndPersist(mapOf("alias_watch_enabled" to shouldEnable))
-        AliasWatchWorker.schedule(appContext, shouldEnable)
-    }
 }

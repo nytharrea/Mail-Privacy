@@ -36,7 +36,6 @@ typealias ThemeUiState = ThemePreferencesRecord
 
 val UiAlias.localPart: String get() = name.substringBefore("@")
 val UiAlias.domainPart: String get() = name.substringAfter("@", "mailx.net")
-val UiAlias.isPaused: Boolean get() = pausedUntil.isNotBlank() && pausedUntil != "null"
 val UiBlocklistItem.type: String get() = itemType
 val UiRuleCondition.type: String get() = conditionType
 val UiRuleCondition.match: String get() = matchType
@@ -110,14 +109,12 @@ object NytheRuleCatalog {
     fun conditionLabel(key: String): String = uniffiConditionLabel(key)
     fun matchLabel(key: String): String = uniffiMatchLabel(key)
     fun actionLabel(key: String): String = uniffiActionLabel(key)
-    fun unsubscribeLabel(code: Int): String = uniffiUnsubscribeLabel(code)
 }
 
 object NatoPhoneticHelper {
     fun toPhoneticPairs(email: String): List<Pair<String, String>> = uniffiNatoPhoneticPairs(email).map { it.symbol to it.word }
 }
 
-fun formatIsoDateShort(raw: String): String = uniffiFormatIsoDateShort(raw)
 fun formatAliasTypeLabel(formatKey: String): String = uniffiFormatAliasTypeLabel(formatKey)
 
 fun copyToClipboard(

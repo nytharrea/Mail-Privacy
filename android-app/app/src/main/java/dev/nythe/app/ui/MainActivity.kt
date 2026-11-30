@@ -405,12 +405,12 @@ fun NytheAppScreen(
                 when (tab) {
                     MainNavTab.HOME -> HomeDashboardTab(
                         snap.overview, snap.securityPosture, snap.recipients.size, snap.customDomains.size, snap.rules.size, snap.blocklist.size,
-                        isLoading, isQuickCreating, defaults.defaultDomain, defaults.defaultFormat,
-                        { vm.refreshAllData(true) }, { cb -> vm.createQuickAlias { handleQuickCreated(it); cb(it) } },
+                        isLoading, defaults.defaultDomain, defaults.defaultFormat,
+                        { vm.refreshAllData(true) },
                         vm::navigateToFilteredAliases, vm::selectTab,
                         { vm.openSheet(ActiveSheet.TrackersReportSheet()) },
                         { vm.openSheet(ActiveSheet.ReverseSend(activeStandardAliases.firstOrNull().orEmpty())) },
-                        { vm.openSheet(ActiveSheet.AccountSheet) }, { vm.openSheet(ActiveSheet.CreateAlias) },
+                        { vm.openSheet(ActiveSheet.AccountSheet) },
                         { vm.openSheet(ActiveSheet.ConfirmLogout) }
                     )
                     MainNavTab.ALIASES -> AliasesTab(
@@ -426,12 +426,12 @@ fun NytheAppScreen(
                         { vm.openSheet(ActiveSheet.ConfirmLogout) }, { email -> vm.addRecipient(email) }, vm::sendRecipientOtp, { id, otp -> vm.verifyRecipientOtp(id, otp) },
                         vm::updateRecipientPgp, vm::deleteRecipient, vm::addCustomDomain, vm::verifyDomainDns,
                         vm::updateCustomDomain, vm::deleteCustomDomain, vm::updateDefaultRecipient, vm::updateDefaultDomain,
-                        vm::updateDefaultFormat, { vm.syncServerDefaults(false) }
+                        { vm.syncServerDefaults(false) }
                     )
                     MainNavTab.RULES -> RulesAndBlocklistTab(
                         snap.rules, snap.blocklist, snap.recipients, defaults.availableRecipients, isWebSession,
                         { vm.openSheet(ActiveSheet.ConfirmLogout) }, vm::saveRule, vm::toggleRuleActive, vm::moveRuleOrder,
-                        vm::deleteRule, vm::addBlocklistItem, vm::deleteBlocklistItem, { vm.fetchRules(); vm.fetchBlocklist() }
+                        vm::deleteRule, vm::addBlocklistItem, vm::deleteBlocklistItem
                     )
                     MainNavTab.SETTINGS -> SettingsTab(
                         baseUrl = authState.baseUrl,

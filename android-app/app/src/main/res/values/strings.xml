@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Nythe</string>
-    <string name="app_tagline">Your inbox. Your privacy.</string>
     <string name="send_with_nythe">Send with Nythe</string>
     <string name="quick_alias_tile_name">New Nythe alias</string>
     <string name="shortcut_quick_create_short">New Alias</string>

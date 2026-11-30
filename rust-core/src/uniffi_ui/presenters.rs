@@ -3,8 +3,7 @@ use crate::uniffi_api::OverviewSnapshot;
 use crate::uniffi_records::{
     AliasDetailRecord, BlocklistRecord, DiagnosticLogRecord, LabeledOptionRecord,
     PgpInspectionRecord, RecipientPickerStateRecord, RecipientRecord, RuleActionRecord,
-    RuleConditionRecord, RuleRecord,
-    SecurityPostureRecord,
+    RuleConditionRecord, RuleRecord, SecurityPostureRecord,
 };
 use nythe_domain::{alias_watch, deep_links, entities, models, validators};
 use nythe_runtime::{presenters, screen_presenters, skeleton};

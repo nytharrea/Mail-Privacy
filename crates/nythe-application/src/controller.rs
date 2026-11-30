@@ -6,7 +6,6 @@ use nythe_domain::telemetry::{civil_from_days, current_utc_epoch_days};
 #[cfg(feature = "network")]
 use nythe_network::client::{NytheClient, NytheError};
 use nythe_utils::encode_path_segment;
-use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
 pub fn build_expiry_iso_from_days(days: i32) -> Option<String> {

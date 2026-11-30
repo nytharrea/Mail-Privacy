@@ -47,7 +47,6 @@ fun RecipientsTab(
     onDeleteCustomDomain: (domainId: String) -> Unit,
     onUpdateDefaultRecipient: (String) -> Unit,
     onUpdateDefaultDomain: (String) -> Unit,
-    onUpdateDefaultFormat: (String) -> Unit,
     onSyncDefaults: () -> Unit
 ) {
     val context = LocalContext.current

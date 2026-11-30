@@ -37,7 +37,6 @@ object NytheIcons {
 
     private fun icon(key: String) = lazy { byKey(key) }
 
-    val NytheMark by icon("NytheMark")
     val Add by icon("Add")
     val Alert by icon("Alert")
     val ArrowDown by icon("ArrowDown")
@@ -116,22 +115,10 @@ object NytheIcons {
     val SlidersHorizontal get() = Sliders
     val Passkey get() = Key
     val RefreshCw get() = Refresh
-    val Plus get() = Add
     val Sparkles get() = Wildcard
-    val PauseCircle get() = Pause
-    val PlayCircle get() = Play
     val Trash2 get() = Trash
-    val X get() = Close
     val KeyRound get() = Key
-    val UserCog get() = User
-    val Edit3 get() = Edit
-    val MoonStar get() = Moon
-    val Cpu get() = Device
-    val RotateCcw get() = Refresh
-    val ExternalLink get() = External
     val ClipboardPaste get() = Paste
-    val MailCheck get() = CheckCircle
-    val ArrowUpDown get() = Sort
 
     val coreFiftyOne: List<ImageVector> by lazy { uniffiCoreFiftyOneIconKeys().map(::byKey) }
 }
