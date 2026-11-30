@@ -3,8 +3,19 @@ name: Nythe Android Release
 on:
   workflow_dispatch:
     inputs:
+      bump:
+        description: "Version bump (current = use build.gradle.kts, auto = infer from commits, or patch/minor/major)"
+        required: true
+        type: choice
+        default: "current"
+        options:
+          - current
+          - auto
+          - patch
+          - minor
+          - major
       release_tag:
-        description: "Stable release tag (leave blank to use v<baseVersionName>, e.g. v0.6.0)"
+        description: "Optional explicit tag override (e.g. v1.0.0 or v0.7.0-rc.1; overrides bump)"
         required: false
         default: ""
   push:
@@ -44,26 +55,47 @@ jobs:
       - name: "Resolve Stable Release Tag & Version"
         id: meta
         env:
+          INPUT_BUMP: ${{ inputs.bump }}
           INPUT_TAG: ${{ inputs.release_tag }}
           REF_TYPE: ${{ github.ref_type }}
           REF_NAME: ${{ github.ref_name }}
           COMMIT_SHA: ${{ github.sha }}
         run: |
           set -euo pipefail
+          VERSION_BUMPED="false"
+          TAG_SUFFIX=""
+
+          if [ "${REF_TYPE}" = "tag" ] && [ -n "${REF_NAME}" ]; then
+            TAG_NAME="${REF_NAME}"
+          elif [ -n "${INPUT_TAG}" ]; then
+            if [ "${INPUT_TAG}" = "nightly" ]; then
+              echo "::error::Rolling nightly releases are retired. Use SemVer format vX.Y.Z (e.g. v0.6.0)."
+              exit 1
+            fi
+            if [[ ! "${INPUT_TAG}" =~ ^v([0-9]+\.[0-9]+\.[0-9]+)(-[0-9A-Za-z.-]+)?$ ]]; then
+              echo "::error::Release tag '${INPUT_TAG}' must follow SemVer format vX.Y.Z (e.g. v0.6.0)."
+              exit 1
+            fi
+            BUMP_ENV="${RUNNER_TEMP}/bump.env"
+            : > "${BUMP_ENV}"
+            python3 scripts/bump-version.py "${BASH_REMATCH[1]}" --github-output "${BUMP_ENV}"
+            VERSION_BUMPED="$(sed -nE 's/^changed=(.*)$/\1/p' "${BUMP_ENV}" | tail -n 1)"
+            TAG_NAME="${INPUT_TAG}"
+          else
+            BUMP_MODE="${INPUT_BUMP:-current}"
+            BUMP_ENV="${RUNNER_TEMP}/bump.env"
+            : > "${BUMP_ENV}"
+            python3 scripts/bump-version.py "${BUMP_MODE}" --github-output "${BUMP_ENV}"
+            VERSION_BUMPED="$(sed -nE 's/^changed=(.*)$/\1/p' "${BUMP_ENV}" | tail -n 1)"
+            TAG_NAME="$(sed -nE 's/^tag_name=(.*)$/\1/p' "${BUMP_ENV}" | tail -n 1)"
+          fi
+
           BASE_CODE="$(sed -nE '/val baseVersionCode = [0-9]+/{s/.*val baseVersionCode = ([0-9]+).*/\1/p; q;}' android-app/app/build.gradle.kts)"
           BASE_NAME="$(sed -nE '/val baseVersionName = "[^"]+"/{s/.*val baseVersionName = "([^"]+)".*/\1/p; q;}' android-app/app/build.gradle.kts)"
           CARGO_VERSION="$(sed -nE '/^version = "[^"]+"/{s/^version = "([^"]+)"/\1/p; q;}' Cargo.toml)"
           if [ -z "${BASE_CODE}" ] || [ -z "${BASE_NAME}" ] || [ -z "${CARGO_VERSION}" ]; then
             echo "::error::Failed to parse version metadata from android-app/app/build.gradle.kts or Cargo.toml"
             exit 1
-          fi
-
-          if [ "${REF_TYPE}" = "tag" ] && [ -n "${REF_NAME}" ]; then
-            TAG_NAME="${REF_NAME}"
-          elif [ -n "${INPUT_TAG}" ]; then
-            TAG_NAME="${INPUT_TAG}"
-          else
-            TAG_NAME="v${BASE_NAME}"
           fi
 
           if [ "${TAG_NAME}" = "nightly" ]; then
@@ -98,7 +130,8 @@ jobs:
           echo "version_name=${BUILD_NAME}" >> "${GITHUB_OUTPUT}"
           echo "short_sha=${SHORT_SHA}" >> "${GITHUB_OUTPUT}"
           echo "is_prerelease=${IS_PRERELEASE}" >> "${GITHUB_OUTPUT}"
-          echo "Resolved release: tag=${TAG_NAME}, version=${BUILD_NAME} (${BUILD_CODE}), prerelease=${IS_PRERELEASE}"
+          echo "version_bumped=${VERSION_BUMPED}" >> "${GITHUB_OUTPUT}"
+          echo "Resolved release: tag=${TAG_NAME}, version=${BUILD_NAME} (${BUILD_CODE}), prerelease=${IS_PRERELEASE}, bumped=${VERSION_BUMPED}"
 
       - name: "Set up JDK"
         uses: actions/setup-java@v6
@@ -147,13 +180,15 @@ jobs:
 
       - name: "Build Nythe Rust Core (UniFFI)"
         run: |
+          set -euo pipefail
+          cargo metadata --locked --format-version 1 > /dev/null
           cargo ndk \
             -t arm64-v8a \
             -t armeabi-v7a \
             -t x86_64 \
             -t x86 \
             -o android-app/app/src/main/jniLibs \
-            build --release -p nythe-core --features "network,uniffi"
+            build --release --locked -p nythe-core --features "network,uniffi"
 
       - name: "Verify 16 KB ELF alignment (Rust libraries)"
         run: bash scripts/check-elf-alignment.sh android-app/app/src/main/jniLibs
@@ -229,13 +264,35 @@ jobs:
           cat dist-apks/SHA256SUMS.txt
           echo "cert_sha256=${CERT_SHA256}" >> "${GITHUB_OUTPUT}"
 
+      - name: "Commit Version Bump (if bumped)"
+        id: release_commit
+        env:
+          VERSION_BUMPED: ${{ steps.meta.outputs.version_bumped }}
+          TAG_NAME: ${{ steps.meta.outputs.tag_name }}
+          REF_NAME: ${{ github.ref_name }}
+          COMMIT_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          if [ "${VERSION_BUMPED}" = "true" ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add android-app/app/build.gradle.kts Cargo.toml Cargo.lock docs/fdroid/dev.nythe.app.yml
+            git commit -m "chore(release): release ${TAG_NAME}"
+            git push origin "HEAD:${REF_NAME}"
+            RELEASE_SHA="$(git rev-parse HEAD)"
+          else
+            RELEASE_SHA="${COMMIT_SHA}"
+          fi
+          echo "release_sha=${RELEASE_SHA}" >> "${GITHUB_OUTPUT}"
+          echo "Release target commit: ${RELEASE_SHA}"
+
       - name: "Generate Categorized Release Notes"
         env:
           TAG_NAME: ${{ steps.meta.outputs.tag_name }}
           BUILD_CODE: ${{ steps.meta.outputs.version_code }}
           BUILD_NAME: ${{ steps.meta.outputs.version_name }}
           IS_PRERELEASE: ${{ steps.meta.outputs.is_prerelease }}
-          COMMIT_SHA: ${{ github.sha }}
+          COMMIT_SHA: ${{ steps.release_commit.outputs.release_sha }}
           CERT_SHA256: ${{ steps.verify_apks.outputs.cert_sha256 }}
         run: |
           set -euo pipefail
@@ -261,7 +318,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG_NAME: ${{ steps.meta.outputs.tag_name }}
           IS_PRERELEASE: ${{ steps.meta.outputs.is_prerelease }}
-          COMMIT_SHA: ${{ github.sha }}
+          COMMIT_SHA: ${{ steps.release_commit.outputs.release_sha }}
         run: |
           set -euo pipefail
           RELEASE_TITLE="Nythe ${TAG_NAME}"
@@ -269,7 +326,7 @@ jobs:
           if git rev-parse --verify "refs/tags/${TAG_NAME}" >/dev/null 2>&1; then
             EXISTING_SHA="$(git rev-list -n 1 "refs/tags/${TAG_NAME}")"
             if [ "${EXISTING_SHA}" != "${COMMIT_SHA}" ]; then
-              echo "::error::Tag ${TAG_NAME} already points to ${EXISTING_SHA:0:7}, not ${COMMIT_SHA:0:7}. Bump baseVersionName, baseVersionCode, and Cargo.toml to cut a new release."
+              echo "::error::Tag ${TAG_NAME} already points to ${EXISTING_SHA:0:7}, not ${COMMIT_SHA:0:7}. Select bump=patch/minor/major/auto to cut a new release."
               exit 1
             fi
           else

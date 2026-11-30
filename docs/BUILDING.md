@@ -88,9 +88,20 @@ versionCode = MAJOR * 100_000_000 + MINOR * 1_000_000 + PATCH * 10_000
 | **Pre-Release** *(optional)* | Git tag `vX.Y.Z-rc.N` / `-beta.N` | `X.Y.Z-rc.N` | Exact `baseVersionCode` |
 
 - **Cutting a stable release (`vX.Y.Z`):**
-  1. Ensure `baseVersionName` and `baseVersionCode` in `android-app/app/build.gradle.kts`, `version` in `Cargo.toml` (plus `Cargo.lock`), and `docs/fdroid/dev.nythe.app.yml` match `X.Y.Z`.
-  2. *(Optional)* Add a short `## [X.Y.Z]` Highlights section to `CHANGELOG.md`.
-  3. Either push the Git tag (`git tag -a vX.Y.Z -m "Nythe Android vX.Y.Z" && git push origin vX.Y.Z`) **or** trigger **Actions → Nythe Android Release → Run workflow** (leaving `release_tag` blank automatically tags and publishes `v<baseVersionName>` as **Latest**).
-  4. `scripts/generate-release-notes.py` automatically builds categorized release notes from every commit since the previous `v*` tag, combines any matching `CHANGELOG.md` Highlights, lists APK sizes, and embeds `SHA256SUMS.txt` + signing certificate SHA-256 verification.
+  1. **1-click via GitHub Actions (Recommended):** Open **Actions → Nythe Android Release → Run workflow** and pick `bump`:
+     - `current` — release the current version in `build.gradle.kts` (`v0.6.0`)
+     - `patch` — automatically bump `0.6.0` → `0.6.1` (`6010000`)
+     - `minor` — automatically bump `0.6.0` → `0.7.0` (`7000000`)
+     - `major` — automatically bump `0.6.0` → `1.0.0` (`100000000`)
+     - `auto` — infer `patch` / `minor` / `major` from Conventional Commits since the last `v*` tag
+     After Rust & signed APK verification succeeds, CI commits the synced version files (`build.gradle.kts`, `Cargo.toml`, `Cargo.lock`, `docs/fdroid/dev.nythe.app.yml`), tags `vX.Y.Z`, generates categorized release notes, and publishes as **Latest**.
+  2. **Or locally via CLI:**
+     ```bash
+     python3 scripts/bump-version.py patch   # or: minor | major | auto | 1.0.0 (--dry-run to preview)
+     git commit -am "chore(release): release v0.6.1"
+     git tag -a v0.6.1 -m "Nythe Android v0.6.1"
+     git push origin main --follow-tags
+     ```
+  3. *(Optional)* Add a short `## [X.Y.Z]` Highlights section to `CHANGELOG.md`; `scripts/generate-release-notes.py` automatically merges it with every categorized commit since the previous `v*` tag, APK sizes, and `SHA256SUMS.txt` + signing cert verification.
 
 For automated CI, tagged GitHub Releases, and reproducible F-Droid packaging, see `.github/workflows/` and [`docs/fdroid/dev.nythe.app.yml`](fdroid/dev.nythe.app.yml).

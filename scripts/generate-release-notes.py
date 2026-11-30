@@ -245,8 +245,14 @@ def collect_commits(prev_tag: str | None, target_ref: str, cwd: Path) -> list[Co
         subject = subject.strip()
         if not sha or not subject:
             continue
-        # Skip noisy placeholder commits
+        # Skip noisy placeholder and self-generated release bump commits
         if subject.lower() in {"new update", "wip", "update"}:
+            continue
+        if re.match(
+            r"^chore\(release\):\s*(?:bump version|release)\s+v\d+\.\d+\.\d+",
+            subject,
+            re.IGNORECASE,
+        ):
             continue
         norm_key = subject.lower()
         if norm_key in seen_subjects:
