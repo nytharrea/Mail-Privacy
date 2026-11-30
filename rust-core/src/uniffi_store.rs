@@ -83,13 +83,18 @@ impl NytheAppEngine {
     }
 
     fn publish_snapshot(&self, snap: AppSnapshotRecord) -> AppSnapshotRecord {
-        *self.snapshot_cache.write().unwrap_or_else(PoisonError::into_inner) = Some(snap.clone());
+        *self
+            .snapshot_cache
+            .write()
+            .unwrap_or_else(PoisonError::into_inner) = Some(snap.clone());
         snap
     }
 
     fn publish_outcome(&self, outcome: ActionOutcomeRecord) -> ActionOutcomeRecord {
-        *self.snapshot_cache.write().unwrap_or_else(PoisonError::into_inner) =
-            Some(outcome.snapshot.clone());
+        *self
+            .snapshot_cache
+            .write()
+            .unwrap_or_else(PoisonError::into_inner) = Some(outcome.snapshot.clone());
         outcome
     }
 
@@ -266,7 +271,8 @@ impl NytheAppEngine {
         otp: String,
     ) -> ActionOutcomeRecord {
         let kv = self.kv();
-        let out: ActionOutcomeRecord = self.store_guard()
+        let out: ActionOutcomeRecord = self
+            .store_guard()
             .login_with_password(kv.as_ref(), &base_url, &email, &password, &otp)
             .into();
         self.publish_outcome(out)
@@ -278,7 +284,8 @@ impl NytheAppEngine {
         access_key: String,
     ) -> ActionOutcomeRecord {
         let kv = self.kv();
-        let out: ActionOutcomeRecord = self.store_guard()
+        let out: ActionOutcomeRecord = self
+            .store_guard()
             .login_with_access_key(kv.as_ref(), &base_url, &access_key)
             .into();
         self.publish_outcome(out)
@@ -299,7 +306,8 @@ impl NytheAppEngine {
         fallback_email: String,
     ) -> ActionOutcomeRecord {
         let kv = self.kv();
-        let out: ActionOutcomeRecord = self.store_guard()
+        let out: ActionOutcomeRecord = self
+            .store_guard()
             .passkey_login_finish(
                 kv.as_ref(),
                 &base_url,
@@ -325,7 +333,8 @@ impl NytheAppEngine {
         credential_json: String,
     ) -> ActionOutcomeRecord {
         let kv = self.kv();
-        let out: ActionOutcomeRecord = self.store_guard()
+        let out: ActionOutcomeRecord = self
+            .store_guard()
             .passkey_register_finish(kv.as_ref(), &ceremony_cookie, &credential_json)
             .into();
         self.publish_outcome(out)
@@ -333,7 +342,8 @@ impl NytheAppEngine {
 
     pub fn step_up_password(&self, password: String) -> ActionOutcomeRecord {
         let kv = self.kv();
-        let out: ActionOutcomeRecord = self.store_guard()
+        let out: ActionOutcomeRecord = self
+            .store_guard()
             .step_up_password(kv.as_ref(), &password)
             .into();
         self.publish_outcome(out)
@@ -350,14 +360,16 @@ impl NytheAppEngine {
         credential_json: String,
     ) -> ActionOutcomeRecord {
         let kv = self.kv();
-        let out: ActionOutcomeRecord = self.store_guard()
+        let out: ActionOutcomeRecord = self
+            .store_guard()
             .step_up_passkey_finish(kv.as_ref(), &ceremony_cookie, &credential_json)
             .into();
         self.publish_outcome(out)
     }
 
     pub fn initiate_password_reset(&self, base_url: String, email: String) -> ActionOutcomeRecord {
-        let out: ActionOutcomeRecord = self.store_guard()
+        let out: ActionOutcomeRecord = self
+            .store_guard()
             .initiate_password_reset(&base_url, &email)
             .into();
         self.publish_outcome(out)
@@ -369,7 +381,8 @@ impl NytheAppEngine {
         otp: String,
         new_password: String,
     ) -> ActionOutcomeRecord {
-        let out: ActionOutcomeRecord = self.store_guard()
+        let out: ActionOutcomeRecord = self
+            .store_guard()
             .confirm_password_reset(&base_url, &otp, &new_password)
             .into();
         self.publish_outcome(out)
@@ -393,7 +406,8 @@ impl NytheAppEngine {
         params_json: String,
     ) -> ActionOutcomeRecord {
         let kv = self.kv();
-        let out: ActionOutcomeRecord = self.store_guard()
+        let out: ActionOutcomeRecord = self
+            .store_guard()
             .update_default_setting(kv.as_ref(), &action, &params_json)
             .into();
         self.publish_outcome(out)
@@ -463,7 +477,8 @@ impl NytheAppEngine {
 
     pub fn create_quick_alias(&self, description: String) -> ActionOutcomeRecord {
         let kv = self.kv();
-        let out: ActionOutcomeRecord = self.store_guard()
+        let out: ActionOutcomeRecord = self
+            .store_guard()
             .create_quick_alias(kv.as_ref(), &description)
             .into();
         self.publish_outcome(out)
@@ -471,7 +486,8 @@ impl NytheAppEngine {
 
     pub fn create_alias(&self, request_json: String) -> ActionOutcomeRecord {
         let kv = self.kv();
-        let out: ActionOutcomeRecord = self.store_guard()
+        let out: ActionOutcomeRecord = self
+            .store_guard()
             .create_alias(kv.as_ref(), &request_json)
             .into();
         self.publish_outcome(out)
@@ -479,7 +495,8 @@ impl NytheAppEngine {
 
     pub fn toggle_alias_enabled(&self, alias_id: String, enabled: bool) -> ActionOutcomeRecord {
         let kv = self.kv();
-        let out: ActionOutcomeRecord = self.store_guard()
+        let out: ActionOutcomeRecord = self
+            .store_guard()
             .toggle_alias_enabled(kv.as_ref(), &alias_id, enabled)
             .into();
         self.publish_outcome(out)
@@ -487,7 +504,8 @@ impl NytheAppEngine {
 
     pub fn toggle_alias_pinned(&self, alias_id: String, pinned: bool) -> ActionOutcomeRecord {
         let kv = self.kv();
-        let out: ActionOutcomeRecord = self.store_guard()
+        let out: ActionOutcomeRecord = self
+            .store_guard()
             .toggle_alias_pinned(kv.as_ref(), &alias_id, pinned)
             .into();
         self.publish_outcome(out)
@@ -501,7 +519,8 @@ impl NytheAppEngine {
         recipients: String,
     ) -> ActionOutcomeRecord {
         let kv = self.kv();
-        let out: ActionOutcomeRecord = self.store_guard()
+        let out: ActionOutcomeRecord = self
+            .store_guard()
             .update_alias_metadata(
                 kv.as_ref(),
                 &alias_id,
@@ -515,7 +534,8 @@ impl NytheAppEngine {
 
     pub fn pause_alias(&self, alias_id: String, value: i32, unit: String) -> ActionOutcomeRecord {
         let kv = self.kv();
-        let out: ActionOutcomeRecord = self.store_guard()
+        let out: ActionOutcomeRecord = self
+            .store_guard()
             .pause_alias(kv.as_ref(), &alias_id, value, &unit)
             .into();
         self.publish_outcome(out)
@@ -523,7 +543,8 @@ impl NytheAppEngine {
 
     pub fn unpause_alias(&self, alias_id: String) -> ActionOutcomeRecord {
         let kv = self.kv();
-        let out: ActionOutcomeRecord = self.store_guard()
+        let out: ActionOutcomeRecord = self
+            .store_guard()
             .unpause_alias(kv.as_ref(), &alias_id)
             .into();
         self.publish_outcome(out)
@@ -531,7 +552,8 @@ impl NytheAppEngine {
 
     pub fn restore_alias(&self, alias_id: String) -> ActionOutcomeRecord {
         let kv = self.kv();
-        let out: ActionOutcomeRecord = self.store_guard()
+        let out: ActionOutcomeRecord = self
+            .store_guard()
             .restore_alias(kv.as_ref(), &alias_id)
             .into();
         self.publish_outcome(out)
@@ -539,7 +561,8 @@ impl NytheAppEngine {
 
     pub fn forget_alias(&self, alias_id: String) -> ActionOutcomeRecord {
         let kv = self.kv();
-        let out: ActionOutcomeRecord = self.store_guard()
+        let out: ActionOutcomeRecord = self
+            .store_guard()
             .forget_alias(kv.as_ref(), &alias_id)
             .into();
         self.publish_outcome(out)
@@ -547,7 +570,8 @@ impl NytheAppEngine {
 
     pub fn delete_alias(&self, alias_id: String) -> ActionOutcomeRecord {
         let kv = self.kv();
-        let out: ActionOutcomeRecord = self.store_guard()
+        let out: ActionOutcomeRecord = self
+            .store_guard()
             .delete_alias(kv.as_ref(), &alias_id)
             .into();
         self.publish_outcome(out)
@@ -560,7 +584,8 @@ impl NytheAppEngine {
         flag: bool,
     ) -> ActionOutcomeRecord {
         let kv = self.kv();
-        let out: ActionOutcomeRecord = self.store_guard()
+        let out: ActionOutcomeRecord = self
+            .store_guard()
             .bulk_aliases_action(kv.as_ref(), &action, &ids, flag)
             .into();
         self.publish_outcome(out)
@@ -568,7 +593,8 @@ impl NytheAppEngine {
 
     pub fn fetch_wildcard_domain_info(&self, domain_param: String) -> ActionOutcomeRecord {
         let kv = self.kv();
-        let out: ActionOutcomeRecord = self.store_guard()
+        let out: ActionOutcomeRecord = self
+            .store_guard()
             .fetch_wildcard_domain_info(kv.as_ref(), &domain_param)
             .into();
         self.publish_outcome(out)
@@ -582,7 +608,8 @@ impl NytheAppEngine {
 
     pub fn add_recipient(&self, email: String) -> ActionOutcomeRecord {
         let kv = self.kv();
-        let out: ActionOutcomeRecord = self.store_guard()
+        let out: ActionOutcomeRecord = self
+            .store_guard()
             .mutate_recipient(
                 kv.as_ref(),
                 "add_recipient",
@@ -595,7 +622,8 @@ impl NytheAppEngine {
 
     pub fn send_recipient_otp(&self, recipient_id: String) -> ActionOutcomeRecord {
         let kv = self.kv();
-        let out: ActionOutcomeRecord = self.store_guard()
+        let out: ActionOutcomeRecord = self
+            .store_guard()
             .mutate_recipient(
                 kv.as_ref(),
                 "send_recipient_otp",
@@ -608,7 +636,8 @@ impl NytheAppEngine {
 
     pub fn verify_recipient_otp(&self, recipient_id: String, otp: String) -> ActionOutcomeRecord {
         let kv = self.kv();
-        let out: ActionOutcomeRecord = self.store_guard()
+        let out: ActionOutcomeRecord = self
+            .store_guard()
             .mutate_recipient(
                 kv.as_ref(),
                 "verify_recipient_otp",
@@ -627,7 +656,8 @@ impl NytheAppEngine {
         pgp_inline: bool,
     ) -> ActionOutcomeRecord {
         let kv = self.kv();
-        let out: ActionOutcomeRecord = self.store_guard()
+        let out: ActionOutcomeRecord = self
+            .store_guard()
             .mutate_recipient(
                 kv.as_ref(),
                 "update_recipient_pgp",
@@ -650,7 +680,8 @@ impl NytheAppEngine {
         fallback_recipients: String,
     ) -> ActionOutcomeRecord {
         let kv = self.kv();
-        let out: ActionOutcomeRecord = self.store_guard()
+        let out: ActionOutcomeRecord = self
+            .store_guard()
             .mutate_recipient(
                 kv.as_ref(),
                 "delete_recipient",
@@ -670,7 +701,8 @@ impl NytheAppEngine {
 
     pub fn add_custom_domain(&self, domain_name: String) -> ActionOutcomeRecord {
         let kv = self.kv();
-        let out: ActionOutcomeRecord = self.store_guard()
+        let out: ActionOutcomeRecord = self
+            .store_guard()
             .add_custom_domain(kv.as_ref(), &domain_name)
             .into();
         self.publish_outcome(out)
@@ -678,7 +710,8 @@ impl NytheAppEngine {
 
     pub fn verify_domain_dns(&self, domain_id: String) -> ActionOutcomeRecord {
         let kv = self.kv();
-        let out: ActionOutcomeRecord = self.store_guard()
+        let out: ActionOutcomeRecord = self
+            .store_guard()
             .verify_domain_dns(kv.as_ref(), &domain_id)
             .into();
         self.publish_outcome(out)
@@ -696,7 +729,8 @@ impl NytheAppEngine {
         create_alias: bool,
     ) -> ActionOutcomeRecord {
         let kv = self.kv();
-        let out: ActionOutcomeRecord = self.store_guard()
+        let out: ActionOutcomeRecord = self
+            .store_guard()
             .mutate_custom_domain(
                 kv.as_ref(),
                 "update_custom_domain",
@@ -718,7 +752,8 @@ impl NytheAppEngine {
 
     pub fn delete_custom_domain(&self, domain_id: String) -> ActionOutcomeRecord {
         let kv = self.kv();
-        let out: ActionOutcomeRecord = self.store_guard()
+        let out: ActionOutcomeRecord = self
+            .store_guard()
             .mutate_custom_domain(
                 kv.as_ref(),
                 "delete_custom_domain",
@@ -737,7 +772,8 @@ impl NytheAppEngine {
 
     pub fn add_blocklist_item(&self, item_type: String, value: String) -> ActionOutcomeRecord {
         let kv = self.kv();
-        let out: ActionOutcomeRecord = self.store_guard()
+        let out: ActionOutcomeRecord = self
+            .store_guard()
             .mutate_blocklist(
                 kv.as_ref(),
                 "add_blocklist_item",
@@ -750,7 +786,8 @@ impl NytheAppEngine {
 
     pub fn delete_blocklist_item(&self, id: String) -> ActionOutcomeRecord {
         let kv = self.kv();
-        let out: ActionOutcomeRecord = self.store_guard()
+        let out: ActionOutcomeRecord = self
+            .store_guard()
             .mutate_blocklist(
                 kv.as_ref(),
                 "delete_blocklist_item",
@@ -789,7 +826,8 @@ impl NytheAppEngine {
             .into_iter()
             .map(entities::RuleAction::from)
             .collect();
-        let out: ActionOutcomeRecord = self.store_guard()
+        let out: ActionOutcomeRecord = self
+            .store_guard()
             .save_rule(
                 kv.as_ref(),
                 rule_id.as_deref(),
@@ -808,7 +846,8 @@ impl NytheAppEngine {
 
     pub fn toggle_rule_active(&self, rule_id: String, active: bool) -> ActionOutcomeRecord {
         let kv = self.kv();
-        let out: ActionOutcomeRecord = self.store_guard()
+        let out: ActionOutcomeRecord = self
+            .store_guard()
             .toggle_rule_active(kv.as_ref(), &rule_id, active)
             .into();
         self.publish_outcome(out)
@@ -816,7 +855,8 @@ impl NytheAppEngine {
 
     pub fn move_rule_order(&self, rule_id: String, move_up: bool) -> ActionOutcomeRecord {
         let kv = self.kv();
-        let out: ActionOutcomeRecord = self.store_guard()
+        let out: ActionOutcomeRecord = self
+            .store_guard()
             .move_rule_order(kv.as_ref(), &rule_id, move_up)
             .into();
         self.publish_outcome(out)
@@ -848,7 +888,8 @@ impl NytheAppEngine {
 
     pub fn fetch_bounce_log_file(&self, log_id: String) -> ActionOutcomeRecord {
         let kv = self.kv();
-        let out: ActionOutcomeRecord = self.store_guard()
+        let out: ActionOutcomeRecord = self
+            .store_guard()
             .fetch_bounce_log_file(kv.as_ref(), &log_id)
             .into();
         self.publish_outcome(out)
@@ -856,7 +897,8 @@ impl NytheAppEngine {
 
     pub fn delete_all_diagnostic_logs(&self) -> ActionOutcomeRecord {
         let kv = self.kv();
-        let out: ActionOutcomeRecord = self.store_guard()
+        let out: ActionOutcomeRecord = self
+            .store_guard()
             .delete_all_diagnostic_logs(kv.as_ref())
             .into();
         self.publish_outcome(out)
@@ -864,7 +906,8 @@ impl NytheAppEngine {
 
     pub fn fetch_account_and_subscription(&self) -> ActionOutcomeRecord {
         let kv = self.kv();
-        let out: ActionOutcomeRecord = self.store_guard()
+        let out: ActionOutcomeRecord = self
+            .store_guard()
             .fetch_account_and_subscription(kv.as_ref())
             .into();
         self.publish_outcome(out)
@@ -878,7 +921,8 @@ impl NytheAppEngine {
 
     pub fn account_action(&self, action: String, params_json: String) -> ActionOutcomeRecord {
         let kv = self.kv();
-        let out: ActionOutcomeRecord = self.store_guard()
+        let out: ActionOutcomeRecord = self
+            .store_guard()
             .account_action(kv.as_ref(), &action, &params_json)
             .into();
         self.publish_outcome(out)
@@ -984,7 +1028,8 @@ impl NytheAppEngine {
 
     pub fn import_aliases_csv(&self, csv_text: String) -> ActionOutcomeRecord {
         let kv = self.kv();
-        let out: ActionOutcomeRecord = self.store_guard()
+        let out: ActionOutcomeRecord = self
+            .store_guard()
             .import_aliases_csv(kv.as_ref(), &csv_text)
             .into();
         self.publish_outcome(out)

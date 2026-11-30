@@ -717,16 +717,16 @@ pub struct UserStatsRecord {
 impl From<models::TelemetrySummary> for UserStatsRecord {
     fn from(t: models::TelemetrySummary) -> Self {
         Self {
-            forwards: t.forwards.min(i64::MAX as u64) as i64,
-            blocks: t.blocks.min(i64::MAX as u64) as i64,
-            replies: t.replies.min(i64::MAX as u64) as i64,
-            sends: t.sends.min(i64::MAX as u64) as i64,
-            aliases: t.aliases.min(i64::MAX as u64) as i64,
-            active_aliases: (t.active_aliases.min(i64::MAX as usize)) as i64,
-            inactive_aliases: (t.inactive_aliases.min(i64::MAX as usize)) as i64,
-            pinned_aliases: (t.pinned_aliases.min(i64::MAX as usize)) as i64,
-            wildcard_aliases: (t.wildcard_aliases.min(i64::MAX as usize)) as i64,
-            deleted_aliases: (t.deleted_aliases.min(i64::MAX as usize)) as i64,
+            forwards: t.forwards,
+            blocks: t.blocks,
+            replies: t.replies,
+            sends: t.sends,
+            aliases: i64::try_from(t.aliases).unwrap_or(i64::MAX),
+            active_aliases: i64::try_from(t.active_aliases).unwrap_or(i64::MAX),
+            inactive_aliases: i64::try_from(t.inactive_aliases).unwrap_or(i64::MAX),
+            pinned_aliases: i64::try_from(t.pinned_aliases).unwrap_or(i64::MAX),
+            wildcard_aliases: i64::try_from(t.wildcard_aliases).unwrap_or(i64::MAX),
+            deleted_aliases: i64::try_from(t.deleted_aliases).unwrap_or(i64::MAX),
             daily_points: t
                 .daily_points
                 .into_iter()
