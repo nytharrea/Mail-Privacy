@@ -571,7 +571,7 @@ checksum = "521739c6d2bac4aa25192232afe6841231376b2b26d4d9fae5ecf8ca5772e441"
 
 [[package]]
 name = "nythe-application"
-version = "0.6.0"
+version = "0.6.1"
 dependencies = [
  "nythe-domain",
  "nythe-network",
@@ -582,7 +582,7 @@ dependencies = [
 
 [[package]]
 name = "nythe-core"
-version = "0.6.0"
+version = "0.6.1"
 dependencies = [
  "nythe-application",
  "nythe-domain",
@@ -597,7 +597,7 @@ dependencies = [
 
 [[package]]
 name = "nythe-domain"
-version = "0.6.0"
+version = "0.6.1"
 dependencies = [
  "serde",
  "serde_json",
@@ -605,7 +605,7 @@ dependencies = [
 
 [[package]]
 name = "nythe-network"
-version = "0.6.0"
+version = "0.6.1"
 dependencies = [
  "nythe-domain",
  "nythe-utils",
@@ -616,7 +616,7 @@ dependencies = [
 
 [[package]]
 name = "nythe-runtime"
-version = "0.6.0"
+version = "0.6.1"
 dependencies = [
  "nythe-application",
  "nythe-domain",
@@ -629,7 +629,7 @@ dependencies = [
 
 [[package]]
 name = "nythe-security"
-version = "0.6.0"
+version = "0.6.1"
 dependencies = [
  "hmac",
  "ring",
@@ -641,7 +641,7 @@ dependencies = [
 
 [[package]]
 name = "nythe-utils"
-version = "0.6.0"
+version = "0.6.1"
 dependencies = [
  "getrandom 0.4.3",
  "nythe-domain",
