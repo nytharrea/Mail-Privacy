@@ -609,19 +609,28 @@ pub fn compute_activity_ring_segments(
             weight: 1.0,
         }];
     }
-    let mut cursor = -90.0_f32;
-    active
+    let floored: Vec<(&str, f32, f32)> = active
         .into_iter()
         .map(|(kind, amount)| {
             let weight = amount / total;
-            let raw_sweep = weight * 360.0;
+            let sweep = (weight * 360.0).max(10.0);
+            (kind, weight, sweep)
+        })
+        .collect();
+    let sweep_sum: f32 = floored.iter().map(|(_, _, s)| *s).sum::<f32>().max(1.0);
+    let scale = 360.0 / sweep_sum;
+    let mut cursor = -90.0_f32;
+    floored
+        .into_iter()
+        .map(|(kind, weight, sweep)| {
+            let normalized = sweep * scale;
             let seg = ActivityRingSegment {
                 kind: kind.to_string(),
                 start_angle: cursor,
-                sweep_angle: raw_sweep.max(10.0),
+                sweep_angle: normalized,
                 weight,
             };
-            cursor += raw_sweep;
+            cursor += normalized;
             seg
         })
         .collect()

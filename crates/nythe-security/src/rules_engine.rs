@@ -247,7 +247,7 @@ pub fn evaluate_condition(cond: &RuleConditionSpec, ctx: &SimulatedEmailContext)
             .unwrap_or(ctx.sender_email.as_str()),
         "sender_name" => ctx.sender_name.as_str(),
         "subject" => ctx.subject.as_str(),
-        "alias" => ctx.alias_email.as_str(),
+        "alias" | "destination" => ctx.alias_email.as_str(),
         "alias_description" => ctx.alias_description.as_str(),
         _ => "",
     };
@@ -273,6 +273,23 @@ pub fn evaluate_condition(cond: &RuleConditionSpec, ctx: &SimulatedEmailContext)
 }
 
 pub fn evaluate_rule(rule: &NytheRuleSpec, ctx: &SimulatedEmailContext) -> RuleEvaluationOutcome {
+    if !rule.active {
+        return RuleEvaluationOutcome {
+            matched: false,
+            matched_conditions: 0,
+            total_conditions: rule.conditions.len(),
+            should_block: false,
+            should_deactivate_alias: false,
+            should_remove_attachments: false,
+            should_disable_encryption: false,
+            banner_override: None,
+            subject_replacement: None,
+            display_name_override: None,
+            forward_to_override: Vec::new(),
+            stop_processing: false,
+        };
+    }
+
     let mut matched_conditions = 0usize;
     for cond in &rule.conditions {
         if evaluate_condition(cond, ctx) {

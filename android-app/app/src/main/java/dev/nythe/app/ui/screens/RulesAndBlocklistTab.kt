@@ -58,6 +58,8 @@ fun RulesAndBlocklistTab(
     var isDuplicating by remember { mutableStateOf(false) }
     var showCreateRule by remember { mutableStateOf(false) }
     var showAddBlock by remember { mutableStateOf(false) }
+    var deletingRule by remember { mutableStateOf<UiRule?>(null) }
+    var deletingBlockItem by remember { mutableStateOf<UiBlocklistItem?>(null) }
 
     LazyColumn(
         Modifier.fillMaxSize(),
@@ -151,7 +153,7 @@ fun RulesAndBlocklistTab(
                                         if (card.canMoveUp) DropdownMenuItem({ Text("Move Up Priority", fontSize = 13.5.sp) }, leadingIcon = { Icon(NytheIcons.ArrowUp, null, modifier = Modifier.size(18.dp)) }, onClick = { showMenu = false; onMoveRuleOrder(rule.id, true) })
                                         if (card.canMoveDown) DropdownMenuItem({ Text("Move Down Priority", fontSize = 13.5.sp) }, leadingIcon = { Icon(NytheIcons.ArrowDown, null, modifier = Modifier.size(18.dp)) }, onClick = { showMenu = false; onMoveRuleOrder(rule.id, false) })
                                         HorizontalDivider(color = scheme.outlineVariant.copy(alpha = 0.35f))
-                                        DropdownMenuItem({ Text("Delete Rule", fontSize = 13.5.sp, color = scheme.error) }, leadingIcon = { Icon(NytheIcons.Trash, null, tint = scheme.error, modifier = Modifier.size(18.dp)) }, onClick = { showMenu = false; onDeleteRule(rule.id) })
+                                        DropdownMenuItem({ Text("Delete Rule", fontSize = 13.5.sp, color = scheme.error) }, leadingIcon = { Icon(NytheIcons.Trash, null, tint = scheme.error, modifier = Modifier.size(18.dp)) }, onClick = { showMenu = false; deletingRule = rule })
                                     }
                                 }
                             }
@@ -198,7 +200,7 @@ fun RulesAndBlocklistTab(
                                     Text(meta, fontSize = 12.sp, color = scheme.onSurfaceVariant)
                                 }
                             }
-                            IconButton(onClick = { onDeleteBlocklistItem(item.id) }, modifier = Modifier.size(48.dp)) {
+                            IconButton(onClick = { deletingBlockItem = item }, modifier = Modifier.size(48.dp)) {
                                 Icon(NytheIcons.Trash, "Remove", tint = scheme.error, modifier = Modifier.size(18.dp))
                             }
                         }
@@ -206,6 +208,34 @@ fun RulesAndBlocklistTab(
                 }
             }
         }
+    }
+
+    deletingRule?.let { rule ->
+        NytheModernDialog(
+            "Delete Rule?",
+            "Delete rule "${rule.name}"? This action cannot be undone.",
+            NytheIcons.Trash,
+            scheme.error,
+            "Delete",
+            true,
+            isDestructive = true,
+            onConfirm = { val id = rule.id; deletingRule = null; onDeleteRule(id) },
+            onDismiss = { deletingRule = null }
+        )
+    }
+
+    deletingBlockItem?.let { item ->
+        NytheModernDialog(
+            "Remove Blocklist Entry?",
+            "Allow emails from ${item.value} again?",
+            NytheIcons.Trash,
+            scheme.error,
+            "Remove",
+            true,
+            isDestructive = true,
+            onConfirm = { val id = item.id; deletingBlockItem = null; onDeleteBlocklistItem(id) },
+            onDismiss = { deletingBlockItem = null }
+        )
     }
 
     if (showAddBlock) {

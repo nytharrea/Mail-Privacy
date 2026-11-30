@@ -123,6 +123,9 @@ jobs:
       - name: Verify 16 KB ELF alignment (packaged libraries)
         run: bash scripts/check-elf-alignment.sh android-app/app/build/outputs/apk/debug/*.apk
 
+      - name: Run release script unit tests
+        run: python3 -m unittest discover -s scripts -v
+
       # Emulator boot is intentionally opt-in: hosted runners can spend many
       # minutes booting a cold AVD. Normal push/PR CI only builds the APK.
       - name: Android emulator launch smoke test

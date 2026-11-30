@@ -75,6 +75,7 @@ fun RecipientsTab(
     var showAddDomain by remember { mutableStateOf(false) }
     var inspectingDnsDomain by remember { mutableStateOf<UiCustomDomain?>(null) }
     var editingDomain by remember { mutableStateOf<UiCustomDomain?>(null) }
+    var deletingDomain by remember { mutableStateOf<UiCustomDomain?>(null) }
 
     val screen = remember(aliases, recipients, defaultsState, customDomains.size, showVerifiedOnly) {
         uniffiPresentRecipientsScreen(
@@ -218,7 +219,7 @@ fun RecipientsTab(
                                 Icon(NytheIcons.Server, null, Modifier.size(15.dp)); Spacer(Modifier.width(6.dp)); Text("DNS & Verify", fontSize = 12.sp)
                             }
                             FilledTonalIconButton(onClick = { editingDomain = dom }, shape = RoundedCornerShape(10.dp), modifier = Modifier.size(40.dp)) { Icon(NytheIcons.Edit, "Edit", Modifier.size(16.dp)) }
-                            FilledTonalIconButton(onClick = { onDeleteCustomDomain(dom.id) }, shape = RoundedCornerShape(10.dp), colors = IconButtonDefaults.filledTonalIconButtonColors(scheme.errorContainer, scheme.onErrorContainer), modifier = Modifier.size(40.dp)) { Icon(NytheIcons.Trash, "Delete", Modifier.size(16.dp)) }
+                            FilledTonalIconButton(onClick = { deletingDomain = dom }, shape = RoundedCornerShape(10.dp), colors = IconButtonDefaults.filledTonalIconButtonColors(scheme.errorContainer, scheme.onErrorContainer), modifier = Modifier.size(40.dp)) { Icon(NytheIcons.Trash, "Delete", Modifier.size(16.dp)) }
                         }
                     }
                 }
@@ -274,6 +275,20 @@ fun RecipientsTab(
             }
         }
     }
+    deletingDomain?.let { dom ->
+        NytheModernDialog(
+            "Delete Custom Domain?",
+            "Removing ${dom.name} will stop alias routing on this custom domain. This action cannot be undone.",
+            NytheIcons.Trash,
+            scheme.error,
+            "Delete",
+            true,
+            isDestructive = true,
+            onConfirm = { val id = dom.id; deletingDomain = null; onDeleteCustomDomain(id) },
+            onDismiss = { deletingDomain = null }
+        )
+    }
+
     deletingCard?.let { card ->
         var fallbackEmail by remember(card) { mutableStateOf(card.fallbackCandidates.firstOrNull().orEmpty()) }
         NytheModernDialog("Delete Recipient", "Delete recipient ${card.recipient.email}?", NytheIcons.Trash, scheme.error, "Delete", isDestructive = true, onConfirm = { val id = card.recipient.id; deletingCard = null; onDeleteRecipient(id, fallbackEmail) }, onDismiss = { deletingCard = null }) {

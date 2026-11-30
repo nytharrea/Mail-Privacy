@@ -224,6 +224,16 @@ jobs:
       - name: "Prepare Gradle Wrapper"
         run: chmod +x android-app/gradlew
 
+      - name: "Run release script unit tests"
+        run: python3 -m unittest discover -s scripts -v
+
+      - name: "Build host Rust UniFFI library for Android unit tests"
+        run: cargo build --locked -p nythe-core --features "network,uniffi"
+
+      - name: "Run Android unit tests"
+        working-directory: android-app
+        run: bash ./gradlew testDebugUnitTest --no-daemon --stacktrace
+
       - name: "Build Signed Nythe APKs"
         working-directory: android-app
         env:
