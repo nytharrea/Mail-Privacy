@@ -493,10 +493,23 @@ fn chip_counts_rule_templates_and_password_progress_work() {
         is_domain_enabled: true,
     }];
     let chips = uniffi_alias_filter_chip_counts(true, sample.clone(), "amazon".into());
-    assert_eq!(chips.iter().find(|c| c.key == "pinned_only").unwrap().count, 1);
-    assert_eq!(chips.iter().find(|c| c.key == "high_spam").unwrap().count, 1);
+    assert_eq!(
+        chips.iter().find(|c| c.key == "pinned_only").unwrap().count,
+        1
+    );
+    assert_eq!(
+        chips.iter().find(|c| c.key == "high_spam").unwrap().count,
+        1
+    );
     let empty_chips = uniffi_alias_filter_chip_counts(true, sample, "nomatch".into());
-    assert_eq!(empty_chips.iter().find(|c| c.key == "active").unwrap().count, 0);
+    assert_eq!(
+        empty_chips
+            .iter()
+            .find(|c| c.key == "active")
+            .unwrap()
+            .count,
+        0
+    );
 
     assert_eq!(uniffi_rule_quick_templates().len(), 2);
 
