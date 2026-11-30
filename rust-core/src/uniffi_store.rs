@@ -6,15 +6,16 @@ use crate::uniffi_api::{
     AppEvent, AppState, NytheCoreError, Route, Sheet, TrackerFindingRecord, TrackersReportResult,
 };
 use crate::uniffi_records::{
-    ActionOutcomeRecord, ActivityRingSegmentRecord, AliasCreateDraftRecord,
-    AliasCreatePayloadRecord, AliasNoteColorRecord, AliasWatchPollRecord, AppIconRecord,
-    AppSnapshotRecord, BackupCodecException, BackupRestorePlanRecord, ComputedAddressRecord,
-    DnsConfigRecord, DnsSetupCardListRecord, FilterUpdateRecord, LabeledOptionRecord,
-    MtaBounceRecord, PasskeyBeginRecord, PgpInspectionRecord, PhoneticPairRecord,
-    PinnedWidgetRowRecord, PrivacyStatsWidgetRecord, QrMatrixRecord, QuickAliasWorkflowRecord,
-    QuickTileStateRecord, QuickWidgetStateRecord, ReverseAliasBootstrapRecord, RuleActionRecord,
-    RuleCatalogRecord, RuleConditionRecord, RuleRecord, RuleSimulationInputRecord,
-    RuleSimulationRecord, TotpLivePreviewRecord, VaultLockStateRecord, WidgetRefreshRecord,
+    ActionOutcomeRecord, ActivityRingSegmentRecord, AliasChipCountRecord, AliasCreateDraftRecord,
+    AliasCreatePayloadRecord, AliasDetailRecord, AliasNoteColorRecord, AliasWatchPollRecord,
+    AppIconRecord, AppSnapshotRecord, BackupCodecException, BackupRestorePlanRecord,
+    ComputedAddressRecord, DnsConfigRecord, DnsSetupCardListRecord, FilterUpdateRecord,
+    LabeledOptionRecord, MtaBounceRecord, PasskeyBeginRecord, PasswordProgressRecord,
+    PgpInspectionRecord, PhoneticPairRecord, PinnedWidgetRowRecord, PrivacyStatsWidgetRecord,
+    QrMatrixRecord, QuickAliasWorkflowRecord, QuickTileStateRecord, QuickWidgetStateRecord,
+    ReverseAliasBootstrapRecord, RuleActionRecord, RuleCatalogRecord, RuleConditionRecord,
+    RuleQuickTemplateRecord, RuleRecord, RuleSimulationInputRecord, RuleSimulationRecord,
+    TotpLivePreviewRecord, VaultLockStateRecord, WidgetRefreshRecord,
 };
 use nythe_domain::entities;
 use nythe_runtime::presenters;
@@ -1562,4 +1563,96 @@ pub fn uniffi_app_icon_catalog() -> Vec<AppIconRecord> {
 #[uniffi::export]
 pub fn uniffi_quick_note_presets() -> Vec<String> {
     entities::quick_note_presets()
+}
+
+#[uniffi::export]
+pub fn uniffi_alias_filter_chip_counts(
+    is_web_session: bool,
+    aliases: Vec<AliasDetailRecord>,
+    search_query: String,
+) -> Vec<AliasChipCountRecord> {
+    let q = search_query.trim().to_ascii_lowercase();
+    let matching: Vec<&AliasDetailRecord> = aliases
+        .iter()
+        .filter(|a| {
+            if q.is_empty() {
+                true
+            } else {
+                a.name.to_ascii_lowercase().contains(&q)
+                    || a.description.to_ascii_lowercase().contains(&q)
+                    || a.recipients.to_ascii_lowercase().contains(&q)
+            }
+        })
+        .collect();
+
+    entities::alias_filter_chips(is_web_session)
+        .into_iter()
+        .map(|chip| {
+            let count = matching
+                .iter()
+                .filter(|a| match chip.key.as_str() {
+                    "deleted" => !a.deleted_at.is_empty(),
+                    "pinned_only" => a.deleted_at.is_empty() && a.pinned,
+                    "high_spam" => a.deleted_at.is_empty() && a.blocks >= 5,
+                    "active" => a.deleted_at.is_empty() && a.enabled,
+                    "wildcard_only" => a.deleted_at.is_empty() && a.wildcard,
+                    "catch_all" => a.deleted_at.is_empty() && a.origin == 1,
+                    "inactive" => a.deleted_at.is_empty() && !a.enabled,
+                    _ => a.deleted_at.is_empty(),
+                })
+                .count() as u32;
+            AliasChipCountRecord {
+                key: chip.key,
+                label: chip.label,
+                count,
+            }
+        })
+        .collect()
+}
+
+#[uniffi::export]
+pub fn uniffi_rule_quick_templates() -> Vec<RuleQuickTemplateRecord> {
+    vec![
+        RuleQuickTemplateRecord {
+            key: "finance_alerts".into(),
+            label: "Tag Finance Alerts".into(),
+            name: "Tag Finance Alerts".into(),
+            forwards: true,
+            replies: false,
+            sends: false,
+            operator_and: true,
+            condition_field: "subject".into(),
+            condition_match: "contains".into(),
+            condition_values: "invoice, statement, payment, security alert".into(),
+            action_type: "subject".into(),
+            action_value: "[Finance] {{subject}}".into(),
+        },
+        RuleQuickTemplateRecord {
+            key: "strip_wildcard".into(),
+            label: "Strip Wildcard Attachments".into(),
+            name: "Strip Wildcard Attachments".into(),
+            forwards: true,
+            replies: false,
+            sends: false,
+            operator_and: true,
+            condition_field: "alias".into(),
+            condition_match: "is_wildcard".into(),
+            condition_values: String::new(),
+            action_type: "remove_attachments".into(),
+            action_value: String::new(),
+        },
+    ]
+}
+
+#[uniffi::export]
+pub fn uniffi_evaluate_password_length(password: String, min_len: u32) -> PasswordProgressRecord {
+    let length = password.chars().count() as u32;
+    let target = min_len.max(1);
+    let progress = (length as f32 / target as f32).clamp(0.0, 1.0);
+    PasswordProgressRecord {
+        length,
+        min_len: target,
+        meets_minimum: length >= target,
+        progress,
+    }
 }

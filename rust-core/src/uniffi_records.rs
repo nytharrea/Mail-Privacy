@@ -1462,3 +1462,34 @@ impl From<presenters::ActivityRingSegment> for ActivityRingSegmentRecord {
         }
     }
 }
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct AliasChipCountRecord {
+    pub key: String,
+    pub label: String,
+    pub count: u32,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct RuleQuickTemplateRecord {
+    pub key: String,
+    pub label: String,
+    pub name: String,
+    pub forwards: bool,
+    pub replies: bool,
+    pub sends: bool,
+    pub operator_and: bool,
+    pub condition_field: String,
+    pub condition_match: String,
+    pub condition_values: String,
+    pub action_type: String,
+    pub action_value: String,
+}
+
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct PasswordProgressRecord {
+    pub length: u32,
+    pub min_len: u32,
+    pub meets_minimum: bool,
+    pub progress: f32,
+}

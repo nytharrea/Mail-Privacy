@@ -7,23 +7,24 @@
 use nythe_core::secure_store_port::{SecureStorePort, SecureStorePortError};
 use nythe_core::uniffi_api::{AppEvent, Route, SessionCapability, Sheet};
 use nythe_core::uniffi_records::{
-    AliasCreateDraftRecord, BackupCodecException, BackupPrefValueRecord, DnsConfigRecord,
-    RuleActionRecord, RuleConditionRecord, RuleRecord, RuleSimulationInputRecord,
+    AliasCreateDraftRecord, AliasDetailRecord, BackupCodecException, BackupPrefValueRecord,
+    DnsConfigRecord, RuleActionRecord, RuleConditionRecord, RuleRecord, RuleSimulationInputRecord,
 };
 use nythe_core::uniffi_store::{
-    uniffi_action_label, uniffi_activity_ring_segments, uniffi_alias_filter_chips,
-    uniffi_alias_format_catalog, uniffi_analyze_bounce, uniffi_build_alias_create_json,
-    uniffi_build_settings_backup_json, uniffi_condition_label, uniffi_decrypt_backup_container,
-    uniffi_dns_setup_cards, uniffi_encrypt_backup_container, uniffi_format_alias_type_label,
-    uniffi_format_grouped_int, uniffi_format_iso_date_short, uniffi_format_totp_backup_codes,
-    uniffi_inspect_pgp_key, uniffi_match_label, uniffi_nato_phonetic_pairs,
-    uniffi_normalize_api_base_url, uniffi_plan_settings_backup_restore, uniffi_qr_matrix,
-    uniffi_random_suffix, uniffi_read_pinned_aliases_widget, uniffi_read_privacy_stats_widget,
+    uniffi_action_label, uniffi_activity_ring_segments, uniffi_alias_filter_chip_counts,
+    uniffi_alias_filter_chips, uniffi_alias_format_catalog, uniffi_analyze_bounce,
+    uniffi_build_alias_create_json, uniffi_build_settings_backup_json, uniffi_condition_label,
+    uniffi_decrypt_backup_container, uniffi_dns_setup_cards, uniffi_encrypt_backup_container,
+    uniffi_evaluate_password_length, uniffi_format_alias_type_label, uniffi_format_grouped_int,
+    uniffi_format_iso_date_short, uniffi_format_totp_backup_codes, uniffi_inspect_pgp_key,
+    uniffi_match_label, uniffi_nato_phonetic_pairs, uniffi_normalize_api_base_url,
+    uniffi_plan_settings_backup_restore, uniffi_qr_matrix, uniffi_random_suffix,
+    uniffi_read_pinned_aliases_widget, uniffi_read_privacy_stats_widget,
     uniffi_read_quick_tile_state, uniffi_read_quick_widget_state,
     uniffi_read_reverse_alias_bootstrap, uniffi_reverse_alias, uniffi_rule_catalog,
-    uniffi_run_quick_alias_workflow, uniffi_simulate_rule_typed, uniffi_totp_preview,
-    uniffi_unsubscribe_label, uniffi_validate_access_key_error, uniffi_validate_wildcard_suffix,
-    uniffi_wildcard_address, NytheAppEngine,
+    uniffi_rule_quick_templates, uniffi_run_quick_alias_workflow, uniffi_simulate_rule_typed,
+    uniffi_totp_preview, uniffi_unsubscribe_label, uniffi_validate_access_key_error,
+    uniffi_validate_wildcard_suffix, uniffi_wildcard_address, NytheAppEngine,
 };
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
@@ -465,4 +466,43 @@ fn typed_presenters_draft_builders_and_simulators_work_across_ffi() {
         .is_permanent_failure
     );
     assert!(!uniffi_inspect_pgp_key("not a key".into()).ok);
+}
+
+#[test]
+fn chip_counts_rule_templates_and_password_progress_work() {
+    let sample = vec![AliasDetailRecord {
+        id: "a1".into(),
+        name: "shop.amazon@mailx.net".into(),
+        description: "Amazon orders".into(),
+        recipients: "me@example.com".into(),
+        from_name: String::new(),
+        enabled: true,
+        pinned: true,
+        wildcard: false,
+        origin: 0,
+        paused_until: String::new(),
+        created_at: String::new(),
+        updated_at: String::new(),
+        deleted_at: String::new(),
+        forwards: 4,
+        blocks: 6,
+        replies: 0,
+        sends: 0,
+        is_custom_domain: false,
+        is_domain_verified: Some(true),
+        is_domain_enabled: true,
+    }];
+    let chips = uniffi_alias_filter_chip_counts(true, sample.clone(), "amazon".into());
+    assert_eq!(chips.iter().find(|c| c.key == "pinned_only").unwrap().count, 1);
+    assert_eq!(chips.iter().find(|c| c.key == "high_spam").unwrap().count, 1);
+    let empty_chips = uniffi_alias_filter_chip_counts(true, sample, "nomatch".into());
+    assert_eq!(empty_chips.iter().find(|c| c.key == "active").unwrap().count, 0);
+
+    assert_eq!(uniffi_rule_quick_templates().len(), 2);
+
+    let short_pw = uniffi_evaluate_password_length("12345".into(), 10);
+    assert!(!short_pw.meets_minimum);
+    assert_eq!(short_pw.length, 5);
+    let ok_pw = uniffi_evaluate_password_length("1234567890ab".into(), 12);
+    assert!(ok_pw.meets_minimum);
 }
