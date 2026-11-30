@@ -48,5 +48,8 @@ jobs:
       - name: Clippy (no default features)
         run: cargo clippy ${{ steps.lock.outputs.flag }} --workspace --all-targets --no-default-features -- -D warnings
 
-      - name: Run tests
+      - name: Run tests (all features)
         run: cargo test ${{ steps.lock.outputs.flag }} --workspace --all-features -- --nocapture
+
+      - name: Run tests (no default features)
+        run: cargo test ${{ steps.lock.outputs.flag }} --workspace --no-default-features -- --nocapture
