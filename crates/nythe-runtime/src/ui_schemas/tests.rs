@@ -82,7 +82,7 @@ fn command_hub_and_manage_alias_schemas_build_expected_rows() {
     };
     let sheet = present_manage_alias_sheet(&alias, true, true);
     assert!(sheet.status_pill_text.unwrap().contains("Paused until"));
-    assert_eq!(sheet.control_rows.len(), 4);
+    assert_eq!(sheet.control_rows.len(), 3);
     assert_eq!(sheet.metadata_rows.len(), 4);
     assert_eq!(sheet.danger_rows.len(), 2);
 }

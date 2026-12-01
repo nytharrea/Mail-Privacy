@@ -146,9 +146,8 @@ fun ManageAliasBottomSheet(
             }
 
             NytheSectionHeader("Routing & Controls")
-            val dedupControlRows = remember(schema.controlRows) { schema.controlRows.filterNot { it.actionKey == "toggle_pinned" } }
             NytheSettingsGroupCard {
-                dedupControlRows.forEachIndexed { idx, row ->
+                schema.controlRows.forEachIndexed { idx, row ->
                     if (idx > 0) NytheGroupDivider()
                     NytheSchemaRow(row, onSwitchChange = { onRowSwitch(row.actionKey, it) }, onClick = { onRowAction(row.actionKey) })
                 }
@@ -177,28 +176,24 @@ fun ManageAliasBottomSheet(
         val units = remember { uniffiPauseDurationUnits() }
         var durationVal by remember { mutableIntStateOf(1) }
         var durationUnit by remember { mutableStateOf("days") }
-        val unitShort = when (durationUnit) {
-            "hours" -> if (durationVal == 1) "hour" else "hours"
-            "weeks" -> if (durationVal == 1) "week" else "weeks"
-            else -> if (durationVal == 1) "day" else "days"
-        }
-        val presets = remember { listOf(Triple("1 hour", 1, "hours"), Triple("1 day", 1, "days"), Triple("3 days", 3, "days"), Triple("1 week", 1, "weeks")) }
-        NytheModernDialog("Snooze Alias", "Pause incoming forwards temporarily.", NytheIcons.Pause, semantics.paused, "Pause $durationVal $unitShort", onConfirm = { showPauseDialog = false; onPauseAlias(durationVal, durationUnit) }, onDismiss = { showPauseDialog = false }) {
+        val durationLabel = remember(durationVal, durationUnit) { uniffiFormatPauseDuration(durationVal, durationUnit) }
+        val presets = remember { uniffiPausePresets() }
+        NytheModernDialog("Snooze Alias", "Pause incoming forwards temporarily.", NytheIcons.Pause, semantics.paused, "Pause $durationLabel", onConfirm = { showPauseDialog = false; onPauseAlias(durationVal, durationUnit) }, onDismiss = { showPauseDialog = false }) {
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                presets.forEach { (label, v, u) ->
-                    val selected = durationVal == v && durationUnit == u
+                presets.forEach { preset ->
+                    val selected = durationVal == preset.value && durationUnit == preset.unit
                     Surface(
                         shape = CircleShape,
                         color = if (selected) scheme.primary.copy(alpha = 0.16f) else scheme.surfaceContainerHigh,
                         border = if (selected) BorderStroke(1.dp, scheme.primary) else null,
-                        modifier = Modifier.clip(CircleShape).clickable { durationVal = v; durationUnit = u }
+                        modifier = Modifier.clip(CircleShape).clickable { durationVal = preset.value; durationUnit = preset.unit }
                     ) {
-                        Text(label, fontSize = 12.sp, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium, color = if (selected) scheme.primary else scheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp))
+                        Text(preset.label, fontSize = 12.sp, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium, color = if (selected) scheme.primary else scheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp))
                     }
                 }
             }
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                Text("Custom: $durationVal $unitShort", style = MaterialTheme.typography.labelLarge, color = scheme.onSurface)
+                Text("Custom: $durationLabel", style = MaterialTheme.typography.labelLarge, color = scheme.onSurface)
                 Slider(durationVal.toFloat(), { durationVal = it.toInt().coerceIn(1, 10) }, valueRange = 1f..10f, steps = 8, modifier = Modifier.width(170.dp))
             }
             NytheSegmentedControl(units.map { it.label }, units.indexOfFirst { it.key == durationUnit }.coerceAtLeast(0), { durationUnit = units[it].key }, compact = true)

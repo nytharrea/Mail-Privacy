@@ -363,7 +363,7 @@ fn screen_presenters_and_ui_schemas_drive_every_tab_end_to_end() {
     assert_eq!(hub.rows.len(), 6);
 
     let manage = uniffi_present_manage_alias_sheet(aliases[0].clone(), true, true);
-    assert_eq!(manage.control_rows.len(), 4);
+    assert_eq!(manage.control_rows.len(), 3);
     assert_eq!(manage.metadata_rows.len(), 4);
 
     let status =

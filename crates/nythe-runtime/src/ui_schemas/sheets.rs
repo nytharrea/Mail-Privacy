@@ -148,19 +148,7 @@ pub fn present_manage_alias_sheet(
             switch_checked: watched,
             enabled: true,
         });
-        control_rows.push(ActionRowSchema {
-            action_key: "toggle_pinned".into(),
-            title: "Pin to Top".into(),
-            description: "Keep this alias in Overview Quick Access and at the top of lists".into(),
-            start_icon_key: "Pin".into(),
-            end_icon_key: None,
-            icon_tone: "paused".into(),
-            accent_tone: None,
-            trailing_badge: None,
-            is_switch: true,
-            switch_checked: alias.pinned,
-            enabled: true,
-        });
+
     }
 
     let created = format_iso_date_short(alias.created_at.as_deref().unwrap_or(""));
@@ -487,7 +475,7 @@ pub fn present_diagnostics_header_rows(
             end_icon_key: None,
             icon_tone: "relay".into(),
             accent_tone: None,
-            trailing_badge: None,
+            trailing_badge: Some("Run Check".into()),
             is_switch: false,
             switch_checked: false,
             enabled: true,

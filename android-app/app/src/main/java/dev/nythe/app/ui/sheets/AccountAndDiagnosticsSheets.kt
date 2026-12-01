@@ -298,7 +298,7 @@ fun AccountBottomSheet(
                     modifier = Modifier.weight(1f).height(4.dp)
                 )
                 Text(
-                    if (pwEval.meetsMinimum) "${pwEval.length}/${pwEval.minLen} ✓" else "${pwEval.length}/${pwEval.minLen}",
+                    uniffiFormatPasswordCounter(pwEval.length, pwEval.minLen, pwEval.meetsMinimum),
                     fontSize = 11.sp, fontFamily = FontFamily.Monospace,
                     color = if (pwEval.meetsMinimum) scheme.primary else scheme.onSurfaceVariant
                 )
@@ -446,7 +446,7 @@ fun DiagnosticsBottomSheet(
                     val displayRow = if (row.actionKey == "check_health") {
                         row.copy(
                             description = if (checkingHealth) "Checking /livez..." else row.description,
-                            trailingBadge = if (checkingHealth) "Checking..." else row.trailingBadge?.ifBlank { "Run Check" } ?: "Run Check"
+                            trailingBadge = if (checkingHealth) "Checking..." else row.trailingBadge
                         )
                     } else row
                     NytheSchemaRow(
@@ -496,7 +496,7 @@ fun DiagnosticsBottomSheet(
         val audit = remember(raw) { uniffiAnalyzeBounce("bounced", "", "", "", raw) }
         NytheModernDialog("Raw Bounce Log (Rust RFC-3463)", icon = NytheIcons.Notes, dismissText = "Close", onDismiss = { viewingRawBounce = null }) {
             NytheCard(radius = 10.dp, containerColor = semantics.relayContainer, contentPadding = PaddingValues(10.dp), spacing = 3.dp) {
-                Text("${audit.classification} · ${audit.enhancedStatus.ifBlank { "SMTP" }}", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = semantics.onRelayContainer)
+                Text(uniffiFormatBounceHeadline(audit.classification, audit.enhancedStatus), fontSize = 12.sp, fontWeight = FontWeight.Bold, color = semantics.onRelayContainer)
                 Text(audit.recommendedAction, fontSize = 12.sp, color = semantics.onRelayContainer)
             }
             NytheMonoScrollBox(raw)

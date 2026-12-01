@@ -138,7 +138,7 @@ fun SettingsTab(
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                         Text("Theme Studio & App Icon", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = scheme.onSurface)
                         Text(
-                            "$accentLabel · $surfaceLabel · ${currentNote.label} notes",
+                            uniffiFormatThemeStudioSummary(accentLabel, surfaceLabel, currentNote.label),
                             style = MaterialTheme.typography.bodySmall,
                             color = scheme.onSurfaceVariant,
                             maxLines = 1,
@@ -176,8 +176,7 @@ fun SettingsTab(
             Column(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 6.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text("Nythe · Independent open-source email alias client", style = MaterialTheme.typography.labelMedium, color = scheme.onSurfaceVariant, textAlign = TextAlign.Center)
                 val cleanFooter = remember(schema.footerLine) {
-                    val trimmed = schema.footerLine.trim().trimEnd('·').trim()
-                    if (trimmed.contains("v${dev.nythe.app.BuildConfig.VERSION_NAME}")) trimmed else "$trimmed · v${dev.nythe.app.BuildConfig.VERSION_NAME}"
+                    uniffiFormatSettingsFooter(schema.footerLine, dev.nythe.app.BuildConfig.VERSION_NAME)
                 }
                 Text(cleanFooter, style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant, textAlign = TextAlign.Center)
             }

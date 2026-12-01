@@ -243,7 +243,7 @@ fun RulesAndBlocklistTab(
     if (showAddBlock) {
         var blockType by remember { mutableStateOf("email") }
         var blockValue by remember { mutableStateOf("") }
-        NytheModernDialog("Block Email or Domain", "Incoming emails matching this sender or domain will be rejected automatically.", NytheIcons.Ban, scheme.error, "Block", blockValue.trim().isNotEmpty(), isDestructive = true, onConfirm = { val t = blockType; val v = blockValue.trim(); showAddBlock = false; onAddBlocklistItem(t, v) }, onDismiss = { showAddBlock = false }) {
+        NytheModernDialog("Block Email or Domain", "Incoming emails matching this sender or domain will be rejected automatically.", NytheIcons.Ban, scheme.error, "Block", uniffiValidateBlocklistEntry(blockType, blockValue), isDestructive = true, onConfirm = { val t = blockType; val v = blockValue.trim(); showAddBlock = false; onAddBlocklistItem(t, v) }, onDismiss = { showAddBlock = false }) {
             NytheSegmentedControl(listOf("Email Address", "Domain"), if (blockType == "email") 0 else 1, { blockType = if (it == 0) "email" else "domain" }, compact = true)
             NytheInputField(blockValue, { blockValue = it }, label = if (blockType == "domain") "Domain (e.g. spam.com)" else "Email (e.g. info@spam.com)")
         }

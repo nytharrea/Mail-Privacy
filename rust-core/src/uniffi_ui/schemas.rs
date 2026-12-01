@@ -715,3 +715,128 @@ pub fn uniffi_present_posture_mini_chips(
         },
     ]
 }
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct PausePresetRecord {
+    pub label: String,
+    pub value: i32,
+    pub unit: String,
+}
+
+#[uniffi::export]
+pub fn uniffi_pause_presets() -> Vec<PausePresetRecord> {
+    vec![
+        PausePresetRecord {
+            label: "1 hour".to_string(),
+            value: 1,
+            unit: "hours".to_string(),
+        },
+        PausePresetRecord {
+            label: "1 day".to_string(),
+            value: 1,
+            unit: "days".to_string(),
+        },
+        PausePresetRecord {
+            label: "3 days".to_string(),
+            value: 3,
+            unit: "days".to_string(),
+        },
+        PausePresetRecord {
+            label: "1 week".to_string(),
+            value: 1,
+            unit: "weeks".to_string(),
+        },
+    ]
+}
+
+#[uniffi::export]
+pub fn uniffi_format_pause_duration(value: i32, unit: String) -> String {
+    let clamped = value.clamp(1, 10);
+    let label = match unit.as_str() {
+        "hours" => {
+            if clamped == 1 {
+                "hour"
+            } else {
+                "hours"
+            }
+        }
+        "weeks" => {
+            if clamped == 1 {
+                "week"
+            } else {
+                "weeks"
+            }
+        }
+        _ => {
+            if clamped == 1 {
+                "day"
+            } else {
+                "days"
+            }
+        }
+    };
+    format!("{clamped} {label}")
+}
+
+#[uniffi::export]
+pub fn uniffi_format_settings_footer(base_footer: String, version_name: String) -> String {
+    let trimmed = base_footer.trim().trim_end_matches('·').trim();
+    let tag = format!("v{}", version_name.trim());
+    if trimmed.contains(&tag) {
+        trimmed.to_string()
+    } else if trimmed.is_empty() {
+        tag
+    } else {
+        format!("{trimmed} · {tag}")
+    }
+}
+
+#[uniffi::export]
+pub fn uniffi_format_theme_studio_summary(
+    accent_label: String,
+    surface_label: String,
+    note_label: String,
+) -> String {
+    format!("{accent_label} · {surface_label} · {note_label} notes")
+}
+
+#[uniffi::export]
+pub fn uniffi_format_bounce_headline(classification: String, enhanced_status: String) -> String {
+    let status = enhanced_status.trim();
+    let suffix = if status.is_empty() { "SMTP" } else { status };
+    format!("{} · {suffix}", classification.trim())
+}
+
+#[uniffi::export]
+pub fn uniffi_format_password_counter(length: u32, min_len: u32, meets_minimum: bool) -> String {
+    if meets_minimum {
+        format!("{length}/{min_len} ✓")
+    } else {
+        format!("{length}/{min_len}")
+    }
+}
+
+#[uniffi::export]
+pub fn uniffi_validate_blocklist_entry(item_type: String, value: String) -> bool {
+    let v = value.trim();
+    if v.is_empty() || v.len() > 255 || v.chars().any(char::is_whitespace) {
+        return false;
+    }
+    if item_type == "domain" {
+        !v.contains('@')
+            && v.contains('.')
+            && !v.starts_with('.')
+            && !v.ends_with('.')
+            && !v.contains("..")
+    } else {
+        let Some((local, dom)) = v.split_once('@') else {
+            return false;
+        };
+        !local.is_empty()
+            && !dom.is_empty()
+            && !dom.contains('@')
+            && dom.contains('.')
+            && !dom.starts_with('.')
+            && !dom.ends_with('.')
+    }
+}
