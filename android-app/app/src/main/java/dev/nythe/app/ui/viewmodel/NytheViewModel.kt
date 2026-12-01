@@ -23,6 +23,7 @@ import dev.nythe.app.core.uniffi.AppSnapshotRecord
 import dev.nythe.app.core.uniffi.NytheAppEngine
 import dev.nythe.app.core.uniffi.Route
 import dev.nythe.app.core.uniffi.Sheet
+import dev.nythe.app.core.uniffi.uniffiDefaultAccessKeyExpiryDays
 import dev.nythe.app.core.uniffi.uniffiIsDefaultApiBaseUrl
 import dev.nythe.app.core.uniffi.uniffiPlanSheetOpen
 import dev.nythe.app.core.uniffi.uniffiPlanTabEntrySync

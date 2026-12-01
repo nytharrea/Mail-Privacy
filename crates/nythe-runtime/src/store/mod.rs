@@ -507,6 +507,8 @@ impl AppStore {
         expressive_motion_enabled: Option<bool>,
         reduced_motion_enabled: Option<bool>,
     ) -> AppSnapshot {
+        let explicit_dynamic = dynamic_color_enabled.is_some();
+        let explicit_accent = accent_palette_key.is_some();
         if let Some(v) = dark_mode_mode {
             self.theme.dark_mode_mode = v;
             if let Some(s) = store {
@@ -547,14 +549,22 @@ impl AppStore {
         }
         if let Some(v) = app_icon_key {
             let norm = normalize_app_icon(&v);
-            let coupled_accent = nythe_domain::theme::accent_palette_for_app_icon(&norm);
             self.theme.app_icon_key = norm.clone();
-            self.theme.dynamic_color_enabled = false;
-            self.theme.accent_palette_key = coupled_accent.to_string();
             if let Some(s) = store {
                 let _ = s.put_string(KEY_APP_ICON, &norm);
-                let _ = s.put_string(KEY_DYNAMIC_COLOR, "false");
-                let _ = s.put_string(KEY_ACCENT_PALETTE, coupled_accent);
+            }
+            if !explicit_dynamic {
+                self.theme.dynamic_color_enabled = false;
+                if let Some(s) = store {
+                    let _ = s.put_string(KEY_DYNAMIC_COLOR, "false");
+                }
+            }
+            if !explicit_accent {
+                let coupled_accent = nythe_domain::theme::accent_palette_for_app_icon(&norm);
+                self.theme.accent_palette_key = coupled_accent.to_string();
+                if let Some(s) = store {
+                    let _ = s.put_string(KEY_ACCENT_PALETTE, coupled_accent);
+                }
             }
         }
         if let Some(v) = expressive_motion_enabled {

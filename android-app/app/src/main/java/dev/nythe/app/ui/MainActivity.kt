@@ -67,6 +67,7 @@ import dev.nythe.app.ui.screens.*
 import dev.nythe.app.ui.sheets.*
 import dev.nythe.app.ui.theme.*
 import dev.nythe.app.ui.viewmodel.NytheViewModel
+import dev.nythe.app.ui.viewmodel.toRoute
 import dev.nythe.app.ui.viewmodel.NytheViewModelFactory
 import dev.nythe.app.widget.NytheWidgetUpdater
 import kotlinx.coroutines.Dispatchers
@@ -171,7 +172,7 @@ class MainActivity : FragmentActivity() {
             val snap by vm.snapshot.collectAsStateWithLifecycle()
             val theme = snap.theme
             val activeIcon = theme.appIcon
-            val isDark = uniffiResolveDarkMode(snap.theme.darkModeMode, isSystemInDarkTheme())
+            val useDark = uniffiResolveDarkMode(theme.darkModeMode, isSystemInDarkTheme())
 
             LaunchedEffect(snap.blockScreenshotsEnabled) {
                 if (snap.blockScreenshotsEnabled) {
