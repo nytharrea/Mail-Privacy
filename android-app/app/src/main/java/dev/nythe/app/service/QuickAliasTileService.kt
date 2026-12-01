@@ -1,6 +1,5 @@
 package dev.nythe.app.service
 
-import android.content.Context
 import android.os.Build
 import android.service.quicksettings.Tile
 import android.service.quicksettings.TileService

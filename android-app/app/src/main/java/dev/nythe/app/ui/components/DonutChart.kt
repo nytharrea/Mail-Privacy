@@ -5,13 +5,11 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
@@ -140,32 +138,6 @@ private fun segmentColor(kind: String, enabled: Boolean): Color {
         "replies" -> if (enabled) semantic.relay else scheme.outlineVariant
         "sends" -> if (enabled) scheme.secondary else scheme.outlineVariant
         else -> if (enabled) scheme.error else scheme.outlineVariant
-    }
-}
-
-@Composable
-fun NytheActivityRing(
-    forwards: Int, replies: Int, sends: Int, blocks: Int, enabled: Boolean,
-    size: Dp = 40.dp, strokeWidth: Dp = 4.dp, showCenterText: Boolean = true, centerSubtitle: String? = null
-) {
-    val scheme = MaterialTheme.colorScheme
-    val totalReal = forwards + replies + sends + blocks
-    val segments = remember(forwards, replies, sends, blocks) { uniffiActivityRingSegments(forwards, replies, sends, blocks) }
-    val colored = segments.map { it to segmentColor(it.kind, enabled) }
-    val trackColor = if (totalReal == 0) segmentColor("forwards", enabled).copy(alpha = 0.35f) else scheme.surfaceContainerHighest
-    Box(Modifier.size(size), contentAlignment = Alignment.Center) {
-        Canvas(Modifier.fillMaxSize().padding(strokeWidth / 2)) {
-            val strokePx = strokeWidth.toPx(); val arcSize = Size(this.size.width, this.size.height)
-            drawArc(trackColor, 0f, 360f, false, Offset.Zero, arcSize, style = Stroke(strokePx, cap = StrokeCap.Round))
-            val cap = if (colored.size == 1) StrokeCap.Round else StrokeCap.Butt
-            colored.forEach { (seg, color) -> drawArc(color, seg.startAngle, seg.sweepAngle, false, Offset.Zero, arcSize, style = Stroke(strokePx, cap = cap)) }
-        }
-        if (showCenterText) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(uniffiFormatActivityRingTotal(totalReal), fontSize = if (size >= 64.dp) 18.sp else 12.sp, fontWeight = FontWeight.Bold, color = if (enabled) scheme.onSurface else scheme.onSurfaceVariant)
-                if (centerSubtitle != null && size >= 64.dp) Text(centerSubtitle, fontSize = 12.sp, color = scheme.onSurfaceVariant)
-            }
-        }
     }
 }
 

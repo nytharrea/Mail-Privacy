@@ -1,6 +1,5 @@
 package dev.nythe.app.ui.sheets
 
-import android.app.Activity
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
