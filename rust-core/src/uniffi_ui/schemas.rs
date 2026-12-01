@@ -675,7 +675,7 @@ pub fn uniffi_present_aliases_tab(
         "All Aliases".to_string()
     };
     let empty_title = if !trimmed_q.is_empty() {
-        format!("No aliases match "{trimmed_q}"")
+        format!("No aliases match \"{trimmed_q}\"")
     } else {
         "No aliases in this view".to_string()
     };
