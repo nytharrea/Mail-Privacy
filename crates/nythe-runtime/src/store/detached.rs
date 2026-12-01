@@ -69,17 +69,13 @@ pub fn update_default_setting(
             Ok(pair) => pair,
             Err(err) => return lock_store(mutex).err_outcome(err, Some(401), false, false),
         };
-        let res = nythe_application::controller::execute_controller_action(
-            &client,
-            action,
-            params_json,
-        );
+        let res =
+            nythe_application::controller::execute_controller_action(&client, action, params_json);
         AppStore::sync_detached_rotation(kv, &client, &orig);
         let mut s = lock_store(mutex);
         match res {
             Ok(_) => {
-                let params: Value =
-                    serde_json::from_str(params_json).unwrap_or_else(|_| json!({}));
+                let params: Value = serde_json::from_str(params_json).unwrap_or_else(|_| json!({}));
                 match action {
                     "set_default_domain" => {
                         if let Some(v) = params.get("domain").and_then(Value::as_str) {
@@ -225,7 +221,10 @@ pub fn fetch_bounce_log_file(
     }
 }
 
-pub fn delete_all_diagnostic_logs(mutex: &Mutex<AppStore>, kv: &dyn KeyValueStore) -> ActionOutcome {
+pub fn delete_all_diagnostic_logs(
+    mutex: &Mutex<AppStore>,
+    kv: &dyn KeyValueStore,
+) -> ActionOutcome {
     #[cfg(feature = "network")]
     {
         let (client, orig) = match AppStore::build_detached_client(kv) {
@@ -864,11 +863,8 @@ pub fn account_action(
             Ok(pair) => pair,
             Err(err) => return lock_store(mutex).err_outcome(err, Some(401), false, false),
         };
-        let res = nythe_application::controller::execute_controller_action(
-            &client,
-            action,
-            params_json,
-        );
+        let res =
+            nythe_application::controller::execute_controller_action(&client, action, params_json);
         AppStore::sync_detached_rotation(kv, &client, &orig);
         match res {
             Ok(val) => {
