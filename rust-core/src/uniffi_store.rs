@@ -9,14 +9,14 @@ use crate::uniffi_records::{
     ActionOutcomeRecord, ActivityRingSegmentRecord, AliasChipCountRecord, AliasCreateDraftRecord,
     AliasCreatePayloadRecord, AliasDetailRecord, AliasNoteColorRecord, AliasWatchPollRecord,
     AppIconRecord, AppSnapshotRecord, BackupCodecException, BackupPolicyRecord,
-    BackupRestorePlanRecord,
-    ComputedAddressRecord, DnsConfigRecord, DnsSetupCardListRecord, FilterUpdateRecord,
-    LabeledOptionRecord, MtaBounceRecord, PasskeyBeginRecord, PasswordProgressRecord,
-    PgpInspectionRecord, PhoneticPairRecord, PinnedWidgetRowRecord, PrivacyStatsWidgetRecord,
-    QrMatrixRecord, QuickAliasWorkflowRecord, QuickTileStateRecord, QuickWidgetStateRecord,
-    ReverseAliasBootstrapRecord, RuleActionRecord, RuleCatalogRecord, RuleConditionRecord,
-    RuleQuickTemplateRecord, RuleRecord, RuleSimulationInputRecord, RuleSimulationRecord,
-    TotpLivePreviewRecord, VaultLockStateRecord, WatchToggleRecord, WidgetRefreshRecord,
+    BackupRestorePlanRecord, ComputedAddressRecord, DnsConfigRecord, DnsSetupCardListRecord,
+    FilterUpdateRecord, LabeledOptionRecord, MtaBounceRecord, PasskeyBeginRecord,
+    PasswordProgressRecord, PgpInspectionRecord, PhoneticPairRecord, PinnedWidgetRowRecord,
+    PrivacyStatsWidgetRecord, QrMatrixRecord, QuickAliasWorkflowRecord, QuickTileStateRecord,
+    QuickWidgetStateRecord, ReverseAliasBootstrapRecord, RuleActionRecord, RuleCatalogRecord,
+    RuleConditionRecord, RuleQuickTemplateRecord, RuleRecord, RuleSimulationInputRecord,
+    RuleSimulationRecord, TotpLivePreviewRecord, VaultLockStateRecord, WatchToggleRecord,
+    WidgetRefreshRecord,
 };
 use nythe_domain::entities;
 use nythe_runtime::presenters;
