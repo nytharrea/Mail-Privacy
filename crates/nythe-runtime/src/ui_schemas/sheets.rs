@@ -148,7 +148,6 @@ pub fn present_manage_alias_sheet(
             switch_checked: watched,
             enabled: true,
         });
-
     }
 
     let created = format_iso_date_short(alias.created_at.as_deref().unwrap_or(""));
