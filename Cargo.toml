@@ -13,7 +13,7 @@ resolver = "2"
 [workspace.package]
 version = "0.9.0"
 edition = "2021"
-authors = ["nytharrea <kipchak@tutanota.com>"]
+authors = ["nytharrea"]
 repository = "https://github.com/nytharrea/Nythe"
 license = "GPL-3.0-only"
 
