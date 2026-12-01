@@ -61,7 +61,11 @@ fun ManageAliasBottomSheet(
     var isWatched by remember(alias.id, watched) { mutableStateOf(watched) }
     val watchScope = rememberCoroutineScope()
     val permLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) watchScope.launch { if (onToggleWatched(true)) isWatched = true }
+        if (granted) {
+            watchScope.launch { if (onToggleWatched(true)) isWatched = true }
+        } else {
+            android.widget.Toast.makeText(context, "Enable notification permission in Android settings to watch aliases", android.widget.Toast.LENGTH_LONG).show()
+        }
     }
     fun toggleWatch(enabled: Boolean) {
         if (enabled && Build.VERSION.SDK_INT >= 33 && context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {

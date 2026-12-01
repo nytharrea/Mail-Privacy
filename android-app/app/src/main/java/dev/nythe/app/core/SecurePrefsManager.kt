@@ -253,10 +253,11 @@ class SecurePrefsManager private constructor(
         }
     }
 
-    val dataFlow: Flow<JSONObject>
-        get() = flow { emitAll(store.data) }
+    val dataFlow: Flow<JSONObject> by lazy {
+        flow { emitAll(store.data) }
             .map { JSONObject(it.toString()) }
             .flowOn(Dispatchers.IO)
+    }
 
     suspend fun readDurableSnapshot(): JSONObject =
         JSONObject(store.data.first().toString())

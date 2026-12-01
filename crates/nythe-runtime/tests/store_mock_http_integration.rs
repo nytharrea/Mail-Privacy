@@ -447,7 +447,7 @@ fn step_up_auth_80001_challenge_password_elevation_and_retry() {
                     }),
                 )
             }
-            ("GET", "/v1/subscription") => {
+            ("GET", "/v1/sub") => {
                 MockResponse::json(200, &json!({ "status": "active", "tier": "Pro" }))
             }
             ("GET", "/v1/accesskeys") | ("GET", "/v1/user/credentials") => {

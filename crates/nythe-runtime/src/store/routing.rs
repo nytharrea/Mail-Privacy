@@ -113,7 +113,7 @@ impl AppStore {
                 }
                 Err(e) => return self.err_outcome(e.to_string(), e.error_code(), false, false),
             }
-            if let Ok(cfg_val) = client.execute_raw_json("GET", "/v1/dnsconfig", None) {
+            if let Ok(cfg_val) = client.execute_raw_json("GET", "/v1/domains/dns-config", None) {
                 self.sync_rotation(store, &client, &current_token);
                 self.dns_config = DnsConfig::from_json_value(&cfg_val);
             }

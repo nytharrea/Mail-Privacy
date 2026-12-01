@@ -16,7 +16,9 @@ import androidx.compose.animation.core.*
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
@@ -32,7 +34,9 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -318,7 +322,7 @@ fun NytheAppScreen(
     val isLoading by vm.isLoading.collectAsStateWithLifecycle()
     val isQuickCreating by vm.isQuickCreating.collectAsStateWithLifecycle()
     val activeSheet by vm.activeSheet.collectAsStateWithLifecycle()
-    val toastMessage by vm.toastMessage.collectAsStateWithLifecycle()
+    val currentActiveSheet by rememberUpdatedState(activeSheet)
 
     val isWebSession = snap.shell.capability == SessionCapability.FULL_WEB
     val aliases = snap.aliases
@@ -349,7 +353,16 @@ fun NytheAppScreen(
     }
     BackHandler(enabled = canGoBack) { vm.navigateBack() }
     LaunchedEffect(aliases, authState.isLoggedIn) { if (authState.isLoggedIn) withContext(Dispatchers.IO) { NytheWidgetUpdater.updateAll(context) } }
-    LaunchedEffect(toastMessage) { toastMessage?.let { vm.clearToast(); snackbarHostState.showSnackbar(it, duration = SnackbarDuration.Short) } }
+    LaunchedEffect(Unit) {
+        vm.toastEvents.collect { msg ->
+            if (currentActiveSheet !is ActiveSheet.None) {
+                Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+            } else {
+                snackbarHostState.currentSnackbarData?.dismiss()
+                snackbarHostState.showSnackbar(msg, duration = SnackbarDuration.Short)
+            }
+        }
+    }
     LaunchedEffect(authState.isLoggedIn) {
         if (!authState.isLoggedIn) {
             AliasSearchIndex.clear(context)
@@ -384,9 +397,7 @@ fun NytheAppScreen(
         if (alias.wildcard) vm.openSheet(ActiveSheet.WildcardGen(alias)) else copyToClipboard(context, "Nythe Alias", alias.name)
     }
     val aliasesListState = androidx.compose.foundation.lazy.rememberLazyListState()
-    val aliasesFabExpanded by remember {
-        derivedStateOf { aliasesListState.firstVisibleItemIndex == 0 && aliasesListState.firstVisibleItemScrollOffset < 24 }
-    }
+
     var aliasesSearchExpanded by rememberSaveable { mutableStateOf(false) }
     var showQuickDomainPicker by remember { mutableStateOf(false) }
 
@@ -417,19 +428,16 @@ fun NytheAppScreen(
                 Snackbar(data, shape = RoundedCornerShape(12.dp), containerColor = MaterialTheme.colorScheme.inverseSurface, contentColor = MaterialTheme.colorScheme.inverseOnSurface, actionColor = MaterialTheme.colorScheme.inversePrimary)
             }
         },
-        bottomBar = { NytheFlushHairlineBottomBar(currentTab, isWebSession, vm::selectTab) },
-        floatingActionButton = {
-            if (currentTab == MainNavTab.ALIASES && snap.overview.canCreateAlias) {
-                ExtendedFloatingActionButton(
-                    onClick = { vm.openSheet(ActiveSheet.CreateAlias) },
-                    expanded = aliasesFabExpanded,
-                    icon = { Icon(NytheIcons.Add, "Create Alias", modifier = Modifier.size(20.dp)) },
-                    text = { Text("New Alias", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold) },
-                    shape = RoundedCornerShape(16.dp),
-                    containerColor = MaterialTheme.colorScheme.primary,
-                    contentColor = MaterialTheme.colorScheme.onPrimary
-                )
-            }
+        bottomBar = {
+            NytheFloatingDockBottomBar(
+                currentTab = currentTab,
+                isWebSession = isWebSession,
+                canCreateAlias = snap.overview.canCreateAlias,
+                isQuickCreating = isQuickCreating,
+                onSelectTab = vm::selectTab,
+                onCreateAlias = { vm.openSheet(ActiveSheet.CreateAlias) },
+                onQuickCreateAlias = { vm.createQuickAlias(onCreated = handleQuickCreated) }
+            )
         }
     ) { innerPadding ->
         Column(Modifier.fillMaxSize().padding(innerPadding)) {
@@ -585,7 +593,7 @@ fun NytheAppScreen(
             ManageAliasBottomSheet(
                 target, isWebSession, defaults.availableRecipients, vm::closeSheet,
                 { vm.toggleAliasEnabled(target, it) }, { vm.toggleAliasPinned(target, it) }, isWatched,
-                { en -> watchManager.setWatched(target.id, en).also { ok -> if (!ok && en) Toast.makeText(context, "Maximum 25 watched aliases", Toast.LENGTH_LONG).show() } },
+                { en -> watchManager.setWatched(target.id, en).also { ok -> if (ok) isWatched = en else if (en) Toast.makeText(context, "Maximum 25 watched aliases", Toast.LENGTH_LONG).show() } },
                 { d, f, r -> vm.updateAliasMetadata(target, d, f, r) }, { v, u -> vm.pauseAlias(target.id, v, u) }, { vm.unpauseAlias(target.id) },
                 { vm.restoreAlias(target) }, { vm.forgetAlias(target) }, { vm.openSheet(ActiveSheet.ReverseSend(target.name)) },
                 { vm.openSheet(ActiveSheet.WildcardGen(target)) }, { vm.openSheet(ActiveSheet.ConfirmDelete(target)) }
@@ -620,28 +628,103 @@ fun NytheAppScreen(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun NytheFlushHairlineBottomBar(currentTab: MainNavTab, isWebSession: Boolean, onSelectTab: (MainNavTab) -> Unit) {
-    val scheme = MaterialTheme.colorScheme; val reducedMotion = LocalReducedMotion.current
-    Surface(color = scheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.windowInsetsPadding(WindowInsets.navigationBars)) {
-            HorizontalDivider(thickness = 0.75.dp, color = scheme.outlineVariant)
-            Row(Modifier.fillMaxWidth().height(58.dp), verticalAlignment = Alignment.CenterVertically) {
+private fun NytheFloatingDockBottomBar(
+    currentTab: MainNavTab,
+    isWebSession: Boolean,
+    canCreateAlias: Boolean,
+    isQuickCreating: Boolean,
+    onSelectTab: (MainNavTab) -> Unit,
+    onCreateAlias: () -> Unit,
+    onQuickCreateAlias: () -> Unit
+) {
+    val scheme = MaterialTheme.colorScheme
+    val reducedMotion = LocalReducedMotion.current
+    val haptic = LocalHapticFeedback.current
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .windowInsetsPadding(WindowInsets.navigationBars)
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Surface(
+            modifier = Modifier.weight(1f).height(52.dp),
+            shape = CircleShape,
+            color = scheme.surfaceContainerLow,
+            border = androidx.compose.foundation.BorderStroke(1.dp, scheme.outlineVariant.copy(alpha = 0.6f)),
+            shadowElevation = 6.dp,
+            tonalElevation = 0.dp
+        ) {
+            Row(
+                Modifier.fillMaxSize().padding(horizontal = 5.dp, vertical = 5.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
                 MainNavTab.entries.forEach { tab ->
                     val selected = currentTab == tab
                     val locked = !isWebSession && (tab == MainNavTab.RECIPIENTS || tab == MainNavTab.RULES)
-                    val w by animateDpAsState(if (selected) 28.dp else 0.dp, if (reducedMotion) snap() else tween(160), label = "nw_${tab.name}")
-                    val tint by animateColorAsState(when { selected -> scheme.primary; locked -> scheme.outline; else -> scheme.onSurfaceVariant }, if (reducedMotion) snap() else tween(140), label = "nt_${tab.name}")
-                    Box(Modifier.weight(1f).fillMaxHeight().clickable(remember { MutableInteractionSource() }, null) { onSelectTab(tab) }, contentAlignment = Alignment.Center) {
-                        Box(Modifier.align(Alignment.TopCenter).width(w).height(2.5.dp).clip(RoundedCornerShape(bottomStart = 2.dp, bottomEnd = 2.dp)).background(scheme.primary))
-                        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp), modifier = Modifier.padding(top = 4.dp)) {
-                            Box(contentAlignment = Alignment.TopEnd) {
-                                Icon(if (selected) tab.selectedIcon else tab.icon, tab.label, tint = tint, modifier = Modifier.size(20.dp))
-                                if (locked) Icon(NytheIcons.Lock, "Requires Web Session", tint = scheme.outline, modifier = Modifier.offset(6.dp, (-3).dp).size(10.dp))
-                            }
-                            Text(tab.label, fontSize = 12.sp, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium, color = tint, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+                    val anim = if (reducedMotion) snap<Color>() else tween(140)
+                    val tint by animateColorAsState(
+                        when {
+                            selected -> scheme.primary
+                            locked -> scheme.outline
+                            else -> scheme.onSurfaceVariant
+                        },
+                        anim,
+                        label = "nt_${tab.name}"
+                    )
+                    val pillBg by animateColorAsState(
+                        if (selected) scheme.primary.copy(alpha = 0.15f) else Color.Transparent,
+                        anim,
+                        label = "np_${tab.name}"
+                    )
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .clip(CircleShape)
+                            .background(pillBg)
+                            .clickable(remember { MutableInteractionSource() }, null) { onSelectTab(tab) },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Box(contentAlignment = Alignment.TopEnd) {
+                            Icon(if (selected) tab.selectedIcon else tab.icon, tab.label, tint = tint, modifier = Modifier.size(20.dp))
+                            if (locked) Icon(NytheIcons.Lock, "Requires Web Session", tint = scheme.outline, modifier = Modifier.offset(6.dp, (-3).dp).size(10.dp))
                         }
                     }
+                }
+            }
+        }
+        if (canCreateAlias) {
+            val fabShape = RoundedCornerShape(17.dp)
+            Box(
+                modifier = Modifier
+                    .size(52.dp)
+                    .clip(fabShape)
+                    .background(
+                        Brush.linearGradient(
+                            listOf(scheme.primary.copy(alpha = 0.22f), scheme.surfaceContainerHigh)
+                        )
+                    )
+                    .border(1.25.dp, scheme.primary.copy(alpha = 0.68f), fabShape)
+                    .combinedClickable(
+                        onClick = onCreateAlias,
+                        onLongClick = {
+                            if (!isQuickCreating) {
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                onQuickCreateAlias()
+                            }
+                        }
+                    ),
+                contentAlignment = Alignment.Center
+            ) {
+                if (isQuickCreating) {
+                    CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = scheme.primary)
+                } else {
+                    Icon(NytheIcons.Add, "Create Alias (long press for Quick Alias)", tint = scheme.primary, modifier = Modifier.size(24.dp))
                 }
             }
         }
@@ -716,11 +799,7 @@ private fun NytheCompactTopBar(
                         ) {
                             Text(userInitials, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = scheme.onSurface)
                         }
-                        Box(
-                            Modifier.align(Alignment.BottomEnd).size(10.dp).clip(CircleShape)
-                                .background(scheme.background).padding(1.5.dp).clip(CircleShape)
-                                .background(if (isWebSession) scheme.primary else semantic.paused)
-                        )
+
                     }
                 }
             }

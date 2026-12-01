@@ -20,7 +20,7 @@ use crate::uniffi_records::{
 use nythe_domain::entities;
 use nythe_runtime::presenters;
 use nythe_runtime::skeleton;
-use nythe_runtime::store::AppStore;
+use nythe_runtime::store::{detached, AppStore};
 use nythe_runtime::workflows::{self, KeyValueStore};
 use nythe_security::backup_codec;
 use nythe_security::secure_store::validate_secure_store_key;
@@ -332,9 +332,7 @@ impl NytheAppEngine {
 
     pub fn passkey_register_begin(&self) -> PasskeyBeginRecord {
         let kv = self.kv();
-        self.store_guard()
-            .passkey_register_begin(kv.as_ref())
-            .into()
+        detached::passkey_register_begin(&self.store, kv.as_ref()).into()
     }
 
     pub fn passkey_register_finish(
@@ -406,7 +404,8 @@ impl NytheAppEngine {
 
     pub fn sync_server_defaults(&self) -> ActionOutcomeRecord {
         let kv = self.kv();
-        let out: ActionOutcomeRecord = self.store_guard().sync_server_defaults(kv.as_ref()).into();
+        let out: ActionOutcomeRecord =
+            detached::sync_server_defaults(&self.store, kv.as_ref()).into();
         self.publish_outcome(out)
     }
 
@@ -416,10 +415,9 @@ impl NytheAppEngine {
         params_json: String,
     ) -> ActionOutcomeRecord {
         let kv = self.kv();
-        let out: ActionOutcomeRecord = self
-            .store_guard()
-            .update_default_setting(kv.as_ref(), &action, &params_json)
-            .into();
+        let out: ActionOutcomeRecord =
+            detached::update_default_setting(&self.store, kv.as_ref(), &action, &params_json)
+                .into();
         self.publish_outcome(out)
     }
 
@@ -481,7 +479,7 @@ impl NytheAppEngine {
 
     pub fn refresh_aliases(&self) -> ActionOutcomeRecord {
         let kv = self.kv();
-        let out: ActionOutcomeRecord = self.store_guard().refresh_aliases(kv.as_ref()).into();
+        let out: ActionOutcomeRecord = detached::refresh_aliases(&self.store, kv.as_ref()).into();
         self.publish_outcome(out)
     }
 
@@ -505,19 +503,15 @@ impl NytheAppEngine {
 
     pub fn toggle_alias_enabled(&self, alias_id: String, enabled: bool) -> ActionOutcomeRecord {
         let kv = self.kv();
-        let out: ActionOutcomeRecord = self
-            .store_guard()
-            .toggle_alias_enabled(kv.as_ref(), &alias_id, enabled)
-            .into();
+        let out: ActionOutcomeRecord =
+            detached::toggle_alias_enabled(&self.store, kv.as_ref(), &alias_id, enabled).into();
         self.publish_outcome(out)
     }
 
     pub fn toggle_alias_pinned(&self, alias_id: String, pinned: bool) -> ActionOutcomeRecord {
         let kv = self.kv();
-        let out: ActionOutcomeRecord = self
-            .store_guard()
-            .toggle_alias_pinned(kv.as_ref(), &alias_id, pinned)
-            .into();
+        let out: ActionOutcomeRecord =
+            detached::toggle_alias_pinned(&self.store, kv.as_ref(), &alias_id, pinned).into();
         self.publish_outcome(out)
     }
 
@@ -544,19 +538,15 @@ impl NytheAppEngine {
 
     pub fn pause_alias(&self, alias_id: String, value: i32, unit: String) -> ActionOutcomeRecord {
         let kv = self.kv();
-        let out: ActionOutcomeRecord = self
-            .store_guard()
-            .pause_alias(kv.as_ref(), &alias_id, value, &unit)
-            .into();
+        let out: ActionOutcomeRecord =
+            detached::pause_alias(&self.store, kv.as_ref(), &alias_id, value, &unit).into();
         self.publish_outcome(out)
     }
 
     pub fn unpause_alias(&self, alias_id: String) -> ActionOutcomeRecord {
         let kv = self.kv();
-        let out: ActionOutcomeRecord = self
-            .store_guard()
-            .unpause_alias(kv.as_ref(), &alias_id)
-            .into();
+        let out: ActionOutcomeRecord =
+            detached::unpause_alias(&self.store, kv.as_ref(), &alias_id).into();
         self.publish_outcome(out)
     }
 
@@ -612,7 +602,7 @@ impl NytheAppEngine {
 
     pub fn fetch_recipients(&self) -> ActionOutcomeRecord {
         let kv = self.kv();
-        let out: ActionOutcomeRecord = self.store_guard().fetch_recipients(kv.as_ref()).into();
+        let out: ActionOutcomeRecord = detached::fetch_recipients(&self.store, kv.as_ref()).into();
         self.publish_outcome(out)
     }
 
@@ -705,7 +695,7 @@ impl NytheAppEngine {
 
     pub fn fetch_domains(&self) -> ActionOutcomeRecord {
         let kv = self.kv();
-        let out: ActionOutcomeRecord = self.store_guard().fetch_domains(kv.as_ref()).into();
+        let out: ActionOutcomeRecord = detached::fetch_domains(&self.store, kv.as_ref()).into();
         self.publish_outcome(out)
     }
 
@@ -776,7 +766,7 @@ impl NytheAppEngine {
 
     pub fn fetch_blocklist(&self) -> ActionOutcomeRecord {
         let kv = self.kv();
-        let out: ActionOutcomeRecord = self.store_guard().fetch_blocklist(kv.as_ref()).into();
+        let out: ActionOutcomeRecord = detached::fetch_blocklist(&self.store, kv.as_ref()).into();
         self.publish_outcome(out)
     }
 
@@ -810,7 +800,7 @@ impl NytheAppEngine {
 
     pub fn fetch_rules(&self) -> ActionOutcomeRecord {
         let kv = self.kv();
-        let out: ActionOutcomeRecord = self.store_guard().fetch_rules(kv.as_ref()).into();
+        let out: ActionOutcomeRecord = detached::fetch_rules(&self.store, kv.as_ref()).into();
         self.publish_outcome(out)
     }
 
@@ -880,61 +870,56 @@ impl NytheAppEngine {
 
     pub fn fetch_user_stats(&self) -> ActionOutcomeRecord {
         let kv = self.kv();
-        let out: ActionOutcomeRecord = self.store_guard().fetch_user_stats(kv.as_ref()).into();
+        let out: ActionOutcomeRecord = detached::fetch_user_stats(&self.store, kv.as_ref()).into();
         self.publish_outcome(out)
     }
 
     pub fn check_server_health(&self) -> ActionOutcomeRecord {
         let kv = self.kv();
-        let out: ActionOutcomeRecord = self.store_guard().check_server_health(kv.as_ref()).into();
+        let out: ActionOutcomeRecord =
+            detached::check_server_health(&self.store, kv.as_ref()).into();
         self.publish_outcome(out)
     }
 
     pub fn fetch_diagnostic_logs(&self) -> ActionOutcomeRecord {
         let kv = self.kv();
-        let out: ActionOutcomeRecord = self.store_guard().fetch_diagnostic_logs(kv.as_ref()).into();
+        let out: ActionOutcomeRecord =
+            detached::fetch_diagnostic_logs(&self.store, kv.as_ref()).into();
         self.publish_outcome(out)
     }
 
     pub fn fetch_bounce_log_file(&self, log_id: String) -> ActionOutcomeRecord {
         let kv = self.kv();
-        let out: ActionOutcomeRecord = self
-            .store_guard()
-            .fetch_bounce_log_file(kv.as_ref(), &log_id)
-            .into();
+        let out: ActionOutcomeRecord =
+            detached::fetch_bounce_log_file(&self.store, kv.as_ref(), &log_id).into();
         self.publish_outcome(out)
     }
 
     pub fn delete_all_diagnostic_logs(&self) -> ActionOutcomeRecord {
         let kv = self.kv();
-        let out: ActionOutcomeRecord = self
-            .store_guard()
-            .delete_all_diagnostic_logs(kv.as_ref())
-            .into();
+        let out: ActionOutcomeRecord =
+            detached::delete_all_diagnostic_logs(&self.store, kv.as_ref()).into();
         self.publish_outcome(out)
     }
 
     pub fn fetch_account_and_subscription(&self) -> ActionOutcomeRecord {
         let kv = self.kv();
-        let out: ActionOutcomeRecord = self
-            .store_guard()
-            .fetch_account_and_subscription(kv.as_ref())
-            .into();
+        let out: ActionOutcomeRecord =
+            detached::fetch_account_and_subscription(&self.store, kv.as_ref()).into();
         self.publish_outcome(out)
     }
 
     pub fn fetch_announcements(&self) -> ActionOutcomeRecord {
         let kv = self.kv();
-        let out: ActionOutcomeRecord = self.store_guard().fetch_announcements(kv.as_ref()).into();
+        let out: ActionOutcomeRecord =
+            detached::fetch_announcements(&self.store, kv.as_ref()).into();
         self.publish_outcome(out)
     }
 
     pub fn account_action(&self, action: String, params_json: String) -> ActionOutcomeRecord {
         let kv = self.kv();
-        let out: ActionOutcomeRecord = self
-            .store_guard()
-            .account_action(kv.as_ref(), &action, &params_json)
-            .into();
+        let out: ActionOutcomeRecord =
+            detached::account_action(&self.store, kv.as_ref(), &action, &params_json).into();
         self.publish_outcome(out)
     }
 
@@ -1032,7 +1017,8 @@ impl NytheAppEngine {
 
     pub fn export_aliases_csv(&self) -> ActionOutcomeRecord {
         let kv = self.kv();
-        let out: ActionOutcomeRecord = self.store_guard().export_aliases_csv(kv.as_ref()).into();
+        let out: ActionOutcomeRecord =
+            detached::export_aliases_csv(&self.store, kv.as_ref()).into();
         self.publish_outcome(out)
     }
 

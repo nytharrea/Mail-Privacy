@@ -178,13 +178,30 @@ fun AliasCard(
     if (!swipeEnabled || selectionMode || isDeleted) {
         Box(modifier.fillMaxWidth()) { rowBody() }
     } else {
-        val state = rememberSwipeToDismissBoxState(confirmValueChange = { target ->
-            when (target) {
-                SwipeToDismissBoxValue.StartToEnd -> { if (onTogglePinned != null) { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); onTogglePinned(!isPinned) }; false }
-                SwipeToDismissBoxValue.EndToStart -> { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); onToggleEnabled(!isEnabled); false }
-                SwipeToDismissBoxValue.Settled -> false
-            }
-        })
+        val currentPinned by rememberUpdatedState(isPinned)
+        val currentEnabled by rememberUpdatedState(isEnabled)
+        val currentOnTogglePinned by rememberUpdatedState(onTogglePinned)
+        val currentOnToggleEnabled by rememberUpdatedState(onToggleEnabled)
+        val state = rememberSwipeToDismissBoxState(
+            confirmValueChange = { target ->
+                when (target) {
+                    SwipeToDismissBoxValue.StartToEnd -> {
+                        currentOnTogglePinned?.let { cb ->
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            cb(!currentPinned)
+                        }
+                        false
+                    }
+                    SwipeToDismissBoxValue.EndToStart -> {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        currentOnToggleEnabled(!currentEnabled)
+                        false
+                    }
+                    SwipeToDismissBoxValue.Settled -> false
+                }
+            },
+            positionalThreshold = { totalDistance -> totalDistance * 0.28f }
+        )
         SwipeToDismissBox(
             state = state, modifier = modifier.fillMaxWidth().clip(cardShape),
             enableDismissFromStartToEnd = onTogglePinned != null, enableDismissFromEndToStart = true,

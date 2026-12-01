@@ -6,7 +6,10 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
@@ -72,8 +75,13 @@ class NytheViewModel(val prefs: SecurePrefsManager) : ViewModel() {
     private val _isQuickCreating = MutableStateFlow(false)
     val isQuickCreating: StateFlow<Boolean> = _isQuickCreating.asStateFlow()
 
-    private val _toastMessage = MutableStateFlow<String?>(null)
-    val toastMessage: StateFlow<String?> = _toastMessage.asStateFlow()
+    private val _toastEvents = MutableSharedFlow<String>(extraBufferCapacity = 8)
+    val toastEvents: SharedFlow<String> = _toastEvents.asSharedFlow()
+
+    private fun emitToast(message: String) {
+        val clean = message.trim()
+        if (clean.isNotEmpty()) _toastEvents.tryEmit(clean)
+    }
 
     private var refreshAllJob: Job? = null
     private var searchJob: Job? = null
@@ -129,9 +137,9 @@ class NytheViewModel(val prefs: SecurePrefsManager) : ViewModel() {
             openSheet(ActiveSheet.StepUpAuth(onStepUp()))
             return
         }
-        outcome.toast?.takeIf { it.isNotBlank() }?.let { _toastMessage.value = it }
+        outcome.toast?.takeIf { it.isNotBlank() }?.let(::emitToast)
         if (!outcome.ok && !silentError) {
-            outcome.error?.takeIf { it.isNotBlank() }?.let { _toastMessage.value = it }
+            outcome.error?.takeIf { it.isNotBlank() }?.let(::emitToast)
         }
     }
 
@@ -144,14 +152,15 @@ class NytheViewModel(val prefs: SecurePrefsManager) : ViewModel() {
     ) {
         viewModelScope.launch {
             if (showLoading) _isLoading.value = true
-            val outcome = withContext(Dispatchers.IO) { block() }
-            if (showLoading) _isLoading.value = false
+            val outcome = try {
+                withContext(Dispatchers.IO) { block() }
+            } finally {
+                if (showLoading) _isLoading.value = false
+            }
             applyOutcome(outcome, silentError = silentError, onStepUp = onStepUp)
             onDone(outcome)
         }
     }
-
-    fun clearToast() { _toastMessage.value = null }
 
     fun selectTab(tab: MainNavTab) {
         if (_selectedTab.value == tab && _activeSheet.value is ActiveSheet.None) return
@@ -215,7 +224,7 @@ class NytheViewModel(val prefs: SecurePrefsManager) : ViewModel() {
         val snap = _snapshot.value
         val plan = uniffiPlanSheetOpen(rustSheet, snap.isWebSession, snap.customDomains.isNotEmpty())
         if (!plan.allowed) {
-            plan.blockedToast?.let { _toastMessage.value = it }
+            plan.blockedToast?.let { emitToast(it) }
             return
         }
         _activeSheet.value = sheet
@@ -226,7 +235,7 @@ class NytheViewModel(val prefs: SecurePrefsManager) : ViewModel() {
             if (!outcome.ok) {
                 _activeSheet.value = ActiveSheet.None
                 _canGoBack.value = _selectedTab.value != MainNavTab.ALIASES
-                outcome.toast?.let { _toastMessage.value = it }
+                outcome.toast?.let { emitToast(it) }
                 return@launch
             }
             dispatchSyncActions(plan.syncActions)
@@ -340,12 +349,12 @@ class NytheViewModel(val prefs: SecurePrefsManager) : ViewModel() {
         viewModelScope.launch {
             val begin = withContext(Dispatchers.IO) { engine.passkeyRegisterBegin() }
             if (!begin.ok) {
-                _toastMessage.value = begin.error ?: "Could not start passkey registration"
+                emitToast(begin.error ?: "Could not start passkey registration")
                 return@launch
             }
             val created = PasskeyManager.createPasskeyCredential(activityContext, JSONObject(begin.optionsJson))
             val regJson = created.getOrElse { err ->
-                _toastMessage.value = err.message ?: "Passkey creation cancelled"
+                emitToast(err.message ?: "Passkey creation cancelled")
                 return@launch
             }
             val outcome = withContext(Dispatchers.IO) { engine.passkeyRegisterFinish(begin.ceremonyCookie, regJson) }
@@ -362,12 +371,12 @@ class NytheViewModel(val prefs: SecurePrefsManager) : ViewModel() {
         viewModelScope.launch {
             val begin = withContext(Dispatchers.IO) { engine.stepUpPasskeyBegin() }
             if (!begin.ok) {
-                _toastMessage.value = begin.error ?: "Could not start passkey verification"
+                emitToast(begin.error ?: "Could not start passkey verification")
                 return@launch
             }
             val assertion = PasskeyManager.requestPasskeyAssertion(activityContext, JSONObject(begin.optionsJson))
             val credJson = assertion.getOrElse { err ->
-                _toastMessage.value = err.message ?: "Passkey verification cancelled"
+                emitToast(err.message ?: "Passkey verification cancelled")
                 return@launch
             }
             val outcome = withContext(Dispatchers.IO) { engine.stepUpPasskeyFinish(begin.ceremonyCookie, credJson) }
@@ -395,8 +404,11 @@ class NytheViewModel(val prefs: SecurePrefsManager) : ViewModel() {
         refreshAllJob?.cancel()
         refreshAllJob = viewModelScope.launch {
             if (showIndicator) _isLoading.value = true
-            val aliasesRes = withContext(Dispatchers.IO) { engine.refreshAliases() }
-            if (showIndicator) _isLoading.value = false
+            val aliasesRes = try {
+                withContext(Dispatchers.IO) { engine.refreshAliases() }
+            } finally {
+                if (showIndicator) _isLoading.value = false
+            }
             applyOutcome(aliasesRes, silentError = !showIndicator)
 
             val defaultsRes = withContext(Dispatchers.IO) { engine.syncServerDefaults() }

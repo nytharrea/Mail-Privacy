@@ -8,6 +8,7 @@
 mod account;
 mod aliases;
 mod auth;
+pub mod detached;
 mod routing;
 
 #[cfg(test)]
@@ -673,8 +674,7 @@ impl AppStore {
     }
 
     #[cfg(feature = "network")]
-    pub(super) fn build_client(
-        &self,
+    pub(super) fn build_detached_client(
         store: &dyn KeyValueStore,
     ) -> Result<(nythe_network::NytheClient, String), String> {
         let bearer = read_str_or(store, KEY_BEARER_TOKEN, "");
@@ -690,8 +690,15 @@ impl AppStore {
     }
 
     #[cfg(feature = "network")]
-    pub(super) fn sync_rotation(
-        &self,
+    pub(super) fn build_public_client(
+        store: &dyn KeyValueStore,
+    ) -> Result<nythe_network::NytheClient, String> {
+        let base_url = normalize_api_base_url(&read_raw_str(store, KEY_BASE_URL));
+        nythe_network::NytheClient::new(&base_url, true).map_err(|e| e.to_string())
+    }
+
+    #[cfg(feature = "network")]
+    pub(super) fn sync_detached_rotation(
         store: &dyn KeyValueStore,
         client: &nythe_network::NytheClient,
         orig: &str,
@@ -702,6 +709,24 @@ impl AppStore {
                 let _ = store.put_string(KEY_BEARER_TOKEN, trimmed);
             }
         }
+    }
+
+    #[cfg(feature = "network")]
+    pub(super) fn build_client(
+        &self,
+        store: &dyn KeyValueStore,
+    ) -> Result<(nythe_network::NytheClient, String), String> {
+        Self::build_detached_client(store)
+    }
+
+    #[cfg(feature = "network")]
+    pub(super) fn sync_rotation(
+        &self,
+        store: &dyn KeyValueStore,
+        client: &nythe_network::NytheClient,
+        orig: &str,
+    ) {
+        Self::sync_detached_rotation(store, client, orig);
     }
 
     pub fn open_sheet_or_reason(&mut self, sheet: Sheet) -> Result<AppState, String> {

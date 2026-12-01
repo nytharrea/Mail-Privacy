@@ -14,7 +14,7 @@ pub fn build_expiry_iso_from_days(days: i32) -> Option<String> {
     }
     let target_days = current_utc_epoch_days() + (days as i64);
     let (y, m, d) = civil_from_days(target_days);
-    Some(format!("{:04}-{:02}-{:02}T23:59:59Z", y, m, d))
+    Some(format!("{:04}-{:02}-{:02}", y, m, d))
 }
 
 pub fn build_action_endpoint(
@@ -615,7 +615,7 @@ mod tests {
         assert!(build_expiry_iso_from_days(0).is_none());
         assert!(build_expiry_iso_from_days(-5).is_none());
         let iso = build_expiry_iso_from_days(7).unwrap();
-        assert!(iso.ends_with("T23:59:59Z"));
-        assert_eq!(iso.len(), 20);
+        assert_eq!(iso.matches('-').count(), 2);
+        assert_eq!(iso.len(), 10);
     }
 }

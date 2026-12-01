@@ -422,20 +422,41 @@ fun DiagnosticsBottomSheet(
 ) {
     val scheme = MaterialTheme.colorScheme
     val semantics = LocalNytheSemanticColors.current
+    val context = LocalContext.current
     var viewingRawBounce by remember { mutableStateOf<String?>(null) }
+    var checkingHealth by remember { mutableStateOf(false) }
+    LaunchedEffect(serverHealthStatus) { checkingHealth = false }
     val headerRows = remember(logIssuesEnabled, serverHealthStatus) {
         uniffiPresentDiagnosticsHeaderRows(logIssuesEnabled, serverHealthStatus)
     }
 
     NytheSheetScaffold("Diagnostics & Delivery Logs", onDismiss = onDismiss, trailingHeaderContent = {
-        IconButton(onClick = onRefreshLogs, modifier = Modifier.size(48.dp)) { Icon(NytheIcons.Refresh, "Refresh", tint = scheme.onSurfaceVariant) }
+        IconButton(
+            onClick = {
+                Toast.makeText(context, "Refreshing diagnostic logs...", Toast.LENGTH_SHORT).show()
+                onRefreshLogs()
+            },
+            modifier = Modifier.size(48.dp)
+        ) { Icon(NytheIcons.Refresh, "Refresh", tint = scheme.onSurfaceVariant) }
     }) {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             NytheSettingsGroupCard {
                 headerRows.forEachIndexed { idx, row ->
                     if (idx > 0) NytheGroupDivider()
-                    val displayRow = if (row.actionKey == "check_health" && row.trailingBadge.isNullOrBlank()) row.copy(trailingBadge = "Run Check") else row
-                    NytheSchemaRow(displayRow, onSwitchChange = { onToggleLogIssues(it) }, onClick = onCheckServerHealth)
+                    val displayRow = if (row.actionKey == "check_health") {
+                        row.copy(
+                            description = if (checkingHealth) "Checking /livez..." else row.description,
+                            trailingBadge = if (checkingHealth) "Checking..." else row.trailingBadge?.ifBlank { "Run Check" } ?: "Run Check"
+                        )
+                    } else row
+                    NytheSchemaRow(
+                        displayRow,
+                        onSwitchChange = { onToggleLogIssues(it) },
+                        onClick = {
+                            checkingHealth = true
+                            onCheckServerHealth()
+                        }
+                    )
                 }
             }
             if (logs.isNotEmpty()) {

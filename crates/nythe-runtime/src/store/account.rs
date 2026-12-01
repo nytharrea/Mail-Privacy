@@ -17,7 +17,7 @@ impl AppStore {
                 Ok(pair) => pair,
                 Err(err) => return self.err_outcome(err, Some(401), false, false),
             };
-            let res = client.execute_raw_json("GET", "/v1/stats", None);
+            let res = client.execute_raw_json("GET", "/v1/user/stats", None);
             self.sync_rotation(store, &client, &orig);
             match res {
                 Ok(val) => {
@@ -111,7 +111,7 @@ impl AppStore {
                 Ok(pair) => pair,
                 Err(err) => return self.err_outcome(err, Some(401), false, false),
             };
-            let path = format!("/v1/logs/{}/file", nythe_utils::encode_path_segment(log_id));
+            let path = format!("/v1/log/file/{}", nythe_utils::encode_path_segment(log_id));
             let res = client.execute_raw_json("GET", &path, None);
             self.sync_rotation(store, &client, &orig);
             match res {
@@ -196,7 +196,7 @@ impl AppStore {
                 }
                 Err(e) => return self.err_outcome(e.to_string(), e.error_code(), false, false),
             }
-            if let Ok(s) = client.execute_raw_json("GET", "/v1/subscription", None) {
+            if let Ok(s) = client.execute_raw_json("GET", "/v1/sub", None) {
                 self.sync_rotation(store, &client, &current_token);
                 if let Some(tok) = client.current_token() {
                     current_token = tok;

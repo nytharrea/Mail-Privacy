@@ -695,10 +695,10 @@ impl AppStore {
             };
             let clean = domain_param.trim();
             let path = if clean.is_empty() {
-                "/v1/aliases/wildcards".to_string()
+                "/v1/alias/wildcard-domain-info".to_string()
             } else {
                 format!(
-                    "/v1/aliases/wildcards?domain={}",
+                    "/v1/alias/wildcard-domain-info?domain={}",
                     nythe_utils::encode_path_segment(clean)
                 )
             };
