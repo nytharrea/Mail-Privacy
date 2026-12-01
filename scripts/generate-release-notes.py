@@ -420,6 +420,7 @@ def render_release_notes(
     lines.append("```bash")
     lines.append("sha256sum -c SHA256SUMS.txt --ignore-missing")
     lines.append(f"gh attestation verify app-arm64-v8a-release.apk --repo {repo}")
+    lines.append(f"gh attestation verify app-arm64-v8a-release.apk --repo {repo} --predicate-type https://spdx.dev/Document")
     lines.append("```")
     lines.append("")
     lines.append("</details>")

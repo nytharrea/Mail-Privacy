@@ -276,12 +276,29 @@ jobs:
           cat dist-apks/SHA256SUMS.txt
           echo "cert_sha256=${CERT_SHA256}" >> "${GITHUB_OUTPUT}"
 
+      - name: "Generate SPDX SBOM"
+        uses: anchore/sbom-action@v0
+        with:
+          path: .
+          format: spdx-json
+          output-file: dist-apks/nythe-${{ steps.meta.outputs.tag_name }}.spdx.json
+          upload-artifact: false
+          upload-release-assets: false
+
       - name: "Generate Artifact Attestation (Build Provenance)"
         uses: actions/attest@v4
         with:
           subject-path: |
             dist-apks/*.apk
             dist-apks/SHA256SUMS.txt
+
+      - name: "Generate SBOM Attestation"
+        uses: actions/attest@v4
+        with:
+          subject-path: |
+            dist-apks/*.apk
+            dist-apks/SHA256SUMS.txt
+          sbom-path: dist-apks/nythe-${{ steps.meta.outputs.tag_name }}.spdx.json
 
       - name: "Commit Version Bump (if bumped)"
         id: release_commit
@@ -362,15 +379,23 @@ jobs:
             CHANNEL_FLAGS+=(--latest)
           fi
 
+          SBOM_FILE="dist-apks/nythe-${TAG_NAME}.spdx.json"
           if gh release view "${TAG_NAME}" >/dev/null 2>&1; then
+            IS_IMMUTABLE="$(gh release view "${TAG_NAME}" --json isImmutable -q '.isImmutable' 2>/dev/null || echo "false")"
+            if [ "${IS_IMMUTABLE}" = "true" ]; then
+              echo "::error::Release ${TAG_NAME} is immutable and its assets cannot be modified. Select bump=patch/minor/major/auto to cut a new release."
+              exit 1
+            fi
             echo "Release ${TAG_NAME} already exists; updating assets and release notes."
-            gh release upload "${TAG_NAME}" dist-apks/*.apk dist-apks/SHA256SUMS.txt --clobber
+            gh release upload "${TAG_NAME}" dist-apks/*.apk dist-apks/SHA256SUMS.txt "${SBOM_FILE}" --clobber
             gh release edit "${TAG_NAME}" \
               --title "${RELEASE_TITLE}" \
               --notes-file "${RUNNER_TEMP}/release-notes.md" \
               "${CHANNEL_FLAGS[@]}"
           else
-            gh release create "${TAG_NAME}" dist-apks/*.apk dist-apks/SHA256SUMS.txt \
+            # gh release create creates a draft, uploads all assets, then publishes atomically
+            # so every APK, checksum file, and SPDX SBOM is sealed when Immutable Releases is enabled.
+            gh release create "${TAG_NAME}" dist-apks/*.apk dist-apks/SHA256SUMS.txt "${SBOM_FILE}" \
               --target "${COMMIT_SHA}" \
               --title "${RELEASE_TITLE}" \
               --notes-file "${RUNNER_TEMP}/release-notes.md" \
