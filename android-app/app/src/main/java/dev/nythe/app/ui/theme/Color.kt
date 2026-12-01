@@ -5,6 +5,7 @@ import dev.nythe.app.core.uniffi.uniffiAccentPaletteCatalog
 import dev.nythe.app.core.uniffi.uniffiAccentPaletteForAppIcon
 import dev.nythe.app.core.uniffi.uniffiAliasNoteColorCatalog
 import dev.nythe.app.core.uniffi.uniffiAppIconPaletteCatalog
+import dev.nythe.app.core.uniffi.uniffiNormalizeAccentPalette
 
 internal fun argbColor(argb: UInt): Color = Color(argb.toInt())
 
@@ -23,14 +24,8 @@ enum class NytheAccentPalette(val key: String) {
 
     companion object {
         fun fromKey(raw: String?): NytheAccentPalette {
-            val clean = raw?.trim()?.lowercase()
-            return when (clean) {
-                "nythe_blue", "nythe_crimson", "cobalt" -> NYTHE_BLUE
-                "ice_turquoise", "ice_turquoise_red" -> ICE_TURQUOISE
-                "iznik_night" -> IZNIK_NIGHT
-                "classic_carbon", "monochrome", "copper" -> CLASSIC_CARBON
-                else -> TURKISH_TURQUOISE
-            }
+            val canonical = uniffiNormalizeAccentPalette(raw.orEmpty())
+            return entries.firstOrNull { it.key == canonical } ?: TURKISH_TURQUOISE
         }
 
         fun forAppIcon(icon: NytheAppIcon): NytheAccentPalette =

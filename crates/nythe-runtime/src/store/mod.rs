@@ -111,6 +111,8 @@ pub struct AppSnapshot {
     pub defaults: AccountDefaults,
     pub theme: ThemePreferences,
     pub block_screenshots_enabled: bool,
+    pub alias_search_enabled: bool,
+    pub can_step_up_with_passkey: bool,
     pub filter: FilterSnapshot,
     pub aliases: Vec<Alias>,
     pub alias_page: AliasPage,
@@ -169,6 +171,7 @@ pub struct AppStore {
     defaults: AccountDefaults,
     theme: ThemePreferences,
     block_screenshots_enabled: bool,
+    alias_search_enabled: bool,
     filter: FilterSnapshot,
     aliases: Vec<Alias>,
     raw_stats_json: String,
@@ -199,6 +202,7 @@ impl Default for AppStore {
             defaults: AccountDefaults::default(),
             theme: ThemePreferences::default(),
             block_screenshots_enabled: true,
+            alias_search_enabled: false,
             filter: FilterSnapshot::default(),
             aliases: Vec::new(),
             raw_stats_json: String::new(),
@@ -290,6 +294,8 @@ impl AppStore {
             defaults: self.defaults.clone(),
             theme: self.theme.clone(),
             block_screenshots_enabled: self.block_screenshots_enabled,
+            alias_search_enabled: self.alias_search_enabled,
+            can_step_up_with_passkey: !self.passkeys.is_empty() || !self.user_account.has_password,
             filter: self.filter.clone(),
             aliases: self.aliases.clone(),
             alias_page,
@@ -406,6 +412,7 @@ impl AppStore {
 
         self.block_screenshots_enabled =
             read_bool_or(store, crate::workflows::KEY_BLOCK_SCREENSHOTS, true);
+        self.alias_search_enabled = read_bool_or(store, KEY_ALIAS_SEARCH_ENABLED, false);
         self.theme = ThemePreferences {
             dark_mode_mode: read_i32_or(store, KEY_DARK_MODE, 1),
             dynamic_color_enabled: read_bool_or(store, KEY_DYNAMIC_COLOR, false),
@@ -540,9 +547,14 @@ impl AppStore {
         }
         if let Some(v) = app_icon_key {
             let norm = normalize_app_icon(&v);
+            let coupled_accent = nythe_domain::theme::accent_palette_for_app_icon(&norm);
             self.theme.app_icon_key = norm.clone();
+            self.theme.dynamic_color_enabled = false;
+            self.theme.accent_palette_key = coupled_accent.to_string();
             if let Some(s) = store {
                 let _ = s.put_string(KEY_APP_ICON, &norm);
+                let _ = s.put_string(KEY_DYNAMIC_COLOR, "false");
+                let _ = s.put_string(KEY_ACCENT_PALETTE, coupled_accent);
             }
         }
         if let Some(v) = expressive_motion_enabled {
@@ -570,6 +582,22 @@ impl AppStore {
         if let Some(s) = store {
             let _ = s.put_string(
                 crate::workflows::KEY_BLOCK_SCREENSHOTS,
+                if enabled { "true" } else { "false" },
+            );
+        }
+        self.bump();
+        self.snapshot()
+    }
+
+    pub fn set_alias_search_enabled(
+        &mut self,
+        store: Option<&dyn KeyValueStore>,
+        enabled: bool,
+    ) -> AppSnapshot {
+        self.alias_search_enabled = enabled;
+        if let Some(s) = store {
+            let _ = s.put_string(
+                KEY_ALIAS_SEARCH_ENABLED,
                 if enabled { "true" } else { "false" },
             );
         }

@@ -244,6 +244,15 @@ impl NytheAppEngine {
         self.publish_snapshot(snap)
     }
 
+    pub fn set_alias_search_enabled(&self, enabled: bool) -> AppSnapshotRecord {
+        let kv = self.kv();
+        let snap: AppSnapshotRecord = self
+            .store_guard()
+            .set_alias_search_enabled(Some(kv.as_ref()), enabled)
+            .into();
+        self.publish_snapshot(snap)
+    }
+
     #[allow(clippy::too_many_arguments)]
     pub fn update_theme_pref(
         &self,
@@ -1134,6 +1143,16 @@ pub fn uniffi_fail_closed_vault_lock_state() -> VaultLockStateRecord {
 #[uniffi::export]
 pub fn uniffi_resolve_dark_mode(mode: i32, system_is_dark: bool) -> bool {
     workflows::resolve_dark_mode(mode, system_is_dark)
+}
+
+#[uniffi::export]
+pub fn uniffi_default_access_key_expiry_days() -> i32 {
+    365
+}
+
+#[uniffi::export]
+pub fn uniffi_is_web_only_route(route: Route) -> bool {
+    matches!(route, Route::Recipients | Route::Rules)
 }
 
 #[uniffi::export]

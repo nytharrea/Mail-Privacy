@@ -39,9 +39,15 @@ use nythe_core::uniffi_ui::{
 };
 
 fn sample_alias(id: &str, name: &str, enabled: bool, wildcard: bool) -> AliasDetailRecord {
+    let (local_part, domain_part) = name
+        .split_once('@')
+        .map(|(l, d)| (l.to_string(), d.to_string()))
+        .unwrap_or_else(|| (name.to_string(), "mailx.net".to_string()));
     AliasDetailRecord {
         id: id.into(),
         name: name.into(),
+        local_part,
+        domain_part,
         description: "Finance".into(),
         recipients: "ops@nythe.dev".into(),
         from_name: String::new(),

@@ -494,13 +494,20 @@ class NytheViewModel(val prefs: SecurePrefsManager) : ViewModel() {
     fun updateAccentPalette(palette: NytheAccentPalette) = updateTheme(dynamicColor = false, accentPalette = palette.key)
     fun updateAliasNoteColor(color: dev.nythe.app.ui.theme.NytheAliasNoteColor) = updateTheme(aliasNoteColor = color.key)
     fun updateAppIcon(icon: dev.nythe.app.ui.theme.NytheAppIcon) =
-        updateTheme(dynamicColor = false, accentPalette = NytheAccentPalette.forAppIcon(icon).key, appIcon = icon.key)
+        updateTheme(appIcon = icon.key)
     fun toggleExpressiveMotion(enabled: Boolean) = updateTheme(expressiveMotion = enabled)
     fun toggleReducedMotion(enabled: Boolean) = updateTheme(reducedMotion = enabled)
 
     fun updateBlockScreenshots(enabled: Boolean) {
         viewModelScope.launch {
             val snap = withContext(Dispatchers.IO) { engine.setBlockScreenshots(enabled) }
+            applySnapshot(snap)
+        }
+    }
+
+    fun updateAliasSearchEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            val snap = withContext(Dispatchers.IO) { engine.setAliasSearchEnabled(enabled) }
             applySnapshot(snap)
         }
     }
@@ -628,7 +635,7 @@ class NytheViewModel(val prefs: SecurePrefsManager) : ViewModel() {
     fun initiateTotpSetup() = runEngine { engine.initiateTotp() }
     fun confirmTotpSetup(otp: String) = runEngine { engine.confirmTotp(otp) }
     fun disableTotp(otp: String) = runEngine { engine.disableTotp(otp) }
-    fun createAccessKey(name: String, expiresDays: Int?) = runEngine { engine.createAccessKey(name, expiresDays ?: 365) }
+    fun createAccessKey(name: String, expiresDays: Int?) = runEngine { engine.createAccessKey(name, expiresDays ?: uniffiDefaultAccessKeyExpiryDays()) }
     fun clearNewlyCreatedAccessKeyToken() {
         viewModelScope.launch {
             val snap = withContext(Dispatchers.IO) { engine.clearNewlyCreatedAccessKeyToken() }

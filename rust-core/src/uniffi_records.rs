@@ -95,6 +95,8 @@ impl From<backup_codec::BackupRestorePlan> for BackupRestorePlanRecord {
 pub struct AliasDetailRecord {
     pub id: String,
     pub name: String,
+    pub local_part: String,
+    pub domain_part: String,
     pub description: String,
     pub recipients: String,
     pub from_name: String,
@@ -125,9 +127,15 @@ impl From<models::Alias> for AliasDetailRecord {
             }
             _ => String::new(),
         };
+        let (local_part, domain_part) = match a.name.split_once('@') {
+            Some((local, domain)) => (local.to_string(), domain.to_string()),
+            None => (a.name.clone(), "mailx.net".to_string()),
+        };
         Self {
             id: a.id,
             name: a.name,
+            local_part,
+            domain_part,
             description: a.description,
             recipients: a.recipients,
             from_name: a.from_name,
@@ -781,6 +789,8 @@ pub struct AppSnapshotRecord {
     pub defaults: AccountDefaultsRecord,
     pub theme: ThemePreferencesRecord,
     pub block_screenshots_enabled: bool,
+    pub alias_search_enabled: bool,
+    pub can_step_up_with_passkey: bool,
     pub filter: FilterSnapshotRecord,
     pub aliases: Vec<AliasDetailRecord>,
     pub alias_page: AliasPage,
@@ -813,6 +823,8 @@ impl From<store::AppSnapshot> for AppSnapshotRecord {
             defaults: s.defaults.into(),
             theme: s.theme.into(),
             block_screenshots_enabled: s.block_screenshots_enabled,
+            alias_search_enabled: s.alias_search_enabled,
+            can_step_up_with_passkey: s.can_step_up_with_passkey,
             filter: s.filter.into(),
             aliases: s.aliases.into_iter().map(AliasDetailRecord::from).collect(),
             alias_page: s.alias_page.into(),

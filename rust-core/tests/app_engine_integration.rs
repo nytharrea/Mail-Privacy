@@ -473,6 +473,8 @@ fn chip_counts_rule_templates_and_password_progress_work() {
     let sample = vec![AliasDetailRecord {
         id: "a1".into(),
         name: "shop.amazon@mailx.net".into(),
+        local_part: "shop.amazon".into(),
+        domain_part: "mailx.net".into(),
         description: "Amazon orders".into(),
         recipients: "me@example.com".into(),
         from_name: String::new(),

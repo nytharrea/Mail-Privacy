@@ -31,8 +31,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.nythe.app.core.uniffi.*
 import dev.nythe.app.ui.model.UiAlias
-import dev.nythe.app.ui.model.domainPart
-import dev.nythe.app.ui.model.localPart
 import dev.nythe.app.ui.theme.*
 import kotlinx.coroutines.delay
 

@@ -34,8 +34,6 @@ typealias DefaultsUiState = AccountDefaultsRecord
 typealias FilterUiState = FilterSnapshotRecord
 typealias ThemeUiState = ThemePreferencesRecord
 
-val UiAlias.localPart: String get() = name.substringBefore("@")
-val UiAlias.domainPart: String get() = name.substringAfter("@", "mailx.net")
 val UiBlocklistItem.type: String get() = itemType
 val UiRuleCondition.type: String get() = conditionType
 val UiRuleCondition.match: String get() = matchType

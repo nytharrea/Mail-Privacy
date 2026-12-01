@@ -53,7 +53,9 @@ import dev.nythe.app.core.SecurePrefsManager
 import dev.nythe.app.core.uniffi.SessionCapability
 import dev.nythe.app.core.uniffi.uniffiActiveStandardAliasNames
 import dev.nythe.app.core.uniffi.uniffiDeriveUserInitials
+import dev.nythe.app.core.uniffi.uniffiIsWebOnlyRoute
 import dev.nythe.app.core.uniffi.uniffiParseIncomingLaunchIntent
+import dev.nythe.app.core.uniffi.uniffiResolveDarkMode
 import dev.nythe.app.core.uniffi.uniffiPresentCommandHub
 import dev.nythe.app.core.uniffi.uniffiSplashChoreography
 import dev.nythe.app.service.AliasSearchIndex
@@ -169,7 +171,7 @@ class MainActivity : FragmentActivity() {
             val snap by vm.snapshot.collectAsStateWithLifecycle()
             val theme = snap.theme
             val activeIcon = theme.appIcon
-            val useDark = when (theme.darkModeMode) { 1 -> true; 0 -> false; else -> isSystemInDarkTheme() }
+            val isDark = uniffiResolveDarkMode(snap.theme.darkModeMode, isSystemInDarkTheme())
 
             LaunchedEffect(snap.blockScreenshotsEnabled) {
                 if (snap.blockScreenshotsEnabled) {
@@ -311,8 +313,7 @@ fun NytheAppScreen(
     val reducedMotion = LocalReducedMotion.current
     var showBackupDialog by remember { mutableStateOf(false) }
     var quickNoteAliasName by remember { mutableStateOf<String?>(null) }
-    val durablePrefs by vm.prefs.dataFlow.collectAsStateWithLifecycle(initialValue = null)
-    val aliasSearchEnabled = durablePrefs?.optBoolean("alias_search_enabled", false) ?: false
+
     val localScope = rememberCoroutineScope()
 
     val snap by vm.snapshot.collectAsStateWithLifecycle()
@@ -325,6 +326,7 @@ fun NytheAppScreen(
     val currentActiveSheet by rememberUpdatedState(activeSheet)
 
     val isWebSession = snap.shell.capability == SessionCapability.FULL_WEB
+    val aliasSearchEnabled = snap.aliasSearchEnabled
     val aliases = snap.aliases
     val defaults = snap.defaults
     val dnsChecks = remember(snap.dnsChecks) { snap.dnsChecks.associate { it.domainId to it.checks } }
@@ -518,7 +520,7 @@ fun NytheAppScreen(
                         blockScreenshotsEnabled = snap.blockScreenshotsEnabled,
                         onToggleBlockScreenshots = vm::updateBlockScreenshots,
                         aliasSearchEnabled = aliasSearchEnabled,
-                        onToggleAliasSearch = { en -> localScope.launch { runCatching { vm.prefs.writeValuesAndPersist(mapOf("alias_search_enabled" to en)) }; if (!en) AliasSearchIndex.clear(context) } },
+                        onToggleAliasSearch = { en -> vm.updateAliasSearchEnabled(en); if (!en) localScope.launch { AliasSearchIndex.clear(context) } },
                         onOpenBackupDialog = { showBackupDialog = true },
                         onRequestLogout = { vm.openSheet(ActiveSheet.ConfirmLogout) }
                     )
@@ -573,7 +575,7 @@ fun NytheAppScreen(
             vm::requestAccountDeletion, vm::confirmAccountDeletion
         )
         is ActiveSheet.StepUpAuth -> StepUpAuthBottomSheet(
-            sheet.action, snap.userAccount.hasPassword, snap.passkeys.isNotEmpty() || !snap.userAccount.hasPassword,
+            sheet.action, snap.userAccount.hasPassword, snap.canStepUpWithPasskey,
             { vm.performStepUpWithPassword(it, sheet.action) }, { vm.performStepUpWithPasskey(it, sheet.action) }, vm::closeSheet
         )
         ActiveSheet.DiagnosticsSheet -> DiagnosticsBottomSheet(
@@ -665,7 +667,7 @@ private fun NytheFloatingDockBottomBar(
             ) {
                 MainNavTab.entries.forEach { tab ->
                     val selected = currentTab == tab
-                    val locked = !isWebSession && (tab == MainNavTab.RECIPIENTS || tab == MainNavTab.RULES)
+                    val locked = !isWebSession && uniffiIsWebOnlyRoute(tab.toRoute())
                     val anim = if (reducedMotion) snap<Color>() else tween(140)
                     val tint by animateColorAsState(
                         when {

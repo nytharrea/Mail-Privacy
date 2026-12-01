@@ -630,6 +630,11 @@ pub fn uniffi_default_alias_format_options() -> Vec<LabeledOptionRecord> {
 }
 
 #[uniffi::export]
+pub fn uniffi_normalize_accent_palette(raw: String) -> String {
+    theme::normalize_accent_palette(&raw).to_string()
+}
+
+#[uniffi::export]
 pub fn uniffi_accent_palette_for_app_icon(icon_key: String) -> String {
     theme::accent_palette_for_app_icon(&icon_key).to_string()
 }
