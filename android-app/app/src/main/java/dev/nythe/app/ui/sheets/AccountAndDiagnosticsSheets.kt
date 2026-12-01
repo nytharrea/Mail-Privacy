@@ -11,7 +11,11 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -102,7 +106,20 @@ fun AccountBottomSheet(
                 }
                 schema.subValidUntilLine?.let { Text(it, fontSize = 12.5.sp, color = scheme.onSurfaceVariant) }
                 schema.primaryEmailLine?.let { Text(it, fontSize = 12.5.sp, color = scheme.onSurface) }
-                schema.accountIdLine?.let { SelectionContainer { Text(it, fontSize = 12.sp, fontFamily = FontFamily.Monospace, color = scheme.onSurfaceVariant) } }
+                schema.accountIdLine?.let { line ->
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        SelectionContainer(Modifier.weight(1f)) { Text(line, fontSize = 12.sp, fontFamily = FontFamily.Monospace, color = scheme.onSurfaceVariant) }
+                        Surface(
+                            shape = RoundedCornerShape(9.dp),
+                            color = scheme.surfaceContainerHigh,
+                            modifier = Modifier.clip(RoundedCornerShape(9.dp)).clickable {
+                                copyToClipboard(context, "Nythe Account ID", userAccount.id.ifBlank { line }, "Account ID copied")
+                            }
+                        ) {
+                            Text("Copy ID", fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, color = scheme.primary, modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp))
+                        }
+                    }
+                }
             }
 
             if (!userAccount.isActive) {
@@ -270,9 +287,23 @@ fun AccountBottomSheet(
 
     if (showChangePassword) {
         var oldPw by remember { mutableStateOf("") }; var newPw by remember { mutableStateOf("") }
-        NytheModernDialog("Change Password", "Enter your current password and choose a strong new password (12+ characters).", NytheIcons.Lock, confirmText = "Update Password", confirmEnabled = uniffiCanSubmitPasswordChange(oldPw, newPw), onConfirm = { showChangePassword = false; onChangePassword(oldPw, newPw) }, onDismiss = { showChangePassword = false }) {
+        val pwEval = remember(newPw) { uniffiEvaluatePasswordLength(newPw, 12u) }
+        NytheModernDialog("Change Password", "Enter your current password and choose a strong new password (12+ characters).", NytheIcons.Lock, confirmText = "Update", confirmEnabled = uniffiCanSubmitPasswordChange(oldPw, newPw), onConfirm = { showChangePassword = false; onChangePassword(oldPw, newPw) }, onDismiss = { showChangePassword = false }) {
             NytheInputField(oldPw, { oldPw = it }, label = "Current Password", isPassword = true)
             NytheInputField(newPw, { newPw = it }, label = "New Password (12+ chars)", isPassword = true)
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                LinearProgressIndicator(
+                    progress = { pwEval.progress },
+                    color = if (pwEval.meetsMinimum) scheme.primary else scheme.secondary,
+                    trackColor = scheme.surfaceContainerHigh,
+                    modifier = Modifier.weight(1f).height(4.dp)
+                )
+                Text(
+                    if (pwEval.meetsMinimum) "${pwEval.length}/${pwEval.minLen} ✓" else "${pwEval.length}/${pwEval.minLen}",
+                    fontSize = 11.sp, fontFamily = FontFamily.Monospace,
+                    color = if (pwEval.meetsMinimum) scheme.primary else scheme.onSurfaceVariant
+                )
+            }
         }
     }
     if (showChangeEmail) {
@@ -285,19 +316,27 @@ fun AccountBottomSheet(
     if (showCreateKey) {
         val expiryOptions = remember { uniffiAccessKeyExpiryOptions().map { it.code to it.label } }
         var keyName by remember { mutableStateOf("") }; var nameError by remember { mutableStateOf(false) }
-        var selectedExpiryDays by remember { mutableIntStateOf(365) }; var showExpiryPicker by remember { mutableStateOf(false) }
-        val selectedLabel = expiryOptions.firstOrNull { it.first == selectedExpiryDays }?.second ?: "1 year"
-        NytheModernDialog("New Access Key", "Create a scoped API Access Key for your account.", NytheIcons.KeyRound, confirmText = "Create Access Key", onConfirm = {
+        var selectedExpiryDays by remember { mutableIntStateOf(365) }
+        NytheModernDialog("New Access Key", "Create a scoped API Access Key for your account.", NytheIcons.KeyRound, confirmText = "Create Key", onConfirm = {
             if (keyName.trim().isEmpty()) nameError = true else { showCreateKey = false; onCreateAccessKey(keyName.trim(), selectedExpiryDays) }
         }, onDismiss = { showCreateKey = false }) {
-            NytheInputField(keyName, { keyName = it; if (it.isNotBlank()) nameError = false }, label = "Key Name", placeholder = "e.g. Android Phone, CLI", isError = nameError)
+            NytheInputField(keyName, { keyName = it; if (it.isNotBlank()) nameError = false }, label = "Key Name", placeholder = "e.g. Work Laptop, CLI", isError = nameError)
             if (nameError) Text("Key name is required", fontSize = 12.sp, color = scheme.error)
-            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                expiryOptions.forEach { (days, label) -> FilterChip(selectedExpiryDays == days, { selectedExpiryDays = days }, shape = RoundedCornerShape(9.dp), label = { Text(label, fontSize = 12.sp) }) }
+            @OptIn(ExperimentalLayoutApi::class)
+            FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                expiryOptions.forEach { (days, label) ->
+                    val selected = selectedExpiryDays == days
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = if (selected) scheme.primary.copy(alpha = 0.16f) else scheme.surfaceContainerHigh,
+                        border = if (selected) BorderStroke(1.dp, scheme.primary) else null,
+                        modifier = Modifier.clip(RoundedCornerShape(10.dp)).clickable { selectedExpiryDays = days }
+                    ) {
+                        Text(label, fontSize = 12.sp, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium, color = if (selected) scheme.primary else scheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp))
+                    }
+                }
             }
-            NythePickerRow("Selected duration: $selectedLabel") { showExpiryPicker = true }
         }
-        if (showExpiryPicker) NytheOptionPickerDialog("Key Expiration", "Access Keys automatically expire after the selected period.", expiryOptions, selectedExpiryDays, { selectedExpiryDays = it; showExpiryPicker = false }, { showExpiryPicker = false })
     }
     deletingAccessKey?.let { key ->
         NytheModernDialog("Delete Access Key", key.deletePrompt, NytheIcons.Trash2, scheme.error, "Delete", isDestructive = true, onConfirm = { val id = key.id; deletingAccessKey = null; onDeleteAccessKey(id) }, onDismiss = { deletingAccessKey = null }) {}
@@ -317,6 +356,19 @@ fun AccountBottomSheet(
     if (showImportCsv) {
         var csvInput by remember { mutableStateOf("") }
         NytheModernDialog("Import Aliases from CSV", "Paste CSV lines: alias,description,enabled,recipients", NytheIcons.Upload, confirmText = "Import", confirmEnabled = csvInput.isNotBlank(), onConfirm = { val c = csvInput; showImportCsv = false; onImportAliasesCsv(c) }, onDismiss = { showImportCsv = false }) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = scheme.primary.copy(alpha = 0.16f),
+                    border = BorderStroke(0.75.dp, scheme.primary.copy(alpha = 0.7f)),
+                    modifier = Modifier.clip(RoundedCornerShape(10.dp)).clickable {
+                        val clip = (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).primaryClip?.getItemAt(0)?.coerceToText(context)?.toString()?.trim().orEmpty()
+                        if (clip.isNotEmpty()) csvInput = clip
+                    }
+                ) {
+                    Text("Paste CSV", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = scheme.primary, modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp))
+                }
+            }
             NytheInputField(csvInput, { csvInput = it }, placeholder = "alias,description,enabled,recipients\nshop@mydomain.com,Shopping,true,me@proton.me", singleLine = false, minLines = 5, maxLines = 9)
         }
     }
@@ -383,7 +435,8 @@ fun DiagnosticsBottomSheet(
             NytheSettingsGroupCard {
                 headerRows.forEachIndexed { idx, row ->
                     if (idx > 0) NytheGroupDivider()
-                    NytheSchemaRow(row, onSwitchChange = { onToggleLogIssues(it) }, onClick = onCheckServerHealth)
+                    val displayRow = if (row.actionKey == "check_health" && row.trailingBadge.isNullOrBlank()) row.copy(trailingBadge = "Run Check") else row
+                    NytheSchemaRow(displayRow, onSwitchChange = { onToggleLogIssues(it) }, onClick = onCheckServerHealth)
                 }
             }
             if (logs.isNotEmpty()) {
@@ -466,10 +519,17 @@ fun TrackersReportBottomSheet(initialUrl: String = "", onDismiss: () -> Unit) {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text("Paste a 'View report' link (or #fragment) from any forwarded email.", fontSize = 12.5.sp, color = scheme.onSurfaceVariant)
             NytheInputField(inputUrlOrHash, { inputUrlOrHash = it; decode(it) }, label = "Trackers Report URL or #fragment", placeholder = "https://relay.example/trackers-report#eyJuI...", trailingIcon = {
-                IconButton(onClick = {
-                    val clip = (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).primaryClip?.getItemAt(0)?.coerceToText(context)?.toString()?.trim().orEmpty()
-                    if (clip.isNotEmpty()) { inputUrlOrHash = clip; decode(clip) }
-                }, modifier = Modifier.size(48.dp)) { Icon(NytheIcons.Paste, "Paste") }
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = scheme.primary.copy(alpha = 0.16f),
+                    border = BorderStroke(0.75.dp, scheme.primary.copy(alpha = 0.7f)),
+                    modifier = Modifier.padding(end = 6.dp).clip(RoundedCornerShape(10.dp)).clickable {
+                        val clip = (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).primaryClip?.getItemAt(0)?.coerceToText(context)?.toString()?.trim().orEmpty()
+                        if (clip.isNotEmpty()) { inputUrlOrHash = clip; decode(clip) }
+                    }
+                ) {
+                    Text("Paste", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = scheme.primary, modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp))
+                }
             })
             val res = report
             if (res != null && !res.ok) {

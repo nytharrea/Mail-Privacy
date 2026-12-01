@@ -10,6 +10,8 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -175,7 +177,11 @@ fun SettingsTab(
         item(key = "settings_footer") {
             Column(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 6.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text("Nythe · Independent open-source email alias client", style = MaterialTheme.typography.labelMedium, color = scheme.onSurfaceVariant, textAlign = TextAlign.Center)
-                Text(schema.footerLine, style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant, textAlign = TextAlign.Center)
+                val cleanFooter = remember(schema.footerLine) {
+                    val trimmed = schema.footerLine.trim().trimEnd('·').trim()
+                    if (trimmed.contains("v${dev.nythe.app.BuildConfig.VERSION_NAME}")) trimmed else "$trimmed · v${dev.nythe.app.BuildConfig.VERSION_NAME}"
+                }
+                Text(cleanFooter, style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant, textAlign = TextAlign.Center)
             }
         }
     }
@@ -307,9 +313,9 @@ private fun AppearanceStudioBottomSheet(
                     NythePillBadge("Active", scheme.primaryContainer, scheme.onPrimaryContainer)
                 }
                 Surface(
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(16.dp),
                     color = scheme.surfaceContainerLow,
-                    border = androidx.compose.foundation.BorderStroke(0.75.dp, scheme.outlineVariant.copy(alpha = 0.7f)),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, scheme.outlineVariant.copy(alpha = 0.5f)),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Row(
@@ -317,23 +323,23 @@ private fun AppearanceStudioBottomSheet(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Box(Modifier.size(8.dp).clip(CircleShape).background(semantics.statusActive))
+                        Box(Modifier.width(3.5.dp).height(32.dp).clip(RoundedCornerShape(2.dp)).background(semantics.statusActive))
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Text(
                                 buildAnnotatedString {
                                     withStyle(SpanStyle(scheme.onSurface, 13.5.sp, FontWeight.SemiBold, fontFamily = FontFamily.Monospace)) { append("flight.booking") }
-                                    withStyle(SpanStyle(scheme.primary.copy(alpha = 0.88f), 12.5.sp, FontWeight.Medium, fontFamily = FontFamily.Monospace)) { append("@nythe.net") }
+                                    withStyle(SpanStyle(scheme.primary.copy(alpha = 0.72f), 12.5.sp, FontWeight.Normal, fontFamily = FontFamily.Monospace)) { append("@nythe.net") }
                                 },
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
-                            Surface(shape = RoundedCornerShape(6.dp), color = noteTint.copy(alpha = 0.16f)) {
-                                Text("Travel · ${currentNote.label} note", fontSize = 11.5.sp, fontWeight = FontWeight.Medium, color = noteTint, modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp))
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Box(Modifier.size(6.dp).clip(CircleShape).background(noteTint))
+                                Text("Travel · ${currentNote.label} note · 14 fwd", fontSize = 11.5.sp, color = scheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                         }
-                        Text("14", style = NytheMonoCounterStyle, color = scheme.onSurfaceVariant)
                         Box(
-                            Modifier.size(32.dp).clip(CircleShape).background(scheme.primaryContainer.copy(alpha = 0.45f)),
+                            Modifier.size(36.dp).clip(RoundedCornerShape(11.dp)).background(scheme.surfaceContainerHigh),
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(NytheIcons.Copy, null, tint = scheme.primary, modifier = Modifier.size(16.dp))
@@ -407,22 +413,26 @@ private fun AppearanceStudioBottomSheet(
                     Text("Signature Palette", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = scheme.onSurface)
                     NythePillBadge(activeAccentLabel, scheme.primaryContainer, scheme.onPrimaryContainer)
                 }
-                Row(
-                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                @OptIn(ExperimentalLayoutApi::class)
+                FlowRow(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     NytheAccentPalette.entries.forEach { opt ->
                         val selected = !themeState.dynamicColorEnabled && opt == themeState.accentPalette
                         val swatchColor = paletteSwatches[opt] ?: scheme.primary
-                        FilterChip(
-                            selected = selected,
-                            onClick = { onUpdateAccentPalette(opt) },
-                            shape = RoundedCornerShape(10.dp),
-                            leadingIcon = {
-                                Box(Modifier.size(10.dp).clip(CircleShape).background(swatchColor))
-                            },
-                            label = { Text(opt.label, fontSize = 12.sp, maxLines = 1) }
-                        )
+                        Surface(
+                            shape = CircleShape,
+                            color = if (selected) scheme.primary.copy(alpha = 0.16f) else scheme.surfaceContainerLow,
+                            border = if (selected) androidx.compose.foundation.BorderStroke(1.dp, scheme.primary) else null,
+                            modifier = Modifier.clip(CircleShape).clickable { onUpdateAccentPalette(opt) }
+                        ) {
+                            Row(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                                Box(Modifier.size(9.dp).clip(CircleShape).background(swatchColor))
+                                Text(opt.label, fontSize = 12.sp, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium, color = if (selected) scheme.primary else scheme.onSurfaceVariant, maxLines = 1)
+                            }
+                        }
                     }
                 }
             }

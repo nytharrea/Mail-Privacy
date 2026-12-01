@@ -1,6 +1,9 @@
 package dev.nythe.app.ui.screens
 
+import android.content.ClipboardManager
+import android.content.Context
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -149,9 +152,22 @@ fun RecipientsTab(
                             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                                 StatusPill(if (rec.isActive) "Verified" else "Unverified", if (rec.isActive) semantics.forwarded else scheme.error)
                                 if (card.isDefault) StatusPill("Default", scheme.primary)
-                                card.pgpBadge?.let { StatusPill(it, resolveSchemaToneColor(card.pgpBadgeTone)) }
+                                if (card.pgpBadge != null) {
+                                    StatusPill(card.pgpBadge, resolveSchemaToneColor(card.pgpBadgeTone))
+                                } else {
+                                    Surface(
+                                        shape = RoundedCornerShape(8.dp),
+                                        color = scheme.primary.copy(alpha = 0.14f),
+                                        border = BorderStroke(0.75.dp, scheme.primary.copy(alpha = 0.6f)),
+                                        modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { pgpEditingRecipient = rec }
+                                    ) {
+                                        Text("+ PGP Key", fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, color = scheme.primary, modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp))
+                                    }
+                                }
                             }
-                            Icon(if (isExpanded) NytheIcons.ChevronUp else NytheIcons.ChevronDown, "Expand details", tint = scheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
+                            if (!rec.isActive || rec.hasPgpKey) {
+                                Icon(if (isExpanded) NytheIcons.ChevronUp else NytheIcons.ChevronDown, "Expand details", tint = scheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
+                            }
                         }
 
                         AnimatedVisibility(visible = isExpanded) {
@@ -191,7 +207,7 @@ fun RecipientsTab(
                 }
             }
         } else {
-            item(key = "custom_domains_header") { NytheSectionHeader("Custom Domains", countBadge = customDomains.size, actionText = "New Domain") { showAddDomain = true } }
+            item(key = "custom_domains_header") { NytheSectionHeader("Custom Domains", countBadge = customDomains.size, actionText = if (customDomains.isNotEmpty()) "New Domain" else null) { showAddDomain = true } }
             if (customDomains.isEmpty()) {
                 item(key = "custom_domains_empty") { EmptyStateBox(NytheIcons.Globe, "No custom domains yet", "Add your own domain and verify TXT, MX, SPF, and DKIM records to use custom aliases.", "Add Custom Domain") { showAddDomain = true } }
             } else {
@@ -236,16 +252,7 @@ fun RecipientsTab(
             }
         }
 
-        item(key = "recipients_footer_info") {
-            Column(Modifier.fillMaxWidth().padding(top = 6.dp)) {
-                HorizontalDivider(thickness = 0.75.dp, color = scheme.outlineVariant.copy(alpha = 0.5f))
-                Row(Modifier.fillMaxWidth().padding(vertical = 12.dp).alpha(0.85f), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(NytheIcons.Info, "Info", tint = scheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(12.dp))
-                    Text(screen.footerSummary, fontSize = 12.5.sp, color = scheme.onSurfaceVariant)
-                }
-            }
-        }
+
     }
 
     if (showAddRecipient) {
@@ -264,6 +271,19 @@ fun RecipientsTab(
         var pgpText by remember(rec) { mutableStateOf(rec.pgpKey) }
         val banner = remember(pgpText) { if (pgpText.isNotBlank()) uniffiPresentPgpSummary(uniffiInspectPgpKey(pgpText)) else null }
         NytheModernDialog("OpenPGP Public Key", "Paste your ASCII-armored PGP public key for ${rec.email}:", NytheIcons.Key, semantics.forwarded, "Save Key", onConfirm = { val clean = pgpText.trim(); pgpEditingRecipient = null; onUpdateRecipientPgp(rec, clean, clean.isNotEmpty(), rec.pgpInline) }, onDismiss = { pgpEditingRecipient = null }, extraDismissAction = if (rec.hasPgpKey) { { TextButton(onClick = { pgpEditingRecipient = null; onUpdateRecipientPgp(rec, "", false, false) }) { Text("Remove", color = scheme.error, fontSize = 13.sp) } } } else null) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = scheme.primary.copy(alpha = 0.16f),
+                    border = BorderStroke(0.75.dp, scheme.primary.copy(alpha = 0.7f)),
+                    modifier = Modifier.clip(RoundedCornerShape(10.dp)).clickable {
+                        val clip = (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).primaryClip?.getItemAt(0)?.coerceToText(context)?.toString()?.trim().orEmpty()
+                        if (clip.isNotEmpty()) pgpText = clip
+                    }
+                ) {
+                    Text("Paste Key", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = scheme.primary, modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp))
+                }
+            }
             NytheInputField(pgpText, { pgpText = it }, placeholder = "-----BEGIN PGP PUBLIC KEY BLOCK-----", singleLine = false, minLines = 5, maxLines = 9)
             banner?.let { b ->
                 val (bg, fg) = resolveSchemaToneContainerPair(b.tone)

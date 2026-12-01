@@ -132,21 +132,22 @@ fun NytheSegmentedControl(
             options.forEachIndexed { idx, label ->
                 val selected = idx == selectedIndex
                 val anim = if (reducedMotion) snap<Color>() else tween(150)
-                val bg by animateColorAsState(if (selected) scheme.primary else Color.Transparent, anim, label = "seg_bg_$idx")
-                val fg by animateColorAsState(if (selected) scheme.onPrimary else scheme.onSurfaceVariant, anim, label = "seg_fg_$idx")
+                val bg by animateColorAsState(if (selected) scheme.primary.copy(alpha = 0.16f) else Color.Transparent, anim, label = "seg_bg_$idx")
+                val fg by animateColorAsState(if (selected) scheme.primary else scheme.onSurfaceVariant, anim, label = "seg_fg_$idx")
+                val borderCol by animateColorAsState(if (selected) scheme.primary.copy(alpha = 0.75f) else Color.Transparent, anim, label = "seg_bd_$idx")
                 val badge = badges.getOrNull(idx)
                 val src = remember { MutableInteractionSource() }
                 Box(
                     modifier = Modifier.weight(1f).heightIn(min = if (compact) 36.dp else 42.dp).clip(RoundedCornerShape(11.dp))
-                        .background(bg).clickable(src, null) { onSelect(idx) }
+                        .background(bg).border(1.dp, borderCol, RoundedCornerShape(11.dp)).clickable(src, null) { onSelect(idx) }
                         .padding(horizontal = if (compact) 10.dp else 12.dp, vertical = if (compact) 7.dp else 9.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                         Text(label, fontSize = if (compact) 12.sp else 13.sp, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium, color = fg, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         if (badge != null) {
-                            Surface(shape = RoundedCornerShape(50), color = if (selected) scheme.onPrimary.copy(alpha = 0.16f) else scheme.surfaceContainerHigh) {
-                                Text(badge.toString(), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = if (selected) scheme.onPrimary else scheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp))
+                            Surface(shape = RoundedCornerShape(50), color = if (selected) scheme.primary.copy(alpha = 0.2f) else scheme.surfaceContainerHigh) {
+                                Text(badge.toString(), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = if (selected) scheme.primary else scheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp))
                             }
                         }
                     }

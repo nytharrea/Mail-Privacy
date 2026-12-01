@@ -9,7 +9,15 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.unit.sp
+import dev.nythe.app.core.uniffi.uniffiCanSubmitBackupPassword
+import dev.nythe.app.core.uniffi.uniffiEvaluatePasswordLength
+import dev.nythe.app.ui.components.NytheInputField
+import dev.nythe.app.ui.components.NytheModernDialog
+import dev.nythe.app.ui.components.NytheSegmentedControl
+import dev.nythe.app.ui.theme.NytheIcons
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -100,54 +108,68 @@ fun SecurityBackupDialog(onDismiss: () -> Unit, onRestored: () -> Unit = {}) {
         }
     }
 
-    AlertDialog(
-        onDismissRequest = { if (!busy) onDismiss() },
-        title = { Text("Encrypted backup & restore") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text("Settings and watched aliases are backed up locally. Credentials are excluded unless explicitly selected.")
-                dev.nythe.app.ui.components.NytheInputField(
-                    value = password,
-                    onValueChange = { password = it },
-                    label = "Backup password (10+ characters)",
-                    isPassword = true
-                )
-                Row {
-                    Checkbox(checked = includeSession, onCheckedChange = { includeSession = it })
-                    Text("Include sign-in credentials in new backup")
+    var modeIdx by remember { mutableIntStateOf(0) }
+    val isRestoreMode = modeIdx == 1
+    val scheme = MaterialTheme.colorScheme
+    val pwProgress = remember(password) { uniffiEvaluatePasswordLength(password, 10u) }
+    val canSubmit = !busy && uniffiCanSubmitBackupPassword(password, isRestoreMode)
+
+    NytheModernDialog(
+        title = "Encrypted Backup",
+        subtitle = "Settings and watched aliases are backed up locally.",
+        icon = NytheIcons.ShieldCheck,
+        confirmText = if (isRestoreMode) "Select File" else "Export File",
+        confirmEnabled = canSubmit,
+        dismissText = "Close",
+        onConfirm = {
+            (context as? MainActivity)?.setExternalDocumentFlow(true)
+            if (isRestoreMode) {
+                runCatching { open.launch(arrayOf("application/octet-stream", "*/*")) }.onFailure {
+                    (context as? MainActivity)?.setExternalDocumentFlow(false)
+                    message = "Could not open file picker"
                 }
-                Row {
-                    Checkbox(checked = restoreSession, onCheckedChange = { restoreSession = it })
-                    Text("Restore sign-in credentials if present")
+            } else {
+                runCatching { create.launch("nythe-backup.nythebkp") }.onFailure {
+                    (context as? MainActivity)?.setExternalDocumentFlow(false)
+                    message = "Could not open file picker"
                 }
-                if (message.isNotBlank()) Text(message)
-                if (busy) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-                OutlinedButton(
-                    enabled = !busy && dev.nythe.app.core.uniffi.uniffiCanSubmitBackupPassword(password, false),
-                    onClick = {
-                        (context as? MainActivity)?.setExternalDocumentFlow(true)
-                        runCatching { create.launch("nythe-backup.nythebkp") }.onFailure {
-                            (context as? MainActivity)?.setExternalDocumentFlow(false)
-                            message = "Could not open file picker"
-                        }
-                    },
-                    modifier = Modifier.fillMaxWidth()
-                ) { Text("Export encrypted backup") }
-                Button(
-                    enabled = !busy && dev.nythe.app.core.uniffi.uniffiCanSubmitBackupPassword(password, true),
-                    onClick = {
-                        (context as? MainActivity)?.setExternalDocumentFlow(true)
-                        runCatching { open.launch(arrayOf("application/octet-stream", "*/*")) }.onFailure {
-                            (context as? MainActivity)?.setExternalDocumentFlow(false)
-                            message = "Could not open file picker"
-                        }
-                    },
-                    modifier = Modifier.fillMaxWidth()
-                ) { Text("Select backup to restore") }
             }
         },
-        confirmButton = { TextButton(onClick = onDismiss, enabled = !busy) { Text("Close") } }
-    )
+        onDismiss = { if (!busy) onDismiss() }
+    ) {
+        NytheSegmentedControl(listOf("Export", "Restore"), modeIdx, { modeIdx = it }, compact = true)
+        NytheInputField(
+            value = password,
+            onValueChange = { password = it },
+            label = "Backup password (10+ chars)",
+            isPassword = true
+        )
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            LinearProgressIndicator(
+                progress = { pwProgress.progress },
+                color = if (pwProgress.meetsMinimum) scheme.primary else scheme.secondary,
+                trackColor = scheme.surfaceContainerHigh,
+                modifier = Modifier.weight(1f).height(4.dp)
+            )
+            Text(
+                if (pwProgress.meetsMinimum) "${pwProgress.length}/${pwProgress.minLen} ✓" else "${pwProgress.length}/${pwProgress.minLen}",
+                fontSize = 11.sp,
+                fontFamily = FontFamily.Monospace,
+                color = if (pwProgress.meetsMinimum) scheme.primary else scheme.onSurfaceVariant
+            )
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (isRestoreMode) {
+                Checkbox(checked = restoreSession, onCheckedChange = { restoreSession = it })
+                Text("Restore sign-in credentials if present", style = MaterialTheme.typography.bodySmall, color = scheme.onSurface)
+            } else {
+                Checkbox(checked = includeSession, onCheckedChange = { includeSession = it })
+                Text("Include sign-in credentials in backup", style = MaterialTheme.typography.bodySmall, color = scheme.onSurface)
+            }
+        }
+        if (message.isNotBlank()) Text(message, style = MaterialTheme.typography.bodySmall, color = scheme.primary)
+        if (busy) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+    }
     if (confirmRestore) {
         AlertDialog(
             onDismissRequest = { confirmRestore = false },

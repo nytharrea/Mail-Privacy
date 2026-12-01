@@ -594,7 +594,29 @@ fun NytheAppScreen(
         is ActiveSheet.WildcardGen -> WildcardGeneratorBottomSheet(sheet.alias, vm::closeSheet)
         is ActiveSheet.ReverseSend -> ReverseAliasSendBottomSheet(sheet.initialAlias, activeStandardAliases, vm::closeSheet)
         is ActiveSheet.ConfirmDelete -> NytheModernDialog("Delete Alias", "Move ${sheet.alias.name} to Trash? Incoming emails will be rejected and the alias can be restored within 90 days.", NytheIcons.Trash2, MaterialTheme.colorScheme.error, "Delete", isDestructive = true, onConfirm = { vm.deleteAliasConfirmed(sheet.alias) }, onDismiss = vm::closeSheet) {}
-        ActiveSheet.ConfirmLogout -> NytheModernDialog("Sign Out & Clear Cache", "This clears your encrypted local session tokens and offline alias cache on this device.", NytheIcons.LogOut, MaterialTheme.colorScheme.error, "Sign Out", isDestructive = true, onConfirm = vm::logoutConfirmed, onDismiss = vm::closeSheet) {}
+        ActiveSheet.ConfirmLogout -> NytheModernDialog(
+            "Sign Out & Clear Cache",
+            "Only local device data will be wiped:",
+            NytheIcons.LogOut,
+            MaterialTheme.colorScheme.error,
+            "Sign Out",
+            isDestructive = true,
+            onConfirm = vm::logoutConfirmed,
+            onDismiss = vm::closeSheet
+        ) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf("Session tokens", "Offline alias cache").forEach { item ->
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.45f),
+                        border = androidx.compose.foundation.BorderStroke(0.75.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.4f)),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text(item, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onErrorContainer, textAlign = TextAlign.Center, modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp))
+                    }
+                }
+            }
+        }
     }
 }
 

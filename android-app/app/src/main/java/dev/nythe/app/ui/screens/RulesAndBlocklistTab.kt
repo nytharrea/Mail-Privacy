@@ -180,7 +180,7 @@ fun RulesAndBlocklistTab(
             }
         } else {
             item(key = "blocklist_header") {
-                NytheSectionHeader("Blocked Senders & Domains", countBadge = blocklist.size, actionText = "Add Block") { showAddBlock = true }
+                NytheSectionHeader("Blocked Senders & Domains", countBadge = blocklist.size, actionText = if (blocklist.isNotEmpty()) "Add Block" else null) { showAddBlock = true }
             }
             if (blocklist.isEmpty()) {
                 item(key = "blocklist_empty") {
@@ -314,6 +314,33 @@ private fun RuleEditorBottomSheet(
 
     NytheSheetScaffold(if (isNew) "New Rule" else "Edit Rule", onDismiss = onDismiss) {
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            if (isNew) {
+                val quickTemplates = remember { uniffiRuleQuickTemplates() }
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("Quick Templates", style = MaterialTheme.typography.labelMedium, color = scheme.onSurfaceVariant)
+                    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        quickTemplates.forEach { tpl ->
+                            val active = name == tpl.name
+                            Surface(
+                                shape = CircleShape,
+                                color = if (active) scheme.primary.copy(alpha = 0.16f) else scheme.surfaceContainerLow,
+                                border = BorderStroke(0.75.dp, if (active) scheme.primary else scheme.outlineVariant.copy(alpha = 0.55f)),
+                                modifier = Modifier.clip(CircleShape).clickable {
+                                    name = tpl.name
+                                    forwards = tpl.forwards
+                                    replies = tpl.replies
+                                    sends = tpl.sends
+                                    operator = if (tpl.operatorAnd) "AND" else "OR"
+                                    conditions = listOf(UiRuleCondition(tpl.conditionField, tpl.conditionMatch, uniffiParseCsvItems(tpl.conditionValues)))
+                                    actions = listOf(UiRuleAction(tpl.actionType, tpl.actionValue))
+                                }
+                            ) {
+                                Text(tpl.label, fontSize = 12.sp, fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium, color = if (active) scheme.primary else scheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp))
+                            }
+                        }
+                    }
+                }
+            }
             NytheInputField(name, { name = it.take(50) }, label = "Rule Name", placeholder = "e.g. Block Marketing Newsletters")
             Text("Apply to Email Types", style = MaterialTheme.typography.labelLarge, color = scheme.onSurfaceVariant)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -333,12 +360,16 @@ private fun RuleEditorBottomSheet(
                         Text(if (idx == 0) "IF" else operator, fontWeight = FontWeight.Bold, fontSize = 12.sp, color = scheme.primary)
                         if (conditions.size > 1) IconButton(onClick = { conditions = conditions.filterIndexed { i, _ -> i != idx } }, modifier = Modifier.size(28.dp)) { Icon(NytheIcons.Close, "Remove Condition", Modifier.size(16.dp)) }
                     }
-                    NythePickerRow("If: ${NytheRuleCatalog.conditionLabel(cond.type)}") { pickCondIdx = idx }
                     if (!isBool) {
-                        NythePickerRow("Match: ${NytheRuleCatalog.matchLabel(cond.match.ifEmpty { "contains" })}") { pickMatchIdx = idx }
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            NythePickerRow(NytheRuleCatalog.conditionLabel(cond.type), modifier = Modifier.weight(1f)) { pickCondIdx = idx }
+                            NythePickerRow(NytheRuleCatalog.matchLabel(cond.match.ifEmpty { "contains" }), modifier = Modifier.weight(0.85f)) { pickMatchIdx = idx }
+                        }
                         NytheInputField(cond.values.joinToString(", "), { raw ->
                             conditions = conditions.toMutableList().also { it[idx] = cond.copy(values = uniffiParseCsvItems(raw)) }
                         }, label = "Values (comma-separated)", placeholder = "newsletter, promo@example.com")
+                    } else {
+                        NythePickerRow("If: ${NytheRuleCatalog.conditionLabel(cond.type)}") { pickCondIdx = idx }
                     }
                 }
             }

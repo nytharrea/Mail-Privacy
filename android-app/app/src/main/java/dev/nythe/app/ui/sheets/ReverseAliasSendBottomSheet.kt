@@ -90,14 +90,15 @@ fun ReverseAliasComposerContent(
                     val sel = senderAlias == candidate
                     NytheSelectChip(
                         candidate, sel,
-                        if (sel) scheme.primary else scheme.surfaceContainer,
-                        if (sel) scheme.onPrimary else scheme.onSurfaceVariant,
-                        if (sel) scheme.primary else scheme.outlineVariant
+                        if (sel) scheme.primary.copy(alpha = 0.16f) else scheme.surfaceContainerLow,
+                        if (sel) scheme.primary else scheme.onSurfaceVariant,
+                        if (sel) scheme.primary else scheme.outlineVariant.copy(alpha = 0.5f)
                     ) { aliasEdited = true; senderAlias = candidate; recompute(candidate, targetEmail) }
                 }
             }
+        } else {
+            NytheInputField(senderAlias, { aliasEdited = true; senderAlias = it; recompute(it, targetEmail) }, label = "Sender Alias", leadingIcon = { Icon(NytheIcons.AtSign, null) }, cornerRadius = 14.dp)
         }
-        NytheInputField(senderAlias, { aliasEdited = true; senderAlias = it; recompute(it, targetEmail) }, label = "Sender Alias", leadingIcon = { Icon(NytheIcons.AtSign, null) }, cornerRadius = 14.dp)
         NytheInputField(targetEmail, { targetEmail = it; recompute(senderAlias, it) }, label = "Recipient Email Address", placeholder = "example@domain.com", leadingIcon = { Icon(NytheIcons.User, null) }, cornerRadius = 14.dp)
         errorMsg?.let { Text(it, color = scheme.error, style = MaterialTheme.typography.bodySmall) }
         if (generated.isNotEmpty()) {

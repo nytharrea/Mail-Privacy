@@ -54,8 +54,7 @@ pub fn present_settings_schema(
         appearance_switches.push(ActionRowSchema {
             action_key: "dynamic_color".into(),
             title: "Dynamic Wallpaper Accents".into(),
-            description: "Adapt primary accent to Android wallpaper while keeping AMOLED surfaces"
-                .into(),
+            description: "Adapt primary accent to Android wallpaper colors".into(),
             start_icon_key: "Palette".into(),
             end_icon_key: None,
             icon_tone: "primary".into(),
