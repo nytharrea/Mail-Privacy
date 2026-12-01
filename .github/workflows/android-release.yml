@@ -46,6 +46,8 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      id-token: write
+      attestations: write
     steps:
       - name: "Checkout Nythe Android"
         uses: actions/checkout@v7
@@ -273,6 +275,13 @@ jobs:
           (cd dist-apks && sha256sum *.apk > SHA256SUMS.txt)
           cat dist-apks/SHA256SUMS.txt
           echo "cert_sha256=${CERT_SHA256}" >> "${GITHUB_OUTPUT}"
+
+      - name: "Generate Artifact Attestation (Build Provenance)"
+        uses: actions/attest@v4
+        with:
+          subject-path: |
+            dist-apks/*.apk
+            dist-apks/SHA256SUMS.txt
 
       - name: "Commit Version Bump (if bumped)"
         id: release_commit

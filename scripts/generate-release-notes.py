@@ -419,6 +419,7 @@ def render_release_notes(
     lines.append("Verify locally after download:")
     lines.append("```bash")
     lines.append("sha256sum -c SHA256SUMS.txt --ignore-missing")
+    lines.append(f"gh attestation verify app-arm64-v8a-release.apk --repo {repo}")
     lines.append("```")
     lines.append("")
     lines.append("</details>")
