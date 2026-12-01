@@ -23,8 +23,8 @@ android {
         targetSdk = 36
         // SemVer versionCode scheme: MAJOR * 100_000_000 + MINOR * 1_000_000 + PATCH * 10_000
         // Stable releases tag v<baseVersionName> (e.g. v0.6.0 -> versionCode 6000000).
-        val baseVersionCode = 7020000
-        val baseVersionName = "0.7.2"
+        val baseVersionCode = 8000000
+        val baseVersionName = "0.8.0"
         val ciVersionCode = (project.findProperty("nytheVersionCode") as? String)?.toIntOrNull()
         val ciVersionName = (project.findProperty("nytheVersionName") as? String)?.takeIf { it.isNotBlank() }
         versionCode = ciVersionCode ?: baseVersionCode
