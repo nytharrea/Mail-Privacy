@@ -35,6 +35,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.nythe.app.core.uniffi.AliasRow
 import dev.nythe.app.core.uniffi.uniffiAliasFilterChipCounts
+import dev.nythe.app.core.uniffi.uniffiFilterChipDotTone
+import dev.nythe.app.core.uniffi.uniffiPresentAliasesTab
 import dev.nythe.app.ui.components.*
 import dev.nythe.app.ui.model.FilterUiState
 import dev.nythe.app.ui.model.UiAlias
@@ -158,11 +160,8 @@ fun AliasesTab(
                 ) {
                     filterChips.forEach { opt ->
                         val selected = filterState.selectedChip == opt.key
-                        val dotTint = when (opt.key) {
-                            "pinned_only" -> scheme.primary
-                            "high_spam" -> semantic.paused
-                            else -> null
-                        }
+                        val dotTone = remember(opt.key) { uniffiFilterChipDotTone(opt.key) }
+                        val dotTint = dotTone?.let { resolveSchemaToneColor(it) }
                         Surface(
                             shape = CircleShape,
                             color = if (selected) scheme.primary.copy(alpha = 0.16f) else scheme.surfaceContainerLow,
@@ -258,10 +257,17 @@ fun AliasesTab(
             if (isLoading && aliases.isEmpty()) {
                 NytheAliasSkeletonList(count = 6, modifier = Modifier.padding(top = 8.dp))
             } else if (aliases.isEmpty()) {
-                EmptyStateBox(NytheIcons.AtSign, if (filterState.searchQuery.isNotEmpty()) "No aliases match \"${filterState.searchQuery}\"" else "No aliases in this view", "Create a new alias or switch your active filter chip.", "New Alias", onOpenCreateSheet)
+                val tabState = remember(filterState.searchQuery, filterState.isCustomFilterActive) {
+                    uniffiPresentAliasesTab(emptyList(), filterState.searchQuery, filterState.isCustomFilterActive)
+                }
+                EmptyStateBox(NytheIcons.AtSign, tabState.emptyTitle, tabState.emptySubtitle, "New Alias", onOpenCreateSheet)
             } else {
-                val pinned = remember(aliases) { aliases.filter { it.pinned } }
-                val regular = remember(aliases) { aliases.filterNot { it.pinned } }
+                val tabState = remember(aliases, filterState.searchQuery, filterState.isCustomFilterActive) {
+                    uniffiPresentAliasesTab(aliases, filterState.searchQuery, filterState.isCustomFilterActive)
+                }
+                val byId = remember(aliases) { aliases.associateBy { it.id } }
+                val pinned = remember(tabState.pinnedIds, byId) { tabState.pinnedIds.mapNotNull { byId[it] } }
+                val regular = remember(tabState.regularIds, byId) { tabState.regularIds.mapNotNull { byId[it] } }
                 LazyColumn(state = listState, modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(top = 6.dp, bottom = 92.dp)) {
                     if (pinned.isNotEmpty()) {
                         item(key = "sec_pinned_hdr") { NytheSectionHeader("Pinned", countBadge = pinned.size) }
@@ -278,7 +284,7 @@ fun AliasesTab(
                         }
                     }
                     if (regular.isNotEmpty()) {
-                        item(key = "sec_all_hdr") { NytheSectionHeader(if (filterState.isCustomFilterActive || filterState.searchQuery.isNotEmpty()) "Filtered Aliases" else "All Aliases", countBadge = regular.size) }
+                        item(key = "sec_all_hdr") { NytheSectionHeader(tabState.allSectionTitle, countBadge = regular.size) }
                         items(regular, key = { "reg_${it.id}" }) { alias ->
                             AliasCard(
                                 alias = alias, aliasRow = aliasRowsById[alias.id], selectionMode = selectionMode, isSelected = alias.id in selectedIds,

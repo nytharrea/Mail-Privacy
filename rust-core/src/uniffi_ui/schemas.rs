@@ -2,7 +2,9 @@ use super::{
     account_record_to_domain, alias_record_to_domain, defaults_record_to_domain,
     theme_record_to_domain,
 };
-use crate::uniffi_api::{Route, Sheet, TrackersReportResult};
+use crate::uniffi_api::{
+    AliasChip, AliasKind, AliasOrigin, AliasRow, Route, Sheet, TrackersReportResult,
+};
 use crate::uniffi_records::{
     AccessKeyRecord, AccountDefaultsRecord, AliasDetailRecord, CustomDomainRecord, PasskeyRecord,
     ThemePreferencesRecord, UserAccountRecord,
@@ -522,4 +524,194 @@ pub fn uniffi_present_alias_watch_notification(
         title: n.title,
         body: n.body,
     }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct AliasCardPresentationRecord {
+    pub local: String,
+    pub domain: String,
+    pub description: String,
+    pub forwards: i32,
+    pub blocks: i32,
+    pub is_enabled: bool,
+    pub is_pinned: bool,
+    pub is_deleted: bool,
+    pub is_wildcard: bool,
+    pub dot_argb: u32,
+    pub inline_tag: Option<String>,
+    pub inline_tone: String,
+    pub show_second_line: bool,
+    pub copy_content_desc: String,
+}
+
+#[uniffi::export]
+pub fn uniffi_present_alias_card(
+    alias: AliasDetailRecord,
+    alias_row: Option<AliasRow>,
+    is_dark: bool,
+) -> AliasCardPresentationRecord {
+    let is_wildcard = alias_row
+        .as_ref()
+        .map(|r| r.kind == AliasKind::Wildcard)
+        .unwrap_or(alias.wildcard);
+    let is_inbound = alias_row
+        .as_ref()
+        .map(|r| r.origin == AliasOrigin::Inbound)
+        .unwrap_or(alias.origin == 1);
+    let local = alias_row
+        .as_ref()
+        .filter(|r| !r.local.is_empty())
+        .map(|r| r.local.clone())
+        .unwrap_or_else(|| alias.local_part.clone());
+    let domain = alias_row
+        .as_ref()
+        .filter(|r| !r.domain.is_empty())
+        .map(|r| r.domain.clone())
+        .unwrap_or_else(|| alias.domain_part.clone());
+    let description = alias_row
+        .as_ref()
+        .map(|r| r.description.trim().to_string())
+        .unwrap_or_else(|| alias.description.trim().to_string());
+    let forwards = alias_row
+        .as_ref()
+        .map(|r| r.forwards as i32)
+        .unwrap_or(alias.forwards);
+    let blocks = alias_row
+        .as_ref()
+        .map(|r| r.blocks as i32)
+        .unwrap_or(alias.blocks);
+    let is_enabled = alias_row
+        .as_ref()
+        .map(|r| r.enabled)
+        .unwrap_or(alias.enabled);
+    let is_pinned = alias_row.as_ref().map(|r| r.pinned).unwrap_or(alias.pinned);
+    let is_deleted = alias_row
+        .as_ref()
+        .map(|r| r.deleted)
+        .unwrap_or(!alias.deleted_at.trim().is_empty());
+    let (chip_kind, paused_days) = match alias_row.as_ref().and_then(|r| r.chip.as_ref()) {
+        Some(AliasChip::Deleted) => ("deleted", 0u32),
+        Some(AliasChip::BrokenDomain) => ("broken_domain", 0u32),
+        Some(AliasChip::HighSpam) => ("high_spam", 0u32),
+        Some(AliasChip::Paused { days_left }) => ("paused", *days_left),
+        Some(AliasChip::Disabled) => ("disabled", 0u32),
+        Some(AliasChip::Wildcard) => ("wildcard", 0u32),
+        None => ("", 0u32),
+    };
+    let status = nythe_runtime::screen_presenters::present_alias_status(
+        is_enabled,
+        is_wildcard,
+        is_inbound,
+        is_deleted,
+        chip_kind,
+        paused_days,
+        is_dark,
+    );
+    let show_second_line = (is_pinned && !is_deleted)
+        || !description.is_empty()
+        || status.inline_tag.is_some()
+        || forwards > 0
+        || blocks > 0;
+    let copy_content_desc = if is_wildcard {
+        format!("Generate from {}", alias.name)
+    } else {
+        format!("Copy {}", alias.name)
+    };
+    AliasCardPresentationRecord {
+        local,
+        domain,
+        description,
+        forwards,
+        blocks,
+        is_enabled,
+        is_pinned,
+        is_deleted,
+        is_wildcard,
+        dot_argb: status.dot_argb,
+        inline_tag: status.inline_tag,
+        inline_tone: status.inline_tone,
+        show_second_line,
+        copy_content_desc,
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct AliasesTabPresentationRecord {
+    pub pinned_ids: Vec<String>,
+    pub regular_ids: Vec<String>,
+    pub all_section_title: String,
+    pub empty_title: String,
+    pub empty_subtitle: String,
+}
+
+#[uniffi::export]
+pub fn uniffi_filter_chip_dot_tone(key: String) -> Option<String> {
+    match key.as_str() {
+        "pinned_only" => Some("primary".to_string()),
+        "high_spam" => Some("paused".to_string()),
+        _ => None,
+    }
+}
+
+#[uniffi::export]
+pub fn uniffi_present_aliases_tab(
+    aliases: Vec<AliasDetailRecord>,
+    search_query: String,
+    is_custom_filter: bool,
+) -> AliasesTabPresentationRecord {
+    let mut pinned_ids = Vec::new();
+    let mut regular_ids = Vec::new();
+    for a in aliases {
+        if a.pinned {
+            pinned_ids.push(a.id);
+        } else {
+            regular_ids.push(a.id);
+        }
+    }
+    let trimmed_q = search_query.trim();
+    let all_section_title = if is_custom_filter || !trimmed_q.is_empty() {
+        "Filtered Aliases".to_string()
+    } else {
+        "All Aliases".to_string()
+    };
+    let empty_title = if !trimmed_q.is_empty() {
+        format!("No aliases match "{trimmed_q}"")
+    } else {
+        "No aliases in this view".to_string()
+    };
+    AliasesTabPresentationRecord {
+        pinned_ids,
+        regular_ids,
+        all_section_title,
+        empty_title,
+        empty_subtitle: "Create a new alias or switch your active filter chip.".to_string(),
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct PostureMiniChipRecord {
+    pub label: String,
+    pub passed: bool,
+}
+
+#[uniffi::export]
+pub fn uniffi_present_posture_mini_chips(
+    trackers_blocked: bool,
+    pgp_active: bool,
+    header_stripped: bool,
+) -> Vec<PostureMiniChipRecord> {
+    vec![
+        PostureMiniChipRecord {
+            label: "Trackers".to_string(),
+            passed: trackers_blocked,
+        },
+        PostureMiniChipRecord {
+            label: "OpenPGP".to_string(),
+            passed: pgp_active,
+        },
+        PostureMiniChipRecord {
+            label: "No Banner".to_string(),
+            passed: header_stripped,
+        },
+    ]
 }

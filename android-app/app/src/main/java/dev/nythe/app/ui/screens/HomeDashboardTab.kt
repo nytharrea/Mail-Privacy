@@ -191,10 +191,13 @@ private fun PrivacyShieldHeroCard(
         }
 
         if (!expanded) {
+            val miniChips = remember(snapshot.trackersBlocked, snapshot.pgpActive, snapshot.headerStripped) {
+                uniffiPresentPostureMiniChips(snapshot.trackersBlocked, snapshot.pgpActive, snapshot.headerStripped)
+            }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                PostureMiniChip("Trackers", snapshot.trackersBlocked, Modifier.weight(1f))
-                PostureMiniChip("OpenPGP", snapshot.pgpActive, Modifier.weight(1f))
-                PostureMiniChip("No Banner", snapshot.headerStripped, Modifier.weight(1f))
+                miniChips.forEach { chip ->
+                    PostureMiniChip(chip.label, chip.passed, Modifier.weight(1f))
+                }
             }
         }
 

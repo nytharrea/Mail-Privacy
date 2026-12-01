@@ -67,26 +67,18 @@ fun AliasCard(
     var justCopied by remember { mutableStateOf(false) }
     LaunchedEffect(justCopied) { if (justCopied) { delay(1300); justCopied = false } }
 
-    val isWildcard = aliasRow?.kind == AliasKind.WILDCARD || alias.wildcard
-    val isInbound = aliasRow?.origin == AliasOrigin.INBOUND || alias.origin == 1
-    val local = aliasRow?.local?.ifEmpty { alias.localPart } ?: alias.localPart
-    val domain = aliasRow?.domain?.ifEmpty { alias.domainPart } ?: alias.domainPart
-    val description = (aliasRow?.description ?: alias.description).trim()
-    val forwards = aliasRow?.forwards?.toInt() ?: alias.forwards
-    val blocks = aliasRow?.blocks?.toInt() ?: alias.blocks
-    val isEnabled = aliasRow?.enabled ?: alias.enabled
-    val isPinned = aliasRow?.pinned ?: alias.pinned
-    val isDeleted = aliasRow?.deleted ?: alias.deletedAt.isNotBlank()
-    val chipPair = when (val c = aliasRow?.chip) {
-        is AliasChip.Deleted -> "deleted" to 0u; is AliasChip.BrokenDomain -> "broken_domain" to 0u
-        is AliasChip.HighSpam -> "high_spam" to 0u; is AliasChip.Paused -> "paused" to c.daysLeft
-        is AliasChip.Disabled -> "disabled" to 0u; is AliasChip.Wildcard -> "wildcard" to 0u; null -> "" to 0u
-    }
-    val status = remember(isEnabled, isWildcard, isInbound, isDeleted, chipPair, isDark) {
-        uniffiPresentAliasStatus(isEnabled, isWildcard, isInbound, isDeleted, chipPair.first, chipPair.second, isDark)
-    }
-    val dotColor = Color(status.dotArgb.toInt())
-    val showSecondLine = (isPinned && !isDeleted) || description.isNotEmpty() || status.inlineTag != null || forwards > 0 || blocks > 0
+    val card = remember(alias, aliasRow, isDark) { uniffiPresentAliasCard(alias, aliasRow, isDark) }
+    val isWildcard = card.isWildcard
+    val local = card.local
+    val domain = card.domain
+    val description = card.description
+    val forwards = card.forwards
+    val blocks = card.blocks
+    val isEnabled = card.isEnabled
+    val isPinned = card.isPinned
+    val isDeleted = card.isDeleted
+    val dotColor = Color(card.dotArgb.toInt())
+    val showSecondLine = card.showSecondLine
     val anim = if (reducedMotion) snap<Color>() else tween(140)
     val rowBg by animateColorAsState(if (isSelected) scheme.primaryContainer.copy(alpha = 0.42f) else scheme.surfaceContainerLow, anim, label = "abg")
     val borderColor by animateColorAsState(if (isSelected) scheme.primary.copy(alpha = 0.65f) else scheme.outlineVariant.copy(alpha = 0.45f), anim, label = "abdr")
@@ -144,12 +136,12 @@ fun AliasCard(
                                 Box(Modifier.size(6.dp).clip(CircleShape).background(if (isDeleted) scheme.outline else noteColor))
                                 Text(description, fontSize = 12.5.sp, fontWeight = FontWeight.Normal, color = scheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, false))
                             }
-                            status.inlineTag?.let { tag ->
+                            card.inlineTag?.let { tag ->
                                 if (description.isNotEmpty()) Text("·", style = MaterialTheme.typography.bodySmall, color = scheme.outline)
-                                Text(tag, style = MaterialTheme.typography.labelMedium, color = toneColor(status.inlineTone), maxLines = 1)
+                                Text(tag, style = MaterialTheme.typography.labelMedium, color = toneColor(card.inlineTone), maxLines = 1)
                             }
                             if (forwards > 0 || blocks > 0) {
-                                if (description.isNotEmpty() || status.inlineTag != null) Text("·", style = MaterialTheme.typography.bodySmall, color = scheme.outline)
+                                if (description.isNotEmpty() || card.inlineTag != null) Text("·", style = MaterialTheme.typography.bodySmall, color = scheme.outline)
                                 if (forwards > 0) Text("$forwards fwd", style = NytheMonoCounterStyle, color = scheme.onSurfaceVariant)
                                 if (blocks > 0) Text("${blocks} blk", style = NytheMonoCounterStyle, color = scheme.error)
                             }
@@ -166,7 +158,7 @@ fun AliasCard(
                     contentAlignment = Alignment.Center
                 ) {
                     AnimatedContent(justCopied, transitionSpec = { if (reducedMotion) fadeIn(snap()).togetherWith(fadeOut(snap())) else fadeIn(tween(120)).togetherWith(fadeOut(tween(100))) }, label = "cp") { copied ->
-                        Icon(when { copied -> NytheIcons.Check; isWildcard -> NytheIcons.Dice; else -> NytheIcons.Copy }, if (isWildcard) "Generate from ${alias.name}" else "Copy ${alias.name}", tint = actionTint, modifier = Modifier.size(18.dp))
+                        Icon(when { copied -> NytheIcons.Check; isWildcard -> NytheIcons.Dice; else -> NytheIcons.Copy }, card.copyContentDesc, tint = actionTint, modifier = Modifier.size(18.dp))
                     }
                 }
             }
