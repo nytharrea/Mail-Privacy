@@ -289,6 +289,98 @@ pub struct ReverseAliasBootstrap {
     pub available_aliases: Vec<String>,
 }
 
+pub const MAX_ALIAS_SEARCH_SHORTCUTS: u32 = 4;
+
+pub fn max_alias_search_shortcuts() -> u32 {
+    MAX_ALIAS_SEARCH_SHORTCUTS
+}
+
+pub fn session_wipe_keys() -> Vec<String> {
+    [
+        KEY_ACCESS_KEY,
+        KEY_BEARER_TOKEN,
+        KEY_ACCOUNT_EMAIL,
+        KEY_CACHED_ALIASES,
+        KEY_WATCHED_ALIAS_IDS,
+        KEY_PREVIOUS_WATCHED_ALIASES,
+        KEY_ALIAS_WATCH_ENABLED,
+        "alias_search_enabled",
+        "available_domains",
+        "available_recipients",
+    ]
+    .into_iter()
+    .map(str::to_string)
+    .collect()
+}
+
+pub fn default_reverse_alias_bootstrap() -> ReverseAliasBootstrap {
+    ReverseAliasBootstrap {
+        dark_mode_mode: -1,
+        dynamic_color_enabled: false,
+        amoled_dark_enabled: true,
+        accent_palette_key: "turkish_turquoise".to_string(),
+        default_domain: "mailx.net".to_string(),
+        default_alias: "example.alias@mailx.net".to_string(),
+        available_aliases: Vec::new(),
+    }
+}
+
+pub fn resolve_dark_mode(mode: i32, system_is_dark: bool) -> bool {
+    match mode {
+        1 => true,
+        0 => false,
+        _ => system_is_dark,
+    }
+}
+
+pub fn fail_closed_vault_lock_state() -> VaultLockState {
+    VaultLockState {
+        biometric_enabled: true,
+        session_configured: true,
+        requires_lock: true,
+        block_screenshots_enabled: true,
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct WatchToggleOutcome {
+    pub updated: bool,
+    pub watch_enabled: bool,
+}
+
+pub fn toggle_watched_alias_in_store(
+    store: &dyn KeyValueStore,
+    alias_id: &str,
+    watched: bool,
+) -> WatchToggleOutcome {
+    let cur_ids = read_str_or(store, KEY_WATCHED_ALIAS_IDS, "[]");
+    let cur_prev = read_str_or(store, KEY_PREVIOUS_WATCHED_ALIASES, "[]");
+    let res = nythe_domain::alias_watch::update_watched_alias_state(
+        &cur_ids, &cur_prev, alias_id, watched,
+    );
+    if !res.updated {
+        let enabled = !nythe_domain::alias_watch::parse_watched_alias_ids_json(&cur_ids).is_empty();
+        return WatchToggleOutcome {
+            updated: false,
+            watch_enabled: enabled,
+        };
+    }
+    let _ = store.put_string(KEY_WATCHED_ALIAS_IDS, &res.watched_ids_json);
+    if let Some(prev) = res.previous_aliases_json {
+        let _ = store.put_string(KEY_PREVIOUS_WATCHED_ALIASES, &prev);
+    }
+    let enabled =
+        !nythe_domain::alias_watch::parse_watched_alias_ids_json(&res.watched_ids_json).is_empty();
+    let _ = store.put_string(
+        KEY_ALIAS_WATCH_ENABLED,
+        if enabled { "true" } else { "false" },
+    );
+    WatchToggleOutcome {
+        updated: true,
+        watch_enabled: enabled,
+    }
+}
+
 pub fn read_reverse_alias_bootstrap(store: &dyn KeyValueStore) -> ReverseAliasBootstrap {
     let default_domain = read_str_or(store, KEY_DEFAULT_DOMAIN, "mailx.net");
     let aliases = extract_active_standard_alias_names(&read_cached_aliases(store));
@@ -957,5 +1049,27 @@ mod tests {
         assert_eq!(resolve_quick_alias_description(""), "");
         assert_eq!(resolve_quick_alias_description("   "), "");
         assert_eq!(resolve_quick_alias_description("  GitHub  "), "GitHub");
+    }
+
+    #[test]
+    fn phase_one_policies_and_watch_toggle_work() {
+        assert_eq!(max_alias_search_shortcuts(), 4);
+        assert!(session_wipe_keys().contains(&KEY_BEARER_TOKEN.to_string()));
+        assert!(fail_closed_vault_lock_state().requires_lock);
+        assert!(resolve_dark_mode(1, false));
+        assert!(!resolve_dark_mode(0, true));
+        assert!(resolve_dark_mode(-1, true));
+        assert_eq!(
+            default_reverse_alias_bootstrap().accent_palette_key,
+            "turkish_turquoise"
+        );
+
+        let store = MemStore::default();
+        let added = toggle_watched_alias_in_store(&store, "a1", true);
+        assert!(added.updated);
+        assert!(added.watch_enabled);
+        let removed = toggle_watched_alias_in_store(&store, "a1", false);
+        assert!(removed.updated);
+        assert!(!removed.watch_enabled);
     }
 }

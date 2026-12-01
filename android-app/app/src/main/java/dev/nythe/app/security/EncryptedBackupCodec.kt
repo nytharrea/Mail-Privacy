@@ -1,6 +1,7 @@
 package dev.nythe.app.security
 
 import dev.nythe.app.core.uniffi.BackupCodecException
+import dev.nythe.app.core.uniffi.uniffiBackupPolicy
 import dev.nythe.app.core.uniffi.uniffiDecryptBackupContainer
 import dev.nythe.app.core.uniffi.uniffiEncryptBackupContainer
 import org.json.JSONObject
@@ -12,7 +13,7 @@ object EncryptedBackupCodec {
         try {
             uniffiEncryptBackupContainer(payload.toString(), String(password))
         } catch (e: BackupCodecException.PasswordTooShort) {
-            throw IllegalArgumentException("Backup password must contain at least 10 characters", e)
+            throw IllegalArgumentException(uniffiBackupPolicy().passwordTooShortError, e)
         } catch (e: BackupCodecException.InvalidFormat) {
             throw IllegalArgumentException(e.detail, e)
         } catch (e: BackupCodecException.CryptoFailure) {
@@ -23,11 +24,11 @@ object EncryptedBackupCodec {
         try {
             JSONObject(uniffiDecryptBackupContainer(container, String(password)))
         } catch (e: BackupCodecException.AuthenticationFailed) {
-            throw AEADBadTagException("Backup authentication failed")
+            throw AEADBadTagException(uniffiBackupPolicy().authFailedError)
         } catch (e: BackupCodecException.InvalidFormat) {
             throw IllegalArgumentException(e.detail, e)
         } catch (e: BackupCodecException.PasswordTooShort) {
-            throw IllegalArgumentException("Invalid backup password", e)
+            throw IllegalArgumentException(uniffiBackupPolicy().invalidPasswordError, e)
         } catch (e: BackupCodecException.CryptoFailure) {
             throw IllegalStateException(e.detail, e)
         }

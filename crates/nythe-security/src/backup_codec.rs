@@ -32,6 +32,29 @@ pub const MAX_WATCHED_ALIASES: usize = 25;
 pub const DEFAULT_API_BASE_URL: &str = "https://api.mailx.net";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BackupPolicy {
+    pub max_backup_bytes: u64,
+    pub min_password_chars: u32,
+    pub max_bytes_error: String,
+    pub password_too_short_error: String,
+    pub invalid_password_error: String,
+    pub auth_failed_error: String,
+}
+
+pub fn backup_policy() -> BackupPolicy {
+    BackupPolicy {
+        max_backup_bytes: MAX_BACKUP_BYTES as u64,
+        min_password_chars: MIN_PASSWORD_CHARS as u32,
+        max_bytes_error: "Backup exceeds 16 MiB".to_string(),
+        password_too_short_error: format!(
+            "Backup password must contain at least {MIN_PASSWORD_CHARS} characters"
+        ),
+        invalid_password_error: "Invalid backup password".to_string(),
+        auth_failed_error: "Backup authentication failed".to_string(),
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum BackupCodecError {
     PasswordTooShort,
     InvalidFormat(String),

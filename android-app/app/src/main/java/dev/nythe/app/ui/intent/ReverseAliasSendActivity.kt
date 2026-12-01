@@ -23,10 +23,12 @@ import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
 import dev.nythe.app.core.AndroidSecureStoreAdapter
 import dev.nythe.app.core.SecurePrefsManager
-import dev.nythe.app.core.uniffi.ReverseAliasBootstrapRecord
+import dev.nythe.app.core.uniffi.uniffiDefaultReverseAliasBootstrap
 import dev.nythe.app.core.uniffi.uniffiExtractReverseSendTargetEmail
+import dev.nythe.app.core.uniffi.uniffiFailClosedVaultLockState
 import dev.nythe.app.core.uniffi.uniffiReadReverseAliasBootstrap
 import dev.nythe.app.core.uniffi.uniffiReadVaultLockState
+import dev.nythe.app.core.uniffi.uniffiResolveDarkMode
 import dev.nythe.app.ui.model.copyToClipboard
 import dev.nythe.app.ui.sheets.ReverseAliasComposerContent
 import dev.nythe.app.ui.theme.NytheAccentPalette
@@ -87,16 +89,18 @@ class ReverseAliasSendActivity : FragmentActivity() {
         )
         setContent {
             var boot by remember {
-                mutableStateOf(ReverseAliasBootstrapRecord(-1, false, false, "monochrome", "mailx.net", "example.alias@example.net", emptyList()))
+                mutableStateOf(uniffiDefaultReverseAliasBootstrap())
             }
             LaunchedEffect(Unit) {
                 val lockState = try {
                     withContext(Dispatchers.IO) {
                         uniffiReadVaultLockState(AndroidSecureStoreAdapter(SecurePrefsManager(applicationContext)))
                     }
-                } catch (e: CancellationException) { throw e } catch (_: Throwable) { null }
-                requiresLock = lockState?.requiresLock == true
-                val blockShots = lockState?.blockScreenshotsEnabled ?: true
+                } catch (e: CancellationException) { throw e } catch (_: Throwable) {
+                    uniffiFailClosedVaultLockState()
+                }
+                requiresLock = lockState.requiresLock
+                val blockShots = lockState.blockScreenshotsEnabled
                 if (blockShots) {
                     window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
                 } else {
@@ -115,7 +119,7 @@ class ReverseAliasSendActivity : FragmentActivity() {
                     withContext(Dispatchers.IO) { uniffiReadReverseAliasBootstrap(AndroidSecureStoreAdapter(SecurePrefsManager(applicationContext))) }
                 } catch (e: CancellationException) { throw e } catch (_: Throwable) { boot }
             }
-            val isDark = when (boot.darkModeMode) { 1 -> true; 0 -> false; else -> isSystemInDarkTheme() }
+            val isDark = uniffiResolveDarkMode(boot.darkModeMode, isSystemInDarkTheme())
             NytheTheme(isDark, boot.dynamicColorEnabled, boot.amoledDarkEnabled, NytheAccentPalette.fromKey(boot.accentPaletteKey)) {
                 Box(Modifier.fillMaxSize().padding(16.dp), contentAlignment = Alignment.Center) {
                     if (lockChecked && unlocked) {

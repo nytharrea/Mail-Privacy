@@ -1493,3 +1493,41 @@ pub struct PasswordProgressRecord {
     pub meets_minimum: bool,
     pub progress: f32,
 }
+
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct BackupPolicyRecord {
+    pub max_backup_bytes: u64,
+    pub min_password_chars: u32,
+    pub max_bytes_error: String,
+    pub password_too_short_error: String,
+    pub invalid_password_error: String,
+    pub auth_failed_error: String,
+}
+
+impl From<nythe_security::backup_codec::BackupPolicy> for BackupPolicyRecord {
+    fn from(p: nythe_security::backup_codec::BackupPolicy) -> Self {
+        Self {
+            max_backup_bytes: p.max_backup_bytes,
+            min_password_chars: p.min_password_chars,
+            max_bytes_error: p.max_bytes_error,
+            password_too_short_error: p.password_too_short_error,
+            invalid_password_error: p.invalid_password_error,
+            auth_failed_error: p.auth_failed_error,
+        }
+    }
+}
+
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct WatchToggleRecord {
+    pub updated: bool,
+    pub watch_enabled: bool,
+}
+
+impl From<nythe_runtime::workflows::WatchToggleOutcome> for WatchToggleRecord {
+    fn from(o: nythe_runtime::workflows::WatchToggleOutcome) -> Self {
+        Self {
+            updated: o.updated,
+            watch_enabled: o.watch_enabled,
+        }
+    }
+}

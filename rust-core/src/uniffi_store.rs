@@ -8,14 +8,15 @@ use crate::uniffi_api::{
 use crate::uniffi_records::{
     ActionOutcomeRecord, ActivityRingSegmentRecord, AliasChipCountRecord, AliasCreateDraftRecord,
     AliasCreatePayloadRecord, AliasDetailRecord, AliasNoteColorRecord, AliasWatchPollRecord,
-    AppIconRecord, AppSnapshotRecord, BackupCodecException, BackupRestorePlanRecord,
+    AppIconRecord, AppSnapshotRecord, BackupCodecException, BackupPolicyRecord,
+    BackupRestorePlanRecord,
     ComputedAddressRecord, DnsConfigRecord, DnsSetupCardListRecord, FilterUpdateRecord,
     LabeledOptionRecord, MtaBounceRecord, PasskeyBeginRecord, PasswordProgressRecord,
     PgpInspectionRecord, PhoneticPairRecord, PinnedWidgetRowRecord, PrivacyStatsWidgetRecord,
     QrMatrixRecord, QuickAliasWorkflowRecord, QuickTileStateRecord, QuickWidgetStateRecord,
     ReverseAliasBootstrapRecord, RuleActionRecord, RuleCatalogRecord, RuleConditionRecord,
     RuleQuickTemplateRecord, RuleRecord, RuleSimulationInputRecord, RuleSimulationRecord,
-    TotpLivePreviewRecord, VaultLockStateRecord, WidgetRefreshRecord,
+    TotpLivePreviewRecord, VaultLockStateRecord, WatchToggleRecord, WidgetRefreshRecord,
 };
 use nythe_domain::entities;
 use nythe_runtime::presenters;
@@ -1097,6 +1098,52 @@ pub fn uniffi_decode_trackers_deep_link(raw_url_or_fragment: String) -> Trackers
             findings: Vec::new(),
         },
     }
+}
+
+#[uniffi::export]
+pub fn uniffi_backup_policy() -> BackupPolicyRecord {
+    backup_codec::backup_policy().into()
+}
+
+#[uniffi::export]
+pub fn uniffi_session_wipe_keys() -> Vec<String> {
+    workflows::session_wipe_keys()
+}
+
+#[uniffi::export]
+pub fn uniffi_max_alias_search_shortcuts() -> u32 {
+    workflows::max_alias_search_shortcuts()
+}
+
+#[uniffi::export]
+pub fn uniffi_default_reverse_alias_bootstrap() -> ReverseAliasBootstrapRecord {
+    workflows::default_reverse_alias_bootstrap().into()
+}
+
+#[uniffi::export]
+pub fn uniffi_fail_closed_vault_lock_state() -> VaultLockStateRecord {
+    let v = workflows::fail_closed_vault_lock_state();
+    VaultLockStateRecord {
+        biometric_enabled: v.biometric_enabled,
+        session_configured: v.session_configured,
+        requires_lock: v.requires_lock,
+        block_screenshots_enabled: v.block_screenshots_enabled,
+    }
+}
+
+#[uniffi::export]
+pub fn uniffi_resolve_dark_mode(mode: i32, system_is_dark: bool) -> bool {
+    workflows::resolve_dark_mode(mode, system_is_dark)
+}
+
+#[uniffi::export]
+pub fn uniffi_toggle_watched_alias(
+    port: Arc<dyn SecureStorePort>,
+    alias_id: String,
+    watched: bool,
+) -> WatchToggleRecord {
+    let kv = PortKvAdapter { port };
+    workflows::toggle_watched_alias_in_store(&kv, &alias_id, watched).into()
 }
 
 #[uniffi::export]

@@ -11,6 +11,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.sp
+import dev.nythe.app.core.uniffi.uniffiBackupPolicy
 import dev.nythe.app.core.uniffi.uniffiCanSubmitBackupPassword
 import dev.nythe.app.core.uniffi.uniffiEvaluatePasswordLength
 import dev.nythe.app.ui.components.NytheInputField
@@ -32,6 +33,7 @@ import dev.nythe.app.ui.MainActivity
 fun SecurityBackupDialog(onDismiss: () -> Unit, onRestored: () -> Unit = {}) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val policy = remember { uniffiBackupPolicy() }
     var password by remember { mutableStateOf("") }
     var includeSession by remember { mutableStateOf(false) }
     var restoreSession by remember { mutableStateOf(false) }
@@ -57,7 +59,7 @@ fun SecurityBackupDialog(onDismiss: () -> Unit, onRestored: () -> Unit = {}) {
                             while (true) {
                                 val count = it.read(buf)
                                 if (count < 0) break
-                                require(out.size() + count <= 16 * 1024 * 1024) { "Backup exceeds 16 MiB" }
+                                require((out.size() + count).toULong() <= policy.maxBackupBytes) { policy.maxBytesError }
                                 out.write(buf, 0, count)
                             }
                             out.toByteArray()
@@ -110,7 +112,7 @@ fun SecurityBackupDialog(onDismiss: () -> Unit, onRestored: () -> Unit = {}) {
     var modeIdx by remember { mutableIntStateOf(0) }
     val isRestoreMode = modeIdx == 1
     val scheme = MaterialTheme.colorScheme
-    val pwProgress = remember(password) { uniffiEvaluatePasswordLength(password, 10u) }
+    val pwProgress = remember(password, policy.minPasswordChars) { uniffiEvaluatePasswordLength(password, policy.minPasswordChars) }
     val canSubmit = !busy && uniffiCanSubmitBackupPassword(password, isRestoreMode)
 
     NytheModernDialog(
@@ -140,7 +142,7 @@ fun SecurityBackupDialog(onDismiss: () -> Unit, onRestored: () -> Unit = {}) {
         NytheInputField(
             value = password,
             onValueChange = { password = it },
-            label = "Backup password (10+ chars)",
+            label = "Backup password (${policy.minPasswordChars}+ chars)",
             isPassword = true
         )
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {

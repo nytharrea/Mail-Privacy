@@ -11,6 +11,7 @@ import androidx.core.content.pm.ShortcutManagerCompat
 import androidx.core.graphics.drawable.IconCompat
 import dev.nythe.app.R
 import dev.nythe.app.core.SecurePrefsManager
+import dev.nythe.app.core.uniffi.uniffiMaxAliasSearchShortcuts
 import dev.nythe.app.core.uniffi.uniffiProjectAliasSearchIndex
 import dev.nythe.app.ui.MainActivity
 import dev.nythe.app.ui.model.UiAlias
@@ -25,7 +26,7 @@ object AliasSearchIndex {
 
     suspend fun replace(context: Context, aliases: List<UiAlias>) = withContext(Dispatchers.IO) {
         if (!SecurePrefsManager(context.applicationContext).readDurableSnapshot().optBoolean("alias_search_enabled", false)) return@withContext
-        val max = ShortcutManagerCompat.getMaxShortcutCountPerActivity(context).coerceAtMost(4)
+        val max = ShortcutManagerCompat.getMaxShortcutCountPerActivity(context).coerceAtMost(uniffiMaxAliasSearchShortcuts().toInt())
         val projection = uniffiProjectAliasSearchIndex(aliases, max.toUInt())
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {

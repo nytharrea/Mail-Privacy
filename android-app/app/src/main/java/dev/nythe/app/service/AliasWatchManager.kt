@@ -3,7 +3,9 @@ package dev.nythe.app.service
 import android.content.Context
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import dev.nythe.app.core.AndroidSecureStoreAdapter
 import dev.nythe.app.core.SecurePrefsManager
+import dev.nythe.app.core.uniffi.uniffiToggleWatchedAlias
 
 /**
  * Coroutine-based API for the encrypted alias watch list.
@@ -25,13 +27,11 @@ class AliasWatchManager(context: Context) {
     suspend fun setWatched(aliasId: String, watched: Boolean): Boolean =
         withContext(Dispatchers.IO) {
             val prefs = durablePrefs()
-            val updated = prefs.setAliasWatchedDurable(aliasId, watched)
-            if (updated) {
-                val enabled = prefs.getWatchedAliasIdsDurable().isNotEmpty()
-                prefs.writeValuesAndPersist(mapOf("alias_watch_enabled" to enabled))
-                AliasWatchWorker.schedule(appContext, enabled)
+            val res = uniffiToggleWatchedAlias(AndroidSecureStoreAdapter(prefs), aliasId, watched)
+            if (res.updated) {
+                AliasWatchWorker.schedule(appContext, res.watchEnabled)
             }
-            updated
+            res.updated
         }
 
 }

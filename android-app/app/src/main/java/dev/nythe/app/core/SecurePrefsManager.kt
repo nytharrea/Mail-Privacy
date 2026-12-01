@@ -219,13 +219,8 @@ class SecurePrefsManager private constructor(
         private const val KEY_ACCESS_KEY = "access_key"
         private const val KEY_BEARER_TOKEN = "bearer_token"
         private const val KEY_ACCOUNT_EMAIL = "account_email"
-        private const val KEY_AVAILABLE_DOMAINS = "available_domains"
-        private const val KEY_AVAILABLE_RECIPIENTS = "available_recipients"
-        private const val KEY_CACHED_ALIASES = "cached_aliases"
         private const val KEY_WATCHED_ALIAS_IDS = "watched_alias_ids"
         private const val KEY_PREVIOUS_WATCHED_ALIASES = "previous_watched_aliases"
-        private const val KEY_ALIAS_WATCH_ENABLED = "alias_watch_enabled"
-        private const val KEY_ALIAS_SEARCH_ENABLED = "alias_search_enabled"
     }
 
     private class EncryptedJsonSerializer(
@@ -300,18 +295,7 @@ class SecurePrefsManager private constructor(
     suspend fun clearSessionAndPersist() {
         writeValuesAndPersist(
             values = emptyMap(),
-            removals = setOf(
-                KEY_ACCESS_KEY,
-                KEY_BEARER_TOKEN,
-                KEY_ACCOUNT_EMAIL,
-                KEY_CACHED_ALIASES,
-                KEY_WATCHED_ALIAS_IDS,
-                KEY_PREVIOUS_WATCHED_ALIASES,
-                KEY_ALIAS_WATCH_ENABLED,
-                KEY_ALIAS_SEARCH_ENABLED,
-                KEY_AVAILABLE_DOMAINS,
-                KEY_AVAILABLE_RECIPIENTS
-            )
+            removals = dev.nythe.app.core.uniffi.uniffiSessionWipeKeys().toSet()
         )
     }
 
