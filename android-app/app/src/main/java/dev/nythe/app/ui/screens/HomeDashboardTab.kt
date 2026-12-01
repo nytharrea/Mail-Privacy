@@ -108,36 +108,6 @@ fun HomeDashboardTab(
                 )
             }
 
-            item(key = "overview_kpi_strip") {
-                val use90d = show90d || !snapshot.isWebSession
-                val activeCount = snapshot.activeAliases.toInt()
-                val forwardedCount = (if (use90d) snapshot.forwards90d else snapshot.weekForwards).toInt()
-                val blockedCount = (if (use90d) snapshot.blocks90d else snapshot.weekBlocks).toInt()
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    OverviewKpiCard(
-                        value = "$activeCount",
-                        label = "Active",
-                        valueColor = scheme.primary,
-                        modifier = Modifier.weight(1f),
-                        onClick = { onNavigateToFilter("active") }
-                    )
-                    OverviewKpiCard(
-                        value = uniffiFormatActivityRingTotal(forwardedCount),
-                        label = "Forwarded",
-                        valueColor = scheme.onSurface,
-                        modifier = Modifier.weight(1f),
-                        onClick = { onNavigateToFilter("active_inactive") }
-                    )
-                    OverviewKpiCard(
-                        value = uniffiFormatActivityRingTotal(blockedCount),
-                        label = "Blocked",
-                        valueColor = scheme.error,
-                        modifier = Modifier.weight(1f),
-                        onClick = { onNavigateToFilter("high_spam") }
-                    )
-                }
-            }
-
             item(key = "relay_traffic_pulse") {
                 RelayTrafficPulseCard(
                     view = view, snapshot = snapshot, chartMode = chartMode, show90d = show90d, selectedDayIdx = selectedDayIdx,
@@ -253,7 +223,7 @@ private fun PrivacyShieldHeroCard(
                         Text(view.postureHeadline, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = gaugeOnContainer, modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp))
                     }
                 }
-                Text(view.postureSubtitle, style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text("${view.postureSubtitle} · ${snapshot.activeAliases} active", style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(if (expanded) "Hide checklist" else "Inspect protections", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = scheme.primary)
                     Icon(if (expanded) NytheIcons.ChevronUp else NytheIcons.ChevronDown, null, tint = scheme.primary, modifier = Modifier.size(14.dp))
@@ -274,19 +244,15 @@ private fun PrivacyShieldHeroCard(
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 HorizontalDivider(thickness = 0.75.dp, color = scheme.outlineVariant.copy(alpha = 0.6f))
                 Spacer(Modifier.height(2.dp))
-                view.postureChecks.chunked(2).forEach { pair ->
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        pair.forEach { check ->
-                            Surface(onClick = { onCheckAction(check.routeAction) }, shape = RoundedCornerShape(12.dp), color = if (check.passed) semantic.forwardedContainer.copy(alpha = 0.45f) else scheme.surfaceContainerHigh, modifier = Modifier.weight(1f)) {
-                                Row(Modifier.padding(horizontal = 10.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                                    Box(Modifier.size(16.dp).clip(CircleShape).background(if (check.passed) semantic.forwarded else scheme.outlineVariant), contentAlignment = Alignment.Center) {
-                                        if (check.passed) Icon(NytheIcons.Check, null, tint = scheme.surface, modifier = Modifier.size(11.dp))
-                                    }
-                                    Text(check.label, fontSize = 12.sp, fontWeight = if (check.passed) FontWeight.SemiBold else FontWeight.Medium, color = if (check.passed) scheme.onSurface else scheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                }
+                view.postureChecks.forEach { check ->
+                    Surface(onClick = { onCheckAction(check.routeAction) }, shape = RoundedCornerShape(12.dp), color = if (check.passed) semantic.forwardedContainer.copy(alpha = 0.42f) else scheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth()) {
+                        Row(Modifier.padding(horizontal = 12.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Box(Modifier.size(18.dp).clip(CircleShape).background(if (check.passed) semantic.forwarded else scheme.outlineVariant), contentAlignment = Alignment.Center) {
+                                if (check.passed) Icon(NytheIcons.Check, null, tint = scheme.surface, modifier = Modifier.size(11.dp))
                             }
+                            Text(check.label, fontSize = 13.sp, fontWeight = if (check.passed) FontWeight.SemiBold else FontWeight.Medium, color = if (check.passed) scheme.onSurface else scheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                            Icon(NytheIcons.ChevronRight, null, tint = scheme.onSurfaceVariant.copy(alpha = 0.6f), modifier = Modifier.size(15.dp))
                         }
-                        if (pair.size == 1) Spacer(Modifier.weight(1f))
                     }
                 }
             }
@@ -422,17 +388,18 @@ private fun RelayTrafficPulseCard(
                 Surface(shape = RoundedCornerShape(12.dp), color = scheme.surfaceContainerHigh.copy(alpha = 0.55f), modifier = Modifier.fillMaxWidth()) {
                     Row(
                         Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                        Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                             Box(Modifier.size(7.dp).clip(CircleShape).background(semantic.forwarded))
-                            Text("Quiet 7-day window · Ready", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = scheme.onSurface)
+                            Text("Quiet 7-day window", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = scheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                         Text(
                             "Live relay active",
                             style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace, fontFeatureSettings = "tnum"),
-                            color = scheme.onSurfaceVariant
+                            color = scheme.primary,
+                            maxLines = 1
                         )
                     }
                 }

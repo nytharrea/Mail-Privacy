@@ -320,17 +320,27 @@ fun NytheModernDialog(
                 }
                 Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp), content = content)
                 if (confirmText != null || dismissText != null || extraDismissAction != null) {
-                    Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End), verticalAlignment = Alignment.CenterVertically) {
+                    val splitEqual = extraDismissAction == null && dismissText != null && confirmText != null && onConfirm != null
+                    Row(
+                        Modifier.fillMaxWidth().padding(top = 4.dp),
+                        horizontalArrangement = if (splitEqual) Arrangement.spacedBy(10.dp) else Arrangement.spacedBy(8.dp, Alignment.End),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
                         if (extraDismissAction != null) { extraDismissAction(); Spacer(Modifier.weight(1f)) }
                         if (dismissText != null) {
                             FilledTonalButton(
                                 onClick = onDismiss, shape = RoundedCornerShape(12.dp),
                                 colors = ButtonDefaults.filledTonalButtonColors(containerColor = scheme.surfaceContainerHigh, contentColor = scheme.onSurface),
-                                modifier = Modifier.heightIn(min = 44.dp), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp)
+                                modifier = (if (splitEqual) Modifier.weight(1f) else Modifier).heightIn(min = 44.dp),
+                                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp)
                             ) { Text(dismissText, style = MaterialTheme.typography.labelLarge) }
                         }
                         if (confirmText != null && onConfirm != null) {
-                            NythePrimaryButton(confirmText, onConfirm, enabled = confirmEnabled, isDestructive = isDestructive, height = 44.dp)
+                            NythePrimaryButton(
+                                confirmText, onConfirm,
+                                modifier = if (splitEqual) Modifier.weight(1f) else Modifier,
+                                enabled = confirmEnabled, isDestructive = isDestructive, height = 44.dp
+                            )
                         }
                     }
                 }

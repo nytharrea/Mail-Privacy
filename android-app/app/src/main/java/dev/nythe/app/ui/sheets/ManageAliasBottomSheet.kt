@@ -6,7 +6,12 @@ import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -118,27 +123,29 @@ fun ManageAliasBottomSheet(
                         }
                     }
                 }
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                    NytheActivityRing(alias.forwards, alias.replies, alias.sends, alias.blocks, alias.enabled && alias.deletedAt.isBlank(), 64.dp, 6.dp)
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        NytheTelemetryBar(alias.forwards, alias.replies, alias.sends, alias.blocks)
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            StatLegend(NytheIcons.Inbox, semantics.forwarded, "${alias.forwards} fwd")
-                            StatLegend(NytheIcons.Reply, semantics.relay, "${alias.replies} rep")
-                            StatLegend(NytheIcons.Forward, scheme.secondary, "${alias.sends} sent")
-                            StatLegend(NytheIcons.Ban, scheme.error, "${alias.blocks} blk")
-                        }
-                    }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    InspectorMetricCell("${alias.forwards} fwd", semantics.forwarded, Modifier.weight(1f))
+                    InspectorMetricCell("${alias.replies} rep", semantics.relay, Modifier.weight(1f))
+                    InspectorMetricCell("${alias.sends} sent", scheme.secondary, Modifier.weight(1f))
+                    InspectorMetricCell("${alias.blocks} blk", scheme.error, Modifier.weight(1f))
                 }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    NytheTonalButton(if (alias.wildcard) "Wildcard" else "Copy", { if (alias.wildcard) onOpenWildcardGenerator() else copyToClipboard(context, "Nythe Alias", alias.name) }, Modifier.weight(1f), if (alias.wildcard) NytheIcons.Wildcard else NytheIcons.Copy, accentColor = semantics.relay)
-                    if (alias.deletedAt.isBlank()) NythePrimaryButton("Send Email", onOpenSendFromAlias, Modifier.weight(1f), NytheIcons.Forward)
+                    NythePrimaryButton(
+                        if (alias.wildcard) "Wildcard" else "Copy Alias",
+                        { if (alias.wildcard) onOpenWildcardGenerator() else copyToClipboard(context, "Nythe Alias", alias.name) },
+                        Modifier.weight(1f),
+                        if (alias.wildcard) NytheIcons.Wildcard else NytheIcons.Copy
+                    )
+                    if (alias.deletedAt.isBlank()) {
+                        NytheTonalButton("Send Email", onOpenSendFromAlias, Modifier.weight(1f), NytheIcons.Forward, accentColor = scheme.onSurface)
+                    }
                 }
             }
 
             NytheSectionHeader("Routing & Controls")
+            val dedupControlRows = remember(schema.controlRows) { schema.controlRows.filterNot { it.actionKey == "toggle_pinned" } }
             NytheSettingsGroupCard {
-                schema.controlRows.forEachIndexed { idx, row ->
+                dedupControlRows.forEachIndexed { idx, row ->
                     if (idx > 0) NytheGroupDivider()
                     NytheSchemaRow(row, onSwitchChange = { onRowSwitch(row.actionKey, it) }, onClick = { onRowAction(row.actionKey) })
                 }
@@ -167,10 +174,29 @@ fun ManageAliasBottomSheet(
         val units = remember { uniffiPauseDurationUnits() }
         var durationVal by remember { mutableIntStateOf(1) }
         var durationUnit by remember { mutableStateOf("days") }
-        NytheModernDialog("Snooze Alias", "How long should incoming forwards be paused?", NytheIcons.Pause, semantics.paused, "Pause Alias", onConfirm = { showPauseDialog = false; onPauseAlias(durationVal, durationUnit) }, onDismiss = { showPauseDialog = false }) {
+        val unitShort = when (durationUnit) {
+            "hours" -> if (durationVal == 1) "hour" else "hours"
+            "weeks" -> if (durationVal == 1) "week" else "weeks"
+            else -> if (durationVal == 1) "day" else "days"
+        }
+        val presets = remember { listOf(Triple("1 hour", 1, "hours"), Triple("1 day", 1, "days"), Triple("3 days", 3, "days"), Triple("1 week", 1, "weeks")) }
+        NytheModernDialog("Snooze Alias", "Pause incoming forwards temporarily.", NytheIcons.Pause, semantics.paused, "Pause $durationVal $unitShort", onConfirm = { showPauseDialog = false; onPauseAlias(durationVal, durationUnit) }, onDismiss = { showPauseDialog = false }) {
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                presets.forEach { (label, v, u) ->
+                    val selected = durationVal == v && durationUnit == u
+                    Surface(
+                        shape = CircleShape,
+                        color = if (selected) scheme.primary.copy(alpha = 0.16f) else scheme.surfaceContainerHigh,
+                        border = if (selected) BorderStroke(1.dp, scheme.primary) else null,
+                        modifier = Modifier.clip(CircleShape).clickable { durationVal = v; durationUnit = u }
+                    ) {
+                        Text(label, fontSize = 12.sp, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium, color = if (selected) scheme.primary else scheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp))
+                    }
+                }
+            }
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                Text("Duration: $durationVal", style = MaterialTheme.typography.titleSmall, color = scheme.onSurface)
-                Slider(durationVal.toFloat(), { durationVal = it.toInt().coerceIn(1, 10) }, valueRange = 1f..10f, steps = 8, modifier = Modifier.width(180.dp))
+                Text("Custom: $durationVal $unitShort", style = MaterialTheme.typography.labelLarge, color = scheme.onSurface)
+                Slider(durationVal.toFloat(), { durationVal = it.toInt().coerceIn(1, 10) }, valueRange = 1f..10f, steps = 8, modifier = Modifier.width(170.dp))
             }
             NytheSegmentedControl(units.map { it.label }, units.indexOfFirst { it.key == durationUnit }.coerceAtLeast(0), { durationUnit = units[it].key }, compact = true)
         }
@@ -178,25 +204,84 @@ fun ManageAliasBottomSheet(
 
     editingField?.let { field ->
         var textVal by remember(field, alias) { mutableStateOf(when (field) { "description" -> alias.description; "from_name" -> alias.fromName; "recipients" -> alias.recipients; else -> "" }) }
-        NytheModernDialog(when (field) { "description" -> "Edit Description"; "from_name" -> "Edit Sender Name"; else -> "Edit Recipients" }, icon = NytheIcons.Edit, confirmText = "Save", onConfirm = {
-            editingField = null
-            onUpdateMetadata(if (field == "description") textVal.trim() else alias.description, if (field == "from_name") textVal.trim() else alias.fromName, if (field == "recipients") textVal.trim() else alias.recipients)
-        }, onDismiss = { editingField = null }) {
-            if (field == "recipients" && availableRecipients.isNotEmpty()) {
-                val active = uniffiParseCsvItems(textVal).toSet()
-                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    availableRecipients.forEach { rec -> FilterChip(rec in active, { textVal = uniffiToggleCsvItem(textVal, rec, true) }, shape = RoundedCornerShape(10.dp), label = { Text(rec, fontSize = 12.sp) }) }
+        var customRecipientInput by remember(field, alias) { mutableStateOf("") }
+        val activeRecipients = remember(textVal, field) { if (field == "recipients") uniffiParseCsvItems(textVal).toSet() else emptySet() }
+        val confirmLabel = when (field) {
+            "recipients" -> if (activeRecipients.isNotEmpty()) "Save (${activeRecipients.size})" else "Save"
+            else -> "Save"
+        }
+        NytheModernDialog(
+            title = when (field) { "description" -> "Edit Description"; "from_name" -> "Sender Display Name"; else -> "Target Recipients" },
+            subtitle = when (field) { "from_name" -> "Leave blank to send as the alias address."; "recipients" -> "Select one or more verified inboxes."; else -> null },
+            icon = NytheIcons.Edit,
+            confirmText = confirmLabel,
+            onConfirm = {
+                val mergedRecipients = if (field == "recipients" && customRecipientInput.isNotBlank()) {
+                    (uniffiParseCsvItems(textVal) + uniffiParseCsvItems(customRecipientInput)).distinct().joinToString(",")
+                } else textVal.trim()
+                editingField = null
+                onUpdateMetadata(
+                    if (field == "description") textVal.trim() else alias.description,
+                    if (field == "from_name") textVal.trim() else alias.fromName,
+                    if (field == "recipients") mergedRecipients else alias.recipients
+                )
+            },
+            onDismiss = { editingField = null }
+        ) {
+            if (field == "recipients") {
+                if (availableRecipients.isNotEmpty()) {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        availableRecipients.forEach { rec ->
+                            val selected = rec in activeRecipients
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = if (selected) scheme.primary.copy(alpha = 0.16f) else scheme.surfaceContainerHigh,
+                                border = BorderStroke(1.dp, if (selected) scheme.primary else scheme.outlineVariant.copy(alpha = 0.45f)),
+                                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { textVal = uniffiToggleCsvItem(textVal, rec, true) }
+                            ) {
+                                Row(Modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    Box(Modifier.size(18.dp).clip(CircleShape).background(if (selected) scheme.primary else scheme.outlineVariant.copy(alpha = 0.45f)), contentAlignment = Alignment.Center) {
+                                        if (selected) Icon(NytheIcons.Check, null, tint = scheme.onPrimary, modifier = Modifier.size(11.dp))
+                                    }
+                                    Text(rec, fontSize = 13.sp, fontFamily = FontFamily.Monospace, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal, color = if (selected) scheme.primary else scheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
+                            }
+                        }
+                    }
+                    NytheInputField(customRecipientInput, { customRecipientInput = it }, placeholder = "+ Add custom email (comma-separated)...", singleLine = true)
+                } else {
+                    NytheInputField(textVal, { textVal = it }, placeholder = "e.g. you@example.com", singleLine = true)
                 }
+            } else if (field == "description") {
+                NytheInputField(
+                    value = textVal,
+                    onValueChange = { if (it.length <= 200) textVal = it },
+                    placeholder = "e.g. Shopping orders & receipts",
+                    singleLine = false,
+                    minLines = 3,
+                    trailingIcon = if (textVal.isNotEmpty()) ({ IconButton(onClick = { textVal = "" }) { Icon(NytheIcons.Close, "Clear", tint = scheme.onSurfaceVariant, modifier = Modifier.size(16.dp)) } }) else null
+                )
+                Text("${textVal.length}/200", fontSize = 11.sp, fontFamily = FontFamily.Monospace, color = scheme.onSurfaceVariant, modifier = Modifier.align(Alignment.End))
+            } else {
+                NytheInputField(
+                    value = textVal,
+                    onValueChange = { textVal = it },
+                    placeholder = "e.g. Shopping Alias",
+                    singleLine = true,
+                    trailingIcon = if (textVal.isNotEmpty()) ({ IconButton(onClick = { textVal = "" }) { Icon(NytheIcons.Close, "Clear", tint = scheme.onSurfaceVariant, modifier = Modifier.size(16.dp)) } }) else null
+                )
             }
-            NytheInputField(textVal, { textVal = it }, singleLine = field != "description", minLines = if (field == "description") 3 else 1)
         }
     }
 }
 
 @Composable
-private fun StatLegend(icon: ImageVector, tint: Color, text: String) {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        Icon(icon, null, tint = tint, modifier = Modifier.size(13.dp))
-        Text(text, fontSize = 12.sp, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+private fun InspectorMetricCell(text: String, dotColor: Color, modifier: Modifier = Modifier) {
+    val scheme = MaterialTheme.colorScheme
+    Surface(shape = RoundedCornerShape(10.dp), color = scheme.surfaceContainerHigh.copy(alpha = 0.65f), modifier = modifier) {
+        Row(Modifier.padding(horizontal = 6.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally)) {
+            Box(Modifier.size(6.dp).clip(CircleShape).background(dotColor))
+            Text(text, fontSize = 11.5.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Medium, color = scheme.onSurface, maxLines = 1)
+        }
     }
 }
