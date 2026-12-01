@@ -14,6 +14,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -152,8 +153,9 @@ fun RecipientsTab(
                             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                                 StatusPill(if (rec.isActive) "Verified" else "Unverified", if (rec.isActive) semantics.forwarded else scheme.error)
                                 if (card.isDefault) StatusPill("Default", scheme.primary)
-                                if (card.pgpBadge != null) {
-                                    StatusPill(card.pgpBadge, resolveSchemaToneColor(card.pgpBadgeTone))
+                                val badge = card.pgpBadge
+                                if (badge != null) {
+                                    StatusPill(badge, resolveSchemaToneColor(card.pgpBadgeTone))
                                 } else {
                                     Surface(
                                         shape = RoundedCornerShape(8.dp),
