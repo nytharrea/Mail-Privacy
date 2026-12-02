@@ -413,7 +413,7 @@ fun DiagnosticsBottomSheet(
     logs: List<UiDiagnosticLog>,
     logIssuesEnabled: Boolean,
     serverHealthStatus: String = "",
-    onCheckServerHealth: () -> Unit = {},
+    onCheckServerHealth: (onFinished: () -> Unit) -> Unit = { it() },
     onToggleLogIssues: (Boolean) -> Unit,
     onFetchBounceFile: (String, (String) -> Unit) -> Unit,
     onDeleteAllLogs: () -> Unit,
@@ -425,7 +425,6 @@ fun DiagnosticsBottomSheet(
     val context = LocalContext.current
     var viewingRawBounce by remember { mutableStateOf<String?>(null) }
     var checkingHealth by remember { mutableStateOf(false) }
-    LaunchedEffect(serverHealthStatus) { checkingHealth = false }
     val headerRows = remember(logIssuesEnabled, serverHealthStatus) {
         uniffiPresentDiagnosticsHeaderRows(logIssuesEnabled, serverHealthStatus)
     }
@@ -453,8 +452,10 @@ fun DiagnosticsBottomSheet(
                         displayRow,
                         onSwitchChange = { onToggleLogIssues(it) },
                         onClick = {
-                            checkingHealth = true
-                            onCheckServerHealth()
+                            if (!checkingHealth) {
+                                checkingHealth = true
+                                onCheckServerHealth { checkingHealth = false }
+                            }
                         }
                     )
                 }

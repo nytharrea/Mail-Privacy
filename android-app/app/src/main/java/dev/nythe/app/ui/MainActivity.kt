@@ -580,7 +580,7 @@ fun NytheAppScreen(
             { vm.performStepUpWithPassword(it, sheet.action) }, { vm.performStepUpWithPasskey(it, sheet.action) }, vm::closeSheet
         )
         ActiveSheet.DiagnosticsSheet -> DiagnosticsBottomSheet(
-            snap.diagnosticLogs, defaults.logIssues, snap.serverHealthStatus, vm::checkServerHealth,
+            snap.diagnosticLogs, defaults.logIssues, snap.serverHealthStatus, { onDone -> vm.checkServerHealth(onDone) },
             vm::updateLogIssues, vm::fetchBounceLogFile, vm::deleteAllDiagnosticLogs, vm::fetchDiagnosticLogs, vm::closeSheet
         )
         ActiveSheet.AnnouncementsSheet -> AnnouncementsBottomSheet(snap.announcements, vm::closeSheet)

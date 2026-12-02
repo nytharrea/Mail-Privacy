@@ -619,7 +619,7 @@ class NytheViewModel(val prefs: SecurePrefsManager) : ViewModel() {
     fun deleteRule(ruleId: String) = runEngine { engine.deleteRule(ruleId) }
 
     fun fetchUserStats() = runEngine(silentError = true) { engine.fetchUserStats() }
-    fun checkServerHealth() = runEngine { engine.checkServerHealth() }
+    fun checkServerHealth(onFinished: () -> Unit = {}) = runEngine(onDone = { onFinished() }) { engine.checkServerHealth() }
     fun fetchDiagnosticLogs() = runEngine(silentError = true) { engine.fetchDiagnosticLogs() }
     fun fetchBounceLogFile(logId: String, onLoaded: (String) -> Unit) =
         runEngine(onDone = { if (it.ok) onLoaded(it.createdText) }) { engine.fetchBounceLogFile(logId) }
